@@ -28,8 +28,8 @@ These are the areas the split plan assigns to Tunnel. None of them is designed y
 | Qubit | FPGA network engine; replaces the RTP/AES67-style I/O in the Qubit 2 mixer plan. |
 | Lambda | 128×128 network audio for the mixer on Qubit 2; later, federation across several Qubits. |
 | Entangle | Named fabric endpoints: packs, groups, programs and returns. |
-| Playback Switcher | Streams from primary and backup playback systems. |
-| Personal Monitor | Endpoints subscribe to Lambda stems. |
+| Coherence (playback switcher) | Streams from primary and backup playback systems. |
+| Observer (personal monitor) | Endpoints subscribe to Lambda stems. |
 | Superposition (option) | A Mac running VST3 plug-ins as an external Lambda insert. |
 
 ## Constraints from current plans
