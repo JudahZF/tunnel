@@ -1,0 +1,102 @@
+; Tunnel v0 common types (RFC 8610 CDDL).
+; Shared by control.cddl and product.cddl. Maps use small unsigned integer
+; keys starting at 0; receivers ignore unknown keys.
+
+; ------------------------------------------------------------------ helpers
+
+u8  = uint .size 1
+u16 = uint .size 2
+u32 = uint .size 4
+u64 = uint .size 8
+i32 = -2147483648..2147483647
+
+; ------------------------------------------------------------------ identifiers
+
+system-id     = bstr .size 16        ; random UUIDv4, made at system creation
+device-id     = bstr .size 8         ; EUI-64, also the PTP clockIdentity
+client-id     = bstr .size 8         ; random, locally administered bit set (README, 04)
+sender-id     = device-id / client-id
+endpoint-id   = bstr .size 16        ; UUIDv7
+flow-id       = uint .size 4         ; 0 is reserved
+epoch         = uint .size 4
+txn-id        = uint .size 4
+request-id    = uint .size 4
+media-time    = uint .size 8         ; samples since the PTP epoch at the system rate
+channel-index = uint .size 2         ; 0-based within an endpoint
+generation    = uint .size 2         ; flow layout generation
+samples       = uint .size 4         ; a count of samples
+
+; sample-rate and packet-time are enums: an unknown value is an unknown
+; enum value (UNKNOWN_VALUE), not a schema fault (README, Conventions).
+sample-rate   = 48000 / 96000
+packet-time   = 3 / 6 / 12 / 24      ; samples per channel per packet
+
+latency-class = &( hardware: 0, host: 1 )
+path          = &( a: 0, b: 1 )
+endpoint-kind = &( source: 0, sink: 1 )
+
+; Clock state of 02-timing.md section 7.1, as Status reports it.
+clock-state   = &( listening: 0, acquiring: 1, locked: 2, holdover: 3, claiming: 4, master: 5 )
+
+ipv4          = bstr .size 4
+port          = uint .size 2
+socket-addr   = [ip: ipv4, port: port]
+
+channel-ref   = [endpoint: endpoint-id, channel: channel-index]
+route         = [source: channel-ref, sink: channel-ref]
+
+; An endpoint that a device hosts. Two devices may declare the same endpoint
+; ID; the master marks exactly one of them active.
+endpoint-decl = {
+  0 => endpoint-id,
+  1 => endpoint-kind,
+  2 => uint .size 2,                 ; channel count, at least 1
+  3 => tstr,                         ; label
+  ? 4 => [* tstr],                   ; channel labels, same length as the count
+}
+
+; What a device can do. Sent at registration.
+capabilities = {
+  0 => latency-class,
+  1 => bool,                         ; master-capable
+  2 => [+ sample-rate],
+  3 => [+ packet-time],
+  4 => uint .size 2,                 ; maximum TX flows
+  5 => uint .size 2,                 ; maximum RX flows
+  6 => bool,                         ; A/B redundancy supported
+  7 => uint .size 2,                 ; maximum unicast destinations per TX flow
+}
+
+; Where a flow is sent. One multicast group, or one or more unicast
+; receivers. Path B addresses are present only for A/B flows.
+destination = {
+  0 => socket-addr,                  ; path A
+  ? 1 => socket-addr,                ; path B
+}
+
+; Sender side of a flow.
+flow-tx = {
+  0 => flow-id,
+  1 => generation,
+  2 => packet-time,
+  3 => [+ channel-ref],              ; ordered source channels, one per flow position
+  4 => [+ destination],              ; one multicast group or 1..n unicast receivers
+  5 => bool,                         ; send on path B as well
+}
+
+; Receiver side of a flow.
+flow-rx = {
+  0 => flow-id,
+  1 => generation,
+  2 => packet-time,
+  3 => uint .size 2,                 ; channels in the flow
+  4 => [* rx-map],                   ; which flow positions go to which sink channels
+  5 => samples,                      ; declared latency
+  6 => device-id,                    ; sending device
+  ? 7 => ipv4,                       ; multicast group to join on path A
+  ? 8 => ipv4,                       ; multicast group to join on path B (A/B flows only)
+}
+; A unicast RX half does not say whether its flow is A/B. An A/B device
+; receives media on both interfaces for every RX flow (03 AB-08).
+
+rx-map = [position: uint .size 2, sink: channel-ref]

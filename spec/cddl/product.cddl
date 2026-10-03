@@ -1,0 +1,63 @@
+; Tunnel v0 product channel messages (RFC 8610 CDDL).
+; Rules are in 07-product-channel.md. Uses types from common.cddl.
+;
+; One product datagram is the envelope followed by a tag:
+;   envelope = one product-envelope, deterministic CBOR (RFC 8949 4.2.1)
+;   tag      = first 16 bytes of HMAC-SHA256(system key, envelope bytes)
+; Receivers ignore unknown map keys.
+
+product-envelope = {
+  0 => 0,                            ; product channel version
+  1 => system-id,
+  2 => device-id,                    ; device that sends this datagram
+  3 => endpoint-id,                  ; lane source endpoint (sends the data)
+  4 => endpoint-id,                  ; lane destination endpoint
+  5 => namespace,
+  6 => lane-number,
+  product-payload,                   ; keys 7 (message type) and 8 (body)
+}
+
+product-payload = (data-payload // ack-payload // error-payload)
+data-payload    = (7 => 0, 8 => data-body)
+ack-payload     = (7 => 1, 8 => ack-body)
+error-payload   = (7 => 2, 8 => error-body)
+
+namespace   = u16                    ; registry in 07-product-channel.md section 10
+lane-number = u16                    ; chosen by the product. In namespace 1 (echo), 0 to
+                                     ; 32767 are requests and 32768 to 65535 replies (PROD-45).
+session-id  = u64                    ; never 0 (07 PROD-23)
+msg-seq     = u64                    ; 0, 1, 2 ... in each session; never wraps;
+                                     ; 2^64 - 1 is never used (07 section 2)
+
+; One fragment of one message. Fragment size is 1024 bytes; the last
+; fragment holds the rest. A message of length 0 has one empty fragment.
+data-body = {
+  0 => session-id,
+  1 => msg-seq,                      ; sequence of this message
+  2 => msg-seq,                      ; base: oldest message in flight
+  3 => 0..65536,                     ; message length in bytes
+  4 => 0..63,                        ; fragment index
+  5 => bstr .size (0..1024),         ; fragment bytes
+}
+
+ack-body = {
+  0 => session-id,
+  1 => msg-seq,                      ; next: lowest sequence not yet delivered
+  ? 2 => [1*8 partial],              ; ascending sequence; absent if empty
+}
+
+; received: bit i (value 2^i) is set when fragment i is held.
+partial = [sequence: msg-seq, received: u64]
+
+error-body = {
+  0 => u64,                          ; session of the cause, or 0
+  1 => msg-seq,                      ; sequence of the cause, or 0
+  2 => product-error,
+}
+
+product-error = &(
+  not-here: 1,                       ; destination endpoint not active here
+  no-handler: 2,                     ; no handler for the endpoint and namespace
+  malformed: 3,                      ; unknown message type or bad data body
+  no-resources: 4,                   ; no lane state or buffer available
+)

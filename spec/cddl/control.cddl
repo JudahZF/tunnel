@@ -1,0 +1,390 @@
+; Tunnel v0 control messages (RFC 8610 CDDL).
+; Uses types from common.cddl. Normative text:
+;   04-control-protocol.md   envelope, generic messages, chunked transfer
+;   05-authority-and-routing.md   status, staged commit, client requests
+;   06-discovery-and-adoption.md   identify, system creation, adoption, registration
+; Maps use small unsigned integer keys starting at 0. Receivers ignore unknown keys.
+
+; ------------------------------------------------------------------ envelope (04)
+
+; A control datagram is the deterministic CBOR encoding of `envelope`. When
+; `system` is not null, a raw 16-byte HMAC tag (not CBOR) follows it.
+envelope = [
+  version: 0,
+  system:  system-id / null,
+  sender:  sender-id,
+  to:      sender-id / null,         ; receiver's ID; null only where 04 allows it
+  epoch:   epoch,
+  request: request-id,
+  message,
+]
+
+; Message type, then body. The registry in 04 is the normative list.
+message = (
+  ( 1,   ack ) //
+  ( 2,   error ) //
+  ( 3,   chunk ) //
+  ( 16,  identify ) //
+  ( 17,  identify-reply ) //
+  ( 18,  create-system ) //
+  ( 19,  create-system-reply ) //
+  ( 20,  adopt-request ) //
+  ( 21,  adopt-offer ) //
+  ( 22,  adopt-accept ) //
+  ( 23,  adopt-key ) //
+  ( 24,  adopt-done ) //
+  ( 25,  release-request ) //
+  ( 26,  release ) //
+  ( 27,  register ) //
+  ( 28,  read-endpoints ) //
+  ( 64,  status ) //
+  ( 65,  status-ack ) //
+  ( 66,  stage ) //
+  ( 67,  stage-ack ) //
+  ( 68,  commit ) //
+  ( 69,  commit-ack ) //
+  ( 70,  cancel ) //
+  ( 71,  read-table ) //
+  ( 96,  route-request ) //
+  ( 97,  txn-reply ) //
+  ( 98,  set-active ) //
+  ( 99,  set-roles ) //
+  ( 100, set-system-config ) //
+  ( 101, query ) //
+  ( 102, resolve-endpoint ) //
+  ( 103, resolve-reply ) //
+  ( 104, run-preflight )
+)
+
+; ------------------------------------------------------------ generic (04)
+
+ack = {}
+
+error = {
+  0 => error-code,
+  ? 1 => tstr .size (0..128),        ; detail for logs only
+  ? 2 => device-id,                  ; device that caused the error (master to client)
+  ? 3 => socket-addr,                ; NOT_MASTER: control address of the current master
+  ? 4 => epoch,                      ; STALE_EPOCH: the receiver's accepted epoch E_acc (05)
+}
+error-code = u16                     ; table in 04. A requester accepts a code that is
+                                     ; not in the table and reads it as INTERNAL (CTL-48).
+
+; Request for one chunk of an encoded value (chunked read, see 04).
+read-request = (
+  0 => u32,                          ; offset in bytes
+  ? 1 => u32,                        ; snapshot from the first chunk; absent on the first read
+)
+
+; One chunk of an encoded value. Response to ReadEndpoints, ReadTable and Query.
+chunk = {
+  0 => u32,                          ; snapshot
+  1 => u32,                          ; total length of the encoded value in bytes
+  2 => u32,                          ; offset of data
+  3 => bstr .size (0..1024),         ; data
+}
+
+; ------------------------------------------ discovery and adoption (06)
+
+identify = {}
+
+identify-reply = {
+  0 => device-info,
+  1 => capabilities,
+  2 => adoption-state,
+  ? 3 => system-id,                  ; present when adopted
+}
+adoption-state = &( unadopted: 0, adopted: 1 )
+
+device-info = {
+  0 => tstr .size (1..64),           ; name (operator label)
+  1 => tstr .size (1..64),           ; model
+  2 => tstr .size (1..32),           ; firmware version
+}
+
+create-system = {
+  0 => sample-rate,
+  ? 1 => 0..127,                     ; PTP domainNumber; default in 02-timing.md
+}
+create-system-reply = { 0 => system-id }
+
+adopt-request = {
+  0 => device-id,
+  1 => socket-addr,                  ; control address of the unadopted device
+}
+
+; The master device ID is the envelope sender.
+adopt-offer = {
+  0 => system-id,
+  1 => x25519-public,                ; master ephemeral public key
+}
+adopt-accept = { 0 => x25519-public } ; device ephemeral public key
+x25519-public = bstr .size 32
+
+adopt-key = { 0 => bstr .size (17..128) } ; ChaCha20-Poly1305 ciphertext || tag of adopt-secret
+
+; AEAD plaintext of AdoptKey, encoded with deterministic CBOR.
+adopt-secret = {
+  0 => bstr .size 32,                ; system key
+  1 => sample-rate,
+  2 => u8,                           ; assigned priority2
+  3 => 0..127,                       ; PTP domainNumber
+}
+
+adopt-done = {}
+
+release-request = { 0 => device-id }
+release = {}
+
+register = {
+  0 => device-info,
+  1 => capabilities,
+  2 => device-addresses,
+  3 => u32,                          ; config version
+  4 => u16,                          ; endpoint count
+  5 => table-version,
+}
+
+device-addresses = {
+  0 => interface,                    ; path A
+  ? 1 => interface,                  ; path B, present when the device has one
+  2 => port,                         ; control port
+  3 => port,                         ; media port
+  4 => port,                         ; product channel port
+}
+interface = [address: ipv4, prefix: 0..32]
+
+; Encoded value: [* endpoint-decl], in the order the device declares them.
+read-endpoints = { read-request }
+
+; ------------------------------------------------ authority (05)
+
+; The (epoch, txn) of the last commit applied to a device table.
+; [0, 0] when no master has written the table.
+table-version = [epoch: epoch, txn: txn-id]
+
+status = {
+  0 => u32,                          ; config version
+  1 => table-version,
+  2 => clock-state,                  ; 02-timing.md section 7.1 (TIME-30)
+  3 => i32,                          ; offset from master, ns, saturated (TIME-30); 0 in claiming and master
+  4 => [* rx-stats],
+  5 => [a: bool, ? b: bool],         ; link up, per path (AB-15)
+  ? 6 => device-counters,            ; WIRE-29, AB-11
+}
+
+; Device counters, cumulative since boot.
+device-counters = [
+  invalid:          u64,             ; 01 section 7.2
+  unknown-flow:     u64,
+  wrong-generation: u64,
+  path-mismatch:    u64,             ; AB-11; 0 on a device without A/B
+]
+
+; Counters are cumulative since the RX half was created. Margin is the
+; minimum since the previous report of this flow, null if no packet arrived.
+rx-stats = [
+  flow:      flow-id,
+  received:  u64,
+  late:      u64,
+  lost:      u64,
+  duplicate: u64,
+  margin:    i32 / null,             ; microseconds
+  ? more:    rx-more,
+]
+
+; Optional per-flow values (05 ROUTE-62).
+rx-more = {
+  ? 0 => u64,                        ; copies that arrived on the path A interface and passed
+                                     ; drop rule steps 1 to 8 (AB-11)
+  ? 1 => u64,                        ; the same for the path B interface; 0 for a flow that is
+                                     ; not A/B (AB-11)
+  ? 2 => 0..63,                      ; DSCP of the last accepted packet (08 PF-6)
+}
+
+status-ack = { 0 => bool }           ; true: the master has this device registered
+
+stage = {
+  0 => txn-id,
+  1 => u32,                          ; total length of the encoded stage-changes
+  2 => u32,                          ; offset of data
+  3 => bstr .size (1..1024),         ; data
+}
+
+; Encoded value carried by Stage chunks. Changes apply in list order. The
+; master orders them as 05 ROUTE-47 says.
+stage-changes = [+ change]
+change =
+    [0, flow-tx]                     ; put TX half (add, or replace by flow ID)
+  / [1, flow-id]                     ; remove TX half
+  / [2, flow-rx]                     ; put RX half (add, or replace by flow ID)
+  / [3, flow-id]                     ; remove RX half
+  / [4, endpoint-id, bool]           ; set endpoint active (true) or standby (false)
+  / [5, clock-role]                  ; set PTP priorities
+  / [6, system-config]               ; replace system configuration
+
+clock-role = [priority1: u8, priority2: u8]
+
+stage-ack = {
+  0 => txn-id,
+  1 => u32,                          ; next expected offset; equals total when staged
+}
+
+commit = {
+  0 => txn-id,
+  1 => media-time,                   ; T, a multiple of 24 (TIME-04); another value is MALFORMED
+}
+commit-ack = {
+  0 => txn-id,
+  1 => bool,                         ; late: Commit arrived at or after T
+}
+
+cancel = { 0 => txn-id }
+
+; Encoded value: device-table.
+read-table = { read-request }
+
+device-table = {
+  0 => table-version,
+  1 => [* flow-tx],                  ; ascending flow ID (05 ROUTE-73)
+  2 => [* flow-rx],                  ; ascending flow ID
+  3 => [* endpoint-id],              ; endpoints active on this device, ascending endpoint ID
+  4 => clock-role,
+  5 => system-config,
+}
+
+; Per-system settings (08-network.md section 3). Defaults are in README.
+system-config = {
+  0 => samples,                      ; declared latency, hardware class
+  1 => samples,                      ; declared latency, host class
+  2 => [base: ipv4, prefix: 8..30],  ; media multicast range. The master checks that the base
+                                     ; is inside 239.0.0.0/8 (BAD_REFERENCE, 05 ROUTE-67).
+  3 => 0..63,                        ; DSCP, PTP
+  4 => 0..63,                        ; DSCP, media
+  5 => 0..63,                        ; DSCP, control and product
+  6 => 1..255,                       ; PTP multicast TTL
+  ? 7 => bool,                       ; transparent clocks on every path (02 section 8). Absent
+                                     ; means false. Senders omit the key when it is false, so
+                                     ; a decode and re-encode of 7: false drops the key.
+}
+
+; ------------------------------------------------ client requests (05)
+
+route-request = { 0 => [+ route-op] }
+route-op = [op: route-op-kind, range: route-range]
+route-op-kind = &( add: 0, remove: 1 )
+
+; count consecutive channels: source-first + i -> sink-first + i
+route-range = [
+  source:       endpoint-id,
+  source-first: channel-index,
+  sink:         endpoint-id,
+  sink-first:   channel-index,
+  count:        1..65535,
+]
+
+; Response to RouteRequest, SetActive, SetRoles and SetSystemConfig.
+; txn 0 and time 0 mean the request needed no change.
+txn-reply = {
+  0 => txn-id,
+  1 => media-time,                   ; commit time T
+  ? 2 => samples,                    ; largest hardware-class budget B, present when above
+                                     ; system-config key 0 (08 NET-21)
+}
+
+set-active = {
+  0 => endpoint-id,
+  1 => device-id,                    ; device to make the active host
+}
+
+set-roles = {
+  ? 0 => device-id,                  ; hand the master role to this device
+  ? 1 => device-id / null,           ; name this backup master; null: no backup
+  ? 2 => [+ [device-id, u8]],        ; set priority2 per device
+}
+
+set-system-config = { 0 => system-config }
+
+query = {
+  read-request,
+  2 => query-kind,
+  ? 3 => device-id,                  ; filter for devices, flows and telemetry
+}
+query-kind = &( system: 0, devices: 1, endpoints: 2, routes: 3, flows: 4, telemetry: 5, preflight: 6 )
+
+; Encoded values returned by Query, per kind.
+query-result-system    = system-record
+query-result-devices   = [* device-record]
+query-result-endpoints = [* endpoint-record]
+query-result-routes    = [* route]
+query-result-flows     = [* flow-record]
+query-result-telemetry = [* telemetry-record]
+query-result-preflight = preflight-record
+
+system-record = {
+  0 => system-id,
+  1 => sample-rate,
+  2 => epoch,
+  3 => device-id,                    ; master
+  ? 4 => device-id,                  ; backup master
+  5 => system-config,
+  6 => 0..127,                       ; PTP domainNumber
+}
+
+device-record = {
+  0 => device-id,
+  1 => device-info,
+  2 => capabilities,
+  3 => device-addresses,
+  4 => device-state,
+  5 => clock-role,
+  6 => table-version,
+}
+device-state = &( online: 0, lost: 1, adopting: 2 )
+
+endpoint-record = {
+  0 => endpoint-decl,                ; as declared by the active host
+  1 => [+ device-id],                ; every device that declares it
+  ? 2 => device-id,                  ; active host
+}
+
+flow-record = {
+  0 => device-id,                    ; sender
+  1 => flow-tx,
+  2 => [+ device-id],                ; receivers
+  3 => latency-class,
+  4 => samples,                      ; declared latency
+}
+
+telemetry-record = {
+  0 => device-id,
+  1 => status,                       ; last Status body received
+  2 => u32,                          ; milliseconds since it was received
+}
+
+preflight-record = {
+  0 => u32,                          ; run number; 0 when no run has started under this master
+  1 => preflight-state,
+  2 => [* preflight-result],         ; PF-2 and PF-4 are always present (08 NET-24)
+}
+preflight-state = &( idle: 0, running: 1, done: 2 )
+
+preflight-result = {
+  0 => 1..8,                         ; check number: PF-1 to PF-8
+  1 => preflight-verdict,
+  2 => tstr .size (0..256),          ; measured values, for people only (CTL-28)
+  ? 3 => [+ device-id],              ; devices that failed the check
+}
+preflight-verdict = &( pass: 0, warning: 1, error: 2 )
+
+; Start a preflight run (08 section 10). Absent key 0: every online device.
+run-preflight = { ? 0 => [+ device-id] }
+
+resolve-endpoint = { 0 => endpoint-id }
+
+resolve-reply = {
+  0 => endpoint-id,
+  1 => device-id,                    ; active host
+  2 => socket-addr,                  ; product channel address, path A
+  ? 3 => socket-addr,                ; product channel address, path B
+}
