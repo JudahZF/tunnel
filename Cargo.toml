@@ -1,0 +1,76 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/tunnel-types",
+    "crates/tunnel-media",
+    "crates/tunnel-ptp",
+    "crates/tunnel-control",
+    "crates/tunnel-routing",
+    "crates/tunnel-product",
+    "crates/tunnel-core",
+    "crates/tunnel-os",
+    "crates/tunnel-host",
+    "crates/tunnel-device",
+    "crates/tunnel-cli",
+    "crates/tunnel-conformance",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+authors = ["Judah Fuller"]
+repository = "https://github.com/JudahZF/tunnel"
+
+[workspace.dependencies]
+# Internal crates
+tunnel-types = { path = "crates/tunnel-types" }
+tunnel-media = { path = "crates/tunnel-media" }
+tunnel-ptp = { path = "crates/tunnel-ptp" }
+tunnel-control = { path = "crates/tunnel-control" }
+tunnel-routing = { path = "crates/tunnel-routing" }
+tunnel-product = { path = "crates/tunnel-product" }
+tunnel-core = { path = "crates/tunnel-core" }
+tunnel-os = { path = "crates/tunnel-os" }
+tunnel-host = { path = "crates/tunnel-host" }
+tunnel-device = { path = "crates/tunnel-device" }
+
+# no_std core
+minicbor = { version = "2.3", default-features = false, features = ["derive", "alloc"] }
+hmac = { version = "0.13", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+hkdf = { version = "0.13", default-features = false }
+x25519-dalek = { version = "3.0", default-features = false, features = ["static_secrets", "zeroize", "precomputed-tables"] }
+chacha20poly1305 = { version = "0.11", default-features = false }
+subtle = { version = "2.6", default-features = false }
+thiserror = { version = "2.0", default-features = false }
+
+# std runtime (tunnel-host, tunnel-device, tunnel-cli, tunnel-conformance)
+socket2 = { version = "0.6", features = ["all"] }
+rtrb = "0.4"
+# Without D-Bus: no rtkit, so no system library is needed. Promotion works
+# when the process may raise its own priority (09 PROF-35).
+audio_thread_priority = { version = "0.38", default-features = false }
+mdns-sd = { version = "0.21", default-features = false }
+getrandom = "0.4"
+# tunnel-os only: the OS calls that std and socket2 do not wrap.
+libc = "0.2"
+windows-sys = "0.61"
+uuid = { version = "1.27", features = ["v4", "v7"] }
+clap = { version = "4.6", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Tests and tools
+hex = "0.4"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"

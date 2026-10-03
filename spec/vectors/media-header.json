@@ -1,0 +1,311 @@
+{
+  "format": "tunnel-vectors",
+  "format_version": 0,
+  "set": "media-header",
+  "spec_version": "0.1",
+  "generator": "tunnel-core 0.1.0",
+  "vectors": [
+    {
+      "name": "encode-max-generation",
+      "description": "Path A, generation 65535, flow 7, timestamp 96000.",
+      "op": "encode",
+      "inputs": {
+        "version": 0,
+        "type": 0,
+        "path": "a",
+        "generation": 65535,
+        "flow_id": 7,
+        "timestamp": 96000
+      },
+      "expected": {
+        "header_hex": "0000ffff000000070000000000017700"
+      }
+    },
+    {
+      "name": "encode-smallest-fields",
+      "description": "Path A, generation 0, flow ID 1, timestamp 0: the smallest value of each field.",
+      "op": "encode",
+      "inputs": {
+        "version": 0,
+        "type": 0,
+        "path": "a",
+        "generation": 0,
+        "flow_id": 1,
+        "timestamp": 0
+      },
+      "expected": {
+        "header_hex": "00000000000000010000000000000000"
+      }
+    },
+    {
+      "name": "encode-largest-fields",
+      "description": "Path B, generation 65535, flow ID 2^32 - 1, timestamp 2^64 - 1: the largest value of each field.",
+      "op": "encode",
+      "inputs": {
+        "version": 0,
+        "type": 0,
+        "path": "b",
+        "generation": 65535,
+        "flow_id": 4294967295,
+        "timestamp": 18446744073709551615
+      },
+      "expected": {
+        "header_hex": "0001ffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "name": "encode-worked-example",
+      "description": "The header of the worked example of 01 section 8: path A, generation 7, flow 42, timestamp 171840000048000.",
+      "op": "encode",
+      "inputs": {
+        "version": 0,
+        "type": 0,
+        "path": "a",
+        "generation": 7,
+        "flow_id": 42,
+        "timestamp": 171840000048000
+      },
+      "expected": {
+        "header_hex": "000000070000002a00009c499e293b80"
+      }
+    },
+    {
+      "name": "encode-worked-example-path-b",
+      "description": "The path B copy of the 01 section 8 example. Only byte 1 (the path bit) differs.",
+      "op": "encode",
+      "inputs": {
+        "version": 0,
+        "type": 0,
+        "path": "b",
+        "generation": 7,
+        "flow_id": 42,
+        "timestamp": 171840000048000
+      },
+      "expected": {
+        "header_hex": "000100070000002a00009c499e293b80"
+      }
+    },
+    {
+      "name": "decode-max-generation",
+      "description": "Path A, generation 65535, flow 7, timestamp 96000.",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "0000ffff000000070000000000017700"
+      },
+      "expected": {
+        "version": 0,
+        "type": 0,
+        "path": "a",
+        "generation": 65535,
+        "flow_id": 7,
+        "timestamp": 96000
+      }
+    },
+    {
+      "name": "decode-smallest-fields",
+      "description": "Path A, generation 0, flow ID 1, timestamp 0: the smallest value of each field.",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "00000000000000010000000000000000"
+      },
+      "expected": {
+        "version": 0,
+        "type": 0,
+        "path": "a",
+        "generation": 0,
+        "flow_id": 1,
+        "timestamp": 0
+      }
+    },
+    {
+      "name": "decode-largest-fields",
+      "description": "Path B, generation 65535, flow ID 2^32 - 1, timestamp 2^64 - 1: the largest value of each field.",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "0001ffffffffffffffffffffffffffff"
+      },
+      "expected": {
+        "version": 0,
+        "type": 0,
+        "path": "b",
+        "generation": 65535,
+        "flow_id": 4294967295,
+        "timestamp": 18446744073709551615
+      }
+    },
+    {
+      "name": "decode-worked-example",
+      "description": "The header of the worked example of 01 section 8: path A, generation 7, flow 42, timestamp 171840000048000.",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "000000070000002a00009c499e293b80"
+      },
+      "expected": {
+        "version": 0,
+        "type": 0,
+        "path": "a",
+        "generation": 7,
+        "flow_id": 42,
+        "timestamp": 171840000048000
+      }
+    },
+    {
+      "name": "decode-worked-example-path-b",
+      "description": "The path B copy of the 01 section 8 example. Only byte 1 (the path bit) differs.",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "000100070000002a00009c499e293b80"
+      },
+      "expected": {
+        "version": 0,
+        "type": 0,
+        "path": "b",
+        "generation": 7,
+        "flow_id": 42,
+        "timestamp": 171840000048000
+      }
+    },
+    {
+      "name": "decode-reserved-flags-path-a",
+      "description": "Flags 0xfe: every reserved flag bit set, path bit 0. A receiver ignores the reserved bits (WIRE-08), so this is path A.",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "00fe00070000002a00009c499e293b80"
+      },
+      "expected": {
+        "version": 0,
+        "type": 0,
+        "path": "a",
+        "generation": 7,
+        "flow_id": 42,
+        "timestamp": 171840000048000
+      }
+    },
+    {
+      "name": "decode-reserved-flags-path-b",
+      "description": "Flags 0xff: every reserved flag bit set, path bit 1. This is path B (WIRE-08).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "00ff00070000002a00009c499e293b80"
+      },
+      "expected": {
+        "version": 0,
+        "type": 0,
+        "path": "b",
+        "generation": 7,
+        "flow_id": 42,
+        "timestamp": 171840000048000
+      }
+    },
+    {
+      "name": "decode-empty",
+      "description": "No bytes: shorter than the 16-byte header (WIRE-28 step 1).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": ""
+      },
+      "expected": {
+        "error": "short"
+      }
+    },
+    {
+      "name": "decode-short",
+      "description": "The first 15 bytes of a valid header (WIRE-28 step 1).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "000000070000002a00009c499e293b"
+      },
+      "expected": {
+        "error": "short"
+      }
+    },
+    {
+      "name": "decode-version-1",
+      "description": "Byte 0 is 0x10: version 1, type 0 (WIRE-28 step 2).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "100000070000002a00009c499e293b80"
+      },
+      "expected": {
+        "error": "version"
+      }
+    },
+    {
+      "name": "decode-version-15",
+      "description": "Byte 0 is 0xf0: version 15, type 0 (WIRE-28 step 2).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "f00000070000002a00009c499e293b80"
+      },
+      "expected": {
+        "error": "version"
+      }
+    },
+    {
+      "name": "decode-type-1",
+      "description": "Byte 0 is 0x01: version 0, type 1, a reserved type (WIRE-28 step 3).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "010000070000002a00009c499e293b80"
+      },
+      "expected": {
+        "error": "type"
+      }
+    },
+    {
+      "name": "decode-type-15",
+      "description": "Byte 0 is 0x0f: version 0, type 15, a reserved type (WIRE-28 step 3).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "0f0000070000002a00009c499e293b80"
+      },
+      "expected": {
+        "error": "type"
+      }
+    },
+    {
+      "name": "decode-flow-id-zero",
+      "description": "Flow ID 0, which is reserved (WIRE-10, WIRE-28 step 4).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "000000070000000000009c499e293b80"
+      },
+      "expected": {
+        "error": "flow-id"
+      }
+    },
+    {
+      "name": "decode-version-before-type",
+      "description": "Byte 0 is 0x11: version 1 and type 1. The version check comes first (WIRE-28).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "110000070000002a00009c499e293b80"
+      },
+      "expected": {
+        "error": "version"
+      }
+    },
+    {
+      "name": "decode-version-before-flow-id",
+      "description": "Version 1 and flow ID 0. The version check comes first (WIRE-28).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "100000070000000000009c499e293b80"
+      },
+      "expected": {
+        "error": "version"
+      }
+    },
+    {
+      "name": "decode-short-before-version",
+      "description": "15 bytes with version 1. The length check comes first (WIRE-28).",
+      "op": "decode",
+      "inputs": {
+        "header_hex": "100000070000002a00009c499e293b"
+      },
+      "expected": {
+        "error": "short"
+      }
+    }
+  ]
+}

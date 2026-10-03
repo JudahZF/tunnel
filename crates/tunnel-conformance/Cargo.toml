@@ -1,0 +1,29 @@
+[package]
+name = "tunnel-conformance"
+description = "Tunnel conformance: the test vector generator (vectors/README.md) and conformance tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "tunnel-vectors"
+path = "src/bin/tunnel-vectors.rs"
+
+[dependencies]
+tunnel-core.workspace = true
+tunnel-types.workspace = true
+tunnel-media.workspace = true
+tunnel-ptp.workspace = true
+tunnel-control.workspace = true
+tunnel-routing.workspace = true
+tunnel-product.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

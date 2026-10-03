@@ -1,0 +1,257 @@
+{
+  "format": "tunnel-vectors",
+  "format_version": 0,
+  "set": "adoption",
+  "spec_version": "0.1",
+  "generator": "tunnel-core 0.1.0",
+  "vectors": [
+    {
+      "name": "exchange-rfc7748-96k",
+      "description": "The RFC 7748 section 6.1 key pairs (Alice is the master, Bob the device), the example system and devices 1 and 2, at 96 kHz with priority2 128 and domain 84.",
+      "op": "exchange",
+      "inputs": {
+        "master_private_hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        "device_private_hex": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "master_id_hex": "020000fffe000001",
+        "device_id_hex": "020000fffe000002",
+        "secret": {
+          "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "sample_rate": 96000,
+          "priority2": 128,
+          "domain": 84
+        }
+      },
+      "expected": {
+        "master_public_hex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+        "device_public_hex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "shared_secret_hex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+        "derived_key_hex": "0b4ddd20ef49e564cc3d81e2e5d7dc67f9e9f4fab758c5044493c8704b0828f6",
+        "aad_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f020000fffe000001020000fffe0000028520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6ade9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "adopt_secret_hex": "a4005820000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f011a00017700021880031854",
+        "adopt_key_hex": "0822c898d8669e6d5a3f4bce34b40a43bb1ca107f9afa3b29858e8a08e41fc7f7d68e2833688144bcbb3ed964419f8492acb6dede3df12bd939febfb625ed6a8"
+      }
+    },
+    {
+      "name": "exchange-seeded-48k",
+      "description": "Seeded key pairs, system ID and device IDs at 48 kHz, with priority2 200 and domain 0.",
+      "op": "exchange",
+      "inputs": {
+        "master_private_hex": "bcf7c4f33017af615ad3675e581a5c05d486bc6b37dadf7f2682ee1a10d575cf",
+        "device_private_hex": "808172d47d4627a65ab747bbd2ca7b540c104a03c02a020038527ccfcf352ba4",
+        "system_id_hex": "0e83b2dcedad44c6afe0f9acf38337cc",
+        "master_id_hex": "dac0a3bcf8d03771",
+        "device_id_hex": "f25b436b96ef3e22",
+        "secret": {
+          "system_key_hex": "a0f0848d490a4be3dfaeace819255cee5f33b56c3d8271597203b1123da57dd6",
+          "sample_rate": 48000,
+          "priority2": 200,
+          "domain": 0
+        }
+      },
+      "expected": {
+        "master_public_hex": "ab2d823ee372e220397d04c8b56d1cdbb25bbbea0cdf624091459888a4a65769",
+        "device_public_hex": "060efa739c5540c9e8e2f7f6e9ccfc694f9413787dc8d8063e55c7c4b476e20f",
+        "shared_secret_hex": "b1285f63cc68e5eb27b90b96cc64360d51dcc19a5be5ec81043a181581c94265",
+        "derived_key_hex": "90a0a68b91245c063b016dcbd10400ac7ad01a3e17472dec08c5842aff29fe5d",
+        "aad_hex": "0e83b2dcedad44c6afe0f9acf38337ccdac0a3bcf8d03771f25b436b96ef3e22ab2d823ee372e220397d04c8b56d1cdbb25bbbea0cdf624091459888a4a65769060efa739c5540c9e8e2f7f6e9ccfc694f9413787dc8d8063e55c7c4b476e20f",
+        "adopt_secret_hex": "a4005820a0f0848d490a4be3dfaeace819255cee5f33b56c3d8271597203b1123da57dd60119bb800218c80300",
+        "adopt_key_hex": "4fb57d6a791da6b814338888a33e57d8e3895d953747ea97c496b3c4a3cc96cc3da63a70c423bda16f8a554e563dfb6456beb080e3da792da385587ae8"
+      }
+    },
+    {
+      "name": "exchange-seeded-largest-values",
+      "description": "Seeded key pairs at 96 kHz with priority2 255 and domain 127, the largest values.",
+      "op": "exchange",
+      "inputs": {
+        "master_private_hex": "d07175f0e5ec9d512185e3d547c1f6bee79f7c34aba1edf07d9299630bf84b4f",
+        "device_private_hex": "74cf637f5748b6bdc96bffc1bf660fa92a5364ba19c90f4aced59eb84757e518",
+        "system_id_hex": "7d5e184efb5142079011c2ca3c939c7f",
+        "master_id_hex": "9a21f77591d58e84",
+        "device_id_hex": "9227df92922dd127",
+        "secret": {
+          "system_key_hex": "34b8cf814aaf2a3adba11ad90559ff01f5104c8897c343f0fb8d473390fd5bcf",
+          "sample_rate": 96000,
+          "priority2": 255,
+          "domain": 127
+        }
+      },
+      "expected": {
+        "master_public_hex": "5edc589784ed4eaad5504a102e1ecddfb2cd7dbbf57a67a6aaed1e9974aab44c",
+        "device_public_hex": "3e225f3cd4528bf38cd35d259c944a99fafcc7577eb52954f82ea25830873333",
+        "shared_secret_hex": "932b3a93b5aa630950a68b96e81e3be1ec41fa633e2684e410538a8ebef67e5d",
+        "derived_key_hex": "ba189ac6e5f667cf967ffb0b3328580d26b7c0b13330cde50b33d1c9f6a4682d",
+        "aad_hex": "7d5e184efb5142079011c2ca3c939c7f9a21f77591d58e849227df92922dd1275edc589784ed4eaad5504a102e1ecddfb2cd7dbbf57a67a6aaed1e9974aab44c3e225f3cd4528bf38cd35d259c944a99fafcc7577eb52954f82ea25830873333",
+        "adopt_secret_hex": "a400582034b8cf814aaf2a3adba11ad90559ff01f5104c8897c343f0fb8d473390fd5bcf011a000177000218ff03187f",
+        "adopt_key_hex": "0042da372a402a42d9cca68ccdcf5e4b7b62f81739134967ac2dcdf5ab8a328601a74cbe7672ef522ea16ac32702a370a6c54752a076c05fcda97738f6ac86c4"
+      }
+    },
+    {
+      "name": "agree-rfc7748-master",
+      "description": "The master side of RFC 7748 section 6.1: Alice's private key and Bob's public key.",
+      "op": "agree",
+      "inputs": {
+        "private_hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        "public_hex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"
+      },
+      "expected": {
+        "shared_secret_hex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+      }
+    },
+    {
+      "name": "agree-rfc7748-device",
+      "description": "The device side of RFC 7748 section 6.1: Bob's private key and Alice's public key give the same shared secret.",
+      "op": "agree",
+      "inputs": {
+        "private_hex": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+        "public_hex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+      },
+      "expected": {
+        "shared_secret_hex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+      }
+    },
+    {
+      "name": "agree-zero-public-key",
+      "description": "The all-zero public key, a point of low order: the shared secret is all zero (DISC-26, RFC 7748 section 6.1).",
+      "op": "agree",
+      "inputs": {
+        "private_hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        "public_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": {
+        "error": "contributory"
+      }
+    },
+    {
+      "name": "agree-order-8-public-key",
+      "description": "A public key of order 8: the shared secret is all zero (DISC-26).",
+      "op": "agree",
+      "inputs": {
+        "private_hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        "public_hex": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"
+      },
+      "expected": {
+        "error": "contributory"
+      }
+    },
+    {
+      "name": "open-key-rfc7748-96k",
+      "description": "The RFC 7748 section 6.1 key pairs (Alice is the master, Bob the device), the example system and devices 1 and 2, at 96 kHz with priority2 128 and domain 84.",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "0b4ddd20ef49e564cc3d81e2e5d7dc67f9e9f4fab758c5044493c8704b0828f6",
+        "aad_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f020000fffe000001020000fffe0000028520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6ade9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "adopt_key_hex": "0822c898d8669e6d5a3f4bce34b40a43bb1ca107f9afa3b29858e8a08e41fc7f7d68e2833688144bcbb3ed964419f8492acb6dede3df12bd939febfb625ed6a8"
+      },
+      "expected": {
+        "secret": {
+          "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "sample_rate": 96000,
+          "priority2": 128,
+          "domain": 84
+        }
+      }
+    },
+    {
+      "name": "open-key-seeded-48k",
+      "description": "Seeded key pairs, system ID and device IDs at 48 kHz, with priority2 200 and domain 0.",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "90a0a68b91245c063b016dcbd10400ac7ad01a3e17472dec08c5842aff29fe5d",
+        "aad_hex": "0e83b2dcedad44c6afe0f9acf38337ccdac0a3bcf8d03771f25b436b96ef3e22ab2d823ee372e220397d04c8b56d1cdbb25bbbea0cdf624091459888a4a65769060efa739c5540c9e8e2f7f6e9ccfc694f9413787dc8d8063e55c7c4b476e20f",
+        "adopt_key_hex": "4fb57d6a791da6b814338888a33e57d8e3895d953747ea97c496b3c4a3cc96cc3da63a70c423bda16f8a554e563dfb6456beb080e3da792da385587ae8"
+      },
+      "expected": {
+        "secret": {
+          "system_key_hex": "a0f0848d490a4be3dfaeace819255cee5f33b56c3d8271597203b1123da57dd6",
+          "sample_rate": 48000,
+          "priority2": 200,
+          "domain": 0
+        }
+      }
+    },
+    {
+      "name": "open-key-seeded-largest-values",
+      "description": "Seeded key pairs at 96 kHz with priority2 255 and domain 127, the largest values.",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "ba189ac6e5f667cf967ffb0b3328580d26b7c0b13330cde50b33d1c9f6a4682d",
+        "aad_hex": "7d5e184efb5142079011c2ca3c939c7f9a21f77591d58e849227df92922dd1275edc589784ed4eaad5504a102e1ecddfb2cd7dbbf57a67a6aaed1e9974aab44c3e225f3cd4528bf38cd35d259c944a99fafcc7577eb52954f82ea25830873333",
+        "adopt_key_hex": "0042da372a402a42d9cca68ccdcf5e4b7b62f81739134967ac2dcdf5ab8a328601a74cbe7672ef522ea16ac32702a370a6c54752a076c05fcda97738f6ac86c4"
+      },
+      "expected": {
+        "secret": {
+          "system_key_hex": "34b8cf814aaf2a3adba11ad90559ff01f5104c8897c343f0fb8d473390fd5bcf",
+          "sample_rate": 96000,
+          "priority2": 255,
+          "domain": 127
+        }
+      }
+    },
+    {
+      "name": "open-key-ciphertext-changed",
+      "description": "The first ciphertext byte changed (DISC-27).",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "0b4ddd20ef49e564cc3d81e2e5d7dc67f9e9f4fab758c5044493c8704b0828f6",
+        "aad_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f020000fffe000001020000fffe0000028520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6ade9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "adopt_key_hex": "0922c898d8669e6d5a3f4bce34b40a43bb1ca107f9afa3b29858e8a08e41fc7f7d68e2833688144bcbb3ed964419f8492acb6dede3df12bd939febfb625ed6a8"
+      },
+      "expected": {
+        "error": "aead"
+      }
+    },
+    {
+      "name": "open-key-tag-changed",
+      "description": "The last byte of the Poly1305 tag changed (DISC-27).",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "0b4ddd20ef49e564cc3d81e2e5d7dc67f9e9f4fab758c5044493c8704b0828f6",
+        "aad_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f020000fffe000001020000fffe0000028520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6ade9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "adopt_key_hex": "0822c898d8669e6d5a3f4bce34b40a43bb1ca107f9afa3b29858e8a08e41fc7f7d68e2833688144bcbb3ed964419f8492acb6dede3df12bd939febfb625ed6a9"
+      },
+      "expected": {
+        "error": "aead"
+      }
+    },
+    {
+      "name": "open-key-aad-changed",
+      "description": "The AAD with one byte of the master device ID changed: the device decrypts with another master ID than the master used (DISC-27).",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "0b4ddd20ef49e564cc3d81e2e5d7dc67f9e9f4fab758c5044493c8704b0828f6",
+        "aad_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f020000fffe000000020000fffe0000028520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6ade9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "adopt_key_hex": "0822c898d8669e6d5a3f4bce34b40a43bb1ca107f9afa3b29858e8a08e41fc7f7d68e2833688144bcbb3ed964419f8492acb6dede3df12bd939febfb625ed6a8"
+      },
+      "expected": {
+        "error": "aead"
+      }
+    },
+    {
+      "name": "open-key-other-key",
+      "description": "The AdoptKey of the RFC 7748 exchange opened with the key K of another exchange (DISC-27).",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "90a0a68b91245c063b016dcbd10400ac7ad01a3e17472dec08c5842aff29fe5d",
+        "aad_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f020000fffe000001020000fffe0000028520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6ade9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "adopt_key_hex": "0822c898d8669e6d5a3f4bce34b40a43bb1ca107f9afa3b29858e8a08e41fc7f7d68e2833688144bcbb3ed964419f8492acb6dede3df12bd939febfb625ed6a8"
+      },
+      "expected": {
+        "error": "aead"
+      }
+    },
+    {
+      "name": "open-key-not-adopt-secret",
+      "description": "A valid ciphertext of an adopt-secret with domain 128, outside 0..127: the plaintext does not match the schema (DISC-28).",
+      "op": "open-key",
+      "inputs": {
+        "derived_key_hex": "0b4ddd20ef49e564cc3d81e2e5d7dc67f9e9f4fab758c5044493c8704b0828f6",
+        "aad_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f020000fffe000001020000fffe0000028520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6ade9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "adopt_key_hex": "0822c898d8669e6d5a3f4bce34b40a43bb1ca107f9afa3b29858e8a08e41fc7f7d68e2833688144bcbb3ed964419f89d0564e22da28231da6c4fa34987ec800a"
+      },
+      "expected": {
+        "error": "cbor"
+      }
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+//! Media configuration, telemetry and errors: the seam between tunnel-host
+//! and tunnel-device.
+
+use std::time::Duration;
+
+use tunnel_media::FlowError;
+use tunnel_types::{DeviceCounters, EndpointDecl, PacketTime, RxStats};
+
+/// What the media driver needs to know about its device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaConfig {
+    /// The media UDP port (01 section 1).
+    pub port: u16,
+    /// The device's endpoints, in the order of the device configuration.
+    /// The app's [`crate::audio::Block`] indexes them in this order.
+    pub endpoints: Vec<EndpointDecl>,
+    /// Capabilities key 4: the most TX flows.
+    pub max_tx_flows: u16,
+    /// Capabilities key 5: the most RX flows.
+    pub max_rx_flows: u16,
+}
+
+/// One telemetry report of the network thread, for Status ([ROUTE-62]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MediaStats {
+    /// Every RX flow, in flow ID order: cumulative counters, and the
+    /// minimum arrival margin since the previous report (`status` key 4).
+    /// The control driver rotates them into Status ([ROUTE-63]).
+    pub rx: Vec<RxStats>,
+    /// `status` key 6 ([WIRE-29], [AB-11]).
+    pub counters: DeviceCounters,
+    /// The cycle size B: the smallest packet time of the committed flows,
+    /// or 12 with none (09 section 4.6).
+    pub cycle: Option<PacketTime>,
+    /// The largest cycle lateness since the previous report ([PROF-39]).
+    pub max_lateness: Duration,
+    /// Media datagrams that the network did not take, since the driver
+    /// started. Each error loses that datagram only; its receivers count
+    /// the slots as lost.
+    pub send_errors: u64,
+    /// Objects that the network thread had to free itself, since the driver
+    /// started, because the ring back to the control thread was full. Each
+    /// one is a free on the network thread ([PROF-36]): the control thread
+    /// did not collect in time.
+    pub garbage_overruns: u64,
+}
+
+/// Why the media handle did not take a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum MediaError {
+    /// Media has not started: the device is not adopted.
+    #[error("media is not started")]
+    NotStarted,
+    /// The network thread has not taken the earlier changes; it is stalled.
+    #[error("the network thread is not taking changes")]
+    Busy,
+    /// tunnel-media refuses a layout. Stage validation ([ROUTE-52]) should
+    /// have refused it first.
+    #[error("media refuses the layout: {0:?}")]
+    Layout(FlowError),
+}

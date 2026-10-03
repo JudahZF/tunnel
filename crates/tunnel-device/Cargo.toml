@@ -1,0 +1,27 @@
+[package]
+name = "tunnel-device"
+description = "Tunnel device: the control plane, the Device and Client API, and the simulated system."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tunnel-core.workspace = true
+tunnel-types.workspace = true
+tunnel-control.workspace = true
+tunnel-routing.workspace = true
+tunnel-ptp.workspace = true
+tunnel-product.workspace = true
+tunnel-host.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+mdns-sd.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+
+[lints]
+workspace = true

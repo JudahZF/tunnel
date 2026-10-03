@@ -1,0 +1,569 @@
+{
+  "format": "tunnel-vectors",
+  "format_version": 0,
+  "set": "announce-tlv",
+  "spec_version": "0.1",
+  "generator": "tunnel-core 0.1.0",
+  "vectors": [
+    {
+      "name": "seal-worked-example",
+      "description": "The worked example of 02 section 12: a hardware-class active master (priority1 1), epoch 7, established, one control address.",
+      "op": "seal",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "version_ptp": 2,
+        "minor_version_ptp": 1,
+        "domain_number": 84,
+        "sdo_id": 0,
+        "flag_field": 12,
+        "correction_field": 0,
+        "message_type_specific": 0,
+        "source_port_identity": {
+          "clock_identity_hex": "020000fffe000001",
+          "port_number": 1
+        },
+        "sequence_id": 291,
+        "control_field": 5,
+        "log_message_interval": -2,
+        "origin_timestamp": {
+          "seconds": 1790000000,
+          "nanoseconds": 500000000
+        },
+        "current_utc_offset": 37,
+        "grandmaster_priority1": 1,
+        "grandmaster_clock_quality": {
+          "clock_class": 248,
+          "clock_accuracy": 34,
+          "offset_scaled_log_variance": 65535
+        },
+        "grandmaster_priority2": 128,
+        "grandmaster_identity_hex": "020000fffe000001",
+        "steps_removed": 0,
+        "time_source": 160,
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      },
+      "expected": {
+        "tlv_hex": "800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d",
+        "hmac_hex": "781ea8a8f5cdd5e777676eb5b90c954d",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      }
+    },
+    {
+      "name": "seal-backup-two-addresses",
+      "description": "A hardware-class backup master (priority1 2) on path B (port 2) with two control addresses (path A, then path B), epoch 1, established.",
+      "op": "seal",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "version_ptp": 2,
+        "minor_version_ptp": 1,
+        "domain_number": 84,
+        "sdo_id": 0,
+        "flag_field": 12,
+        "correction_field": 0,
+        "message_type_specific": 0,
+        "source_port_identity": {
+          "clock_identity_hex": "020000fffe000002",
+          "port_number": 2
+        },
+        "sequence_id": 32768,
+        "control_field": 5,
+        "log_message_interval": -2,
+        "origin_timestamp": {
+          "seconds": 1790000000,
+          "nanoseconds": 500000000
+        },
+        "current_utc_offset": 37,
+        "grandmaster_priority1": 2,
+        "grandmaster_clock_quality": {
+          "clock_class": 248,
+          "clock_accuracy": 34,
+          "offset_scaled_log_variance": 65535
+        },
+        "grandmaster_priority2": 128,
+        "grandmaster_identity_hex": "020000fffe000002",
+        "steps_removed": 0,
+        "time_source": 160,
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 1,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.20:5141",
+          "192.168.2.20:5141"
+        ]
+      },
+      "expected": {
+        "tlv_hex": "800000380a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000010102c0a801141415c0a8021414159e45dc206e7f9009e1c5b455c4561e2a",
+        "hmac_hex": "9e45dc206e7f9009e1c5b455c4561e2a",
+        "announce_hex": "0b12007c5400000c000000000000000000000000020000fffe0000020002800005fe00006ab13b801dcd650000250002f822ffff80020000fffe0000020000a0800000380a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000010102c0a801141415c0a8021414159e45dc206e7f9009e1c5b455c4561e2a"
+      }
+    },
+    {
+      "name": "seal-claiming-largest-epoch",
+      "description": "A host-class master-capable device (priority1 128, priority2 200) in the claiming state: epoch 2^32 - 1, not established, no UTC offset.",
+      "op": "seal",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "version_ptp": 2,
+        "minor_version_ptp": 1,
+        "domain_number": 84,
+        "sdo_id": 0,
+        "flag_field": 8,
+        "correction_field": 0,
+        "message_type_specific": 0,
+        "source_port_identity": {
+          "clock_identity_hex": "020000fffe000002",
+          "port_number": 1
+        },
+        "sequence_id": 65535,
+        "control_field": 5,
+        "log_message_interval": -2,
+        "origin_timestamp": {
+          "seconds": 1790000000,
+          "nanoseconds": 500000000
+        },
+        "current_utc_offset": 0,
+        "grandmaster_priority1": 128,
+        "grandmaster_clock_quality": {
+          "clock_class": 248,
+          "clock_accuracy": 39,
+          "offset_scaled_log_variance": 65535
+        },
+        "grandmaster_priority2": 200,
+        "grandmaster_identity_hex": "020000fffe000002",
+        "steps_removed": 0,
+        "time_source": 160,
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 4294967295,
+        "established": false,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      },
+      "expected": {
+        "tlv_hex": "800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5fffffffff0001c0a8010a141520a0dd978e4346d1e3a25ba56378e66b",
+        "hmac_hex": "20a0dd978e4346d1e3a25ba56378e66b",
+        "announce_hex": "0b12007654000008000000000000000000000000020000fffe0000020001ffff05fe00006ab13b801dcd650000000080f827ffffc8020000fffe0000020000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5fffffffff0001c0a8010a141520a0dd978e4346d1e3a25ba56378e66b"
+      }
+    },
+    {
+      "name": "seal-not-master-capable",
+      "description": "The data set of a device that is not master-capable: priority1 255, clockClass 255, clockAccuracy 0xfe (02 section 5). The TLV layout does not depend on the role.",
+      "op": "seal",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "version_ptp": 2,
+        "minor_version_ptp": 1,
+        "domain_number": 84,
+        "sdo_id": 0,
+        "flag_field": 12,
+        "correction_field": 0,
+        "message_type_specific": 0,
+        "source_port_identity": {
+          "clock_identity_hex": "020000fffe000002",
+          "port_number": 1
+        },
+        "sequence_id": 291,
+        "control_field": 5,
+        "log_message_interval": -2,
+        "origin_timestamp": {
+          "seconds": 1790000000,
+          "nanoseconds": 500000000
+        },
+        "current_utc_offset": 37,
+        "grandmaster_priority1": 255,
+        "grandmaster_clock_quality": {
+          "clock_class": 255,
+          "clock_accuracy": 254,
+          "offset_scaled_log_variance": 65535
+        },
+        "grandmaster_priority2": 128,
+        "grandmaster_identity_hex": "020000fffe000002",
+        "steps_removed": 0,
+        "time_source": 160,
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 1,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      },
+      "expected": {
+        "tlv_hex": "800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000010101c0a8010a14150a348df4d3f7f6b5e8fa1e70a0e20126",
+        "hmac_hex": "0a348df4d3f7f6b5e8fa1e70a0e20126",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000020001012305fe00006ab13b801dcd6500002500fffffeffff80020000fffe0000020000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000010101c0a8010a14150a348df4d3f7f6b5e8fa1e70a0e20126"
+      }
+    },
+    {
+      "name": "seal-nonzero-correction",
+      "description": "The worked example with a non-zero correctionField. The hmac covers the message with the correctionField set to zero (TIME-20), so it equals the hmac of the worked example.",
+      "op": "seal",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "version_ptp": 2,
+        "minor_version_ptp": 1,
+        "domain_number": 84,
+        "sdo_id": 0,
+        "flag_field": 12,
+        "correction_field": 19103744,
+        "message_type_specific": 0,
+        "source_port_identity": {
+          "clock_identity_hex": "020000fffe000001",
+          "port_number": 1
+        },
+        "sequence_id": 291,
+        "control_field": 5,
+        "log_message_interval": -2,
+        "origin_timestamp": {
+          "seconds": 1790000000,
+          "nanoseconds": 500000000
+        },
+        "current_utc_offset": 37,
+        "grandmaster_priority1": 1,
+        "grandmaster_clock_quality": {
+          "clock_class": 248,
+          "clock_accuracy": 34,
+          "offset_scaled_log_variance": 65535
+        },
+        "grandmaster_priority2": 128,
+        "grandmaster_identity_hex": "020000fffe000001",
+        "steps_removed": 0,
+        "time_source": 160,
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      },
+      "expected": {
+        "tlv_hex": "800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d",
+        "hmac_hex": "781ea8a8f5cdd5e777676eb5b90c954d",
+        "announce_hex": "0b1200765400000c000000000123800000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      }
+    },
+    {
+      "name": "verify-worked-example",
+      "description": "The worked example of 02 section 12: a hardware-class active master (priority1 1), epoch 7, established, one control address.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-backup-two-addresses",
+      "description": "A hardware-class backup master (priority1 2) on path B (port 2) with two control addresses (path A, then path B), epoch 1, established.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b12007c5400000c000000000000000000000000020000fffe0000020002800005fe00006ab13b801dcd650000250002f822ffff80020000fffe0000020000a0800000380a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000010102c0a801141415c0a8021414159e45dc206e7f9009e1c5b455c4561e2a"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 1,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.20:5141",
+          "192.168.2.20:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-claiming-largest-epoch",
+      "description": "A host-class master-capable device (priority1 128, priority2 200) in the claiming state: epoch 2^32 - 1, not established, no UTC offset.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b12007654000008000000000000000000000000020000fffe0000020001ffff05fe00006ab13b801dcd650000000080f827ffffc8020000fffe0000020000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5fffffffff0001c0a8010a141520a0dd978e4346d1e3a25ba56378e66b"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 4294967295,
+        "established": false,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-not-master-capable",
+      "description": "The data set of a device that is not master-capable: priority1 255, clockClass 255, clockAccuracy 0xfe (02 section 5). The TLV layout does not depend on the role.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000020001012305fe00006ab13b801dcd6500002500fffffeffff80020000fffe0000020000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000010101c0a8010a14150a348df4d3f7f6b5e8fa1e70a0e20126"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 1,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-nonzero-correction",
+      "description": "The worked example with a non-zero correctionField. The hmac covers the message with the correctionField set to zero (TIME-20), so it equals the hmac of the worked example.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000123800000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-correction-changed-in-transit",
+      "description": "The worked example after a transparent clock wrote the correctionField. The hmac still verifies (TIME-20).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000012345600000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-bytes-after-message-length",
+      "description": "The worked example with 4 more UDP payload bytes after messageLength. They are not part of the message (TIME-20).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954ddeadbeef"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-tlv-reserved-flags",
+      "description": "TLV flags 0xff: established, and every reserved bit set, with a valid hmac. Receivers ignore the reserved bits (02 section 6.1).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f00000007ff01c0a8010a1415c36238b65116b9f35407f9435265e5a8"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-other-tlv-first",
+      "description": "Another TLV (tlvType 0x0003, 2 bytes) before the Tunnel TLV, with a valid hmac. The Tunnel TLV is still the last TLV (TIME-22 check 2).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b12007c5400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a000030002aabb800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a141549d38745081d45abbe0c7a3e971a2dee"
+      },
+      "expected": {
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "epoch": 7,
+        "established": true,
+        "control_addrs": [
+          "192.168.1.10:5141"
+        ]
+      }
+    },
+    {
+      "name": "verify-no-tlv",
+      "description": "An Announce with no TLV: messageLength 64.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200405400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0"
+      },
+      "expected": {
+        "error": "no-tlv"
+      }
+    },
+    {
+      "name": "verify-other-tlv-type",
+      "description": "The Tunnel TLV with tlvType 0x8001: no TLV of type 0x8000.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800100320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "no-tlv"
+      }
+    },
+    {
+      "name": "verify-other-organization",
+      "description": "organizationId 00 54 4e instead of 0a 54 4e.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a08000003200544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "organization"
+      }
+    },
+    {
+      "name": "verify-other-subtype",
+      "description": "organizationSubType 00 00 02 instead of 00 00 01.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000023b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "organization"
+      }
+    },
+    {
+      "name": "verify-other-system",
+      "description": "The worked example, verified by a device of another system ID.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "11111111111111111111111111111111",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "system"
+      }
+    },
+    {
+      "name": "verify-body-changed",
+      "description": "currentUtcOffset changed from 37 to 36 after sealing.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000240001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "hmac"
+      }
+    },
+    {
+      "name": "verify-hmac-changed",
+      "description": "The last hmac byte changed.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954c"
+      },
+      "expected": {
+        "error": "hmac"
+      }
+    },
+    {
+      "name": "verify-other-key",
+      "description": "The worked example, verified with another system key (bytes 01 to 20).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "hmac"
+      }
+    },
+    {
+      "name": "verify-address-count-0",
+      "description": "addressCount 0 (TIME-22 check 3).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070100c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "length"
+      }
+    },
+    {
+      "name": "verify-address-count-3",
+      "description": "addressCount 3 (TIME-22 check 3).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070103c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "length"
+      }
+    },
+    {
+      "name": "verify-address-count-mismatch",
+      "description": "addressCount 2 with lengthField 50, which fits one address (TIME-22 check 3).",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000320a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070102c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "length"
+      }
+    },
+    {
+      "name": "verify-tlv-past-message-end",
+      "description": "lengthField 56: the TLV would end 6 bytes after messageLength.",
+      "op": "verify",
+      "inputs": {
+        "system_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "system_id_hex": "3b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f",
+        "announce_hex": "0b1200765400000c000000000000000000000000020000fffe0000010001012305fe00006ab13b801dcd650000250001f822ffff80020000fffe0000010000a0800000380a544e0000013b1f6c2e8d4a4f5b9c7e0a1b2c3d4e5f000000070101c0a8010a1415781ea8a8f5cdd5e777676eb5b90c954d"
+      },
+      "expected": {
+        "error": "length"
+      }
+    }
+  ]
+}

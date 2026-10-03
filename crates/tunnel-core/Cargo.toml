@@ -1,0 +1,23 @@
+[package]
+name = "tunnel-core"
+description = "Tunnel v0 protocol core: one no_std facade over the sans-IO Tunnel crates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tunnel-types.workspace = true
+tunnel-media.workspace = true
+tunnel-ptp.workspace = true
+tunnel-control.workspace = true
+tunnel-routing.workspace = true
+tunnel-product.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+
+[lints]
+workspace = true

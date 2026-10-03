@@ -1,0 +1,1551 @@
+//! The clock state machine of 02 section 7, sans-IO.
+//!
+//! Inputs are received PTP messages with their receive timestamps, transmit
+//! timestamps of sent event messages, timer expiry, link changes, clock
+//! role and system settings. Outputs are messages to send, clock actions,
+//! state changes, authority and epoch events, and values to store. The
+//! caller drains outputs with [`ClockMachine::poll_output`] after each
+//! input, applies them in order, and calls [`ClockMachine::handle_timeout`]
+//! at [`ClockMachine::poll_timeout`].
+//!
+//! The machine knows two clocks, both owned by the caller:
+//!
+//! - [`Instant`], a monotonic nanosecond counter, for every timer.
+//! - The local PTP clock, which the machine disciplines with
+//!   [`ClockAction`]s. Receive and transmit timestamps are readings of it.
+//!
+//! The off state (not adopted) has no machine: [`ClockMachine::start`] is
+//! row 1 (adoption completes) and row 4 (power-on), and dropping the
+//! machine is row 3 (release: stop PTP, time is no longer valid).
+
+use alloc::collections::VecDeque;
+use alloc::vec::Vec;
+use core::net::Ipv4Addr;
+use core::time::Duration;
+
+use tunnel_types::constants::{
+    ANNOUNCE_INTERVAL, PTP_EVENT_PORT, PTP_GENERAL_PORT, PTP_MULTICAST_GROUP, SYNC_INTERVAL,
+    T_LISTEN, T_SETTLE,
+};
+use tunnel_types::{
+    ClockRole, ClockState, ControlAddresses, DeviceId, Epoch, Grandmaster, Instant, LatencyClass,
+    LinkState, Path, PtpTimestamp, SystemConfig, SystemId, SystemKey,
+};
+
+use crate::bmca::{ForeignMaster, ForeignMasters, index};
+use crate::dataset::{ClockDataSet, TIME_SOURCE_INTERNAL_OSCILLATOR, accepts_priority1};
+use crate::message::{
+    Announce, Body, Correction, Flags, Header, Message, MessageType, PortIdentity, SDO_ID,
+};
+use crate::servo::{DelayFilter, FrequencyAdjust, PPT, Servo};
+use crate::timing::{DELAY_REQ_INTERVAL_MAX, DELAY_REQ_INTERVAL_MIN, LOCK_COUNT, T_SYNC_RX};
+use crate::tlv::{AnnounceContext, AnnounceError, TunnelTlv, VerifiedAnnounce, seal_announce};
+
+/// The most [`Output::ForeignAnnounce`] reports in one second. Announce
+/// messages are not authenticated, so a flood of forged ones must not flood
+/// the master's control thread (PF-2, [NET-24]). Real foreign masters send
+/// 1 to 8 Announce messages per second each.
+const FOREIGN_REPORTS_PER_SECOND: u8 = 32;
+
+/// The settings of a clock state machine. They are fixed for its life,
+/// except `transparent_clocks` ([`ClockMachine::set_system_config`]).
+#[derive(Clone, Debug)]
+pub struct ClockConfig {
+    /// The device ID: the PTP clockIdentity.
+    pub device_id: DeviceId,
+    /// The system ID.
+    pub system_id: SystemId,
+    /// The system key.
+    pub key: SystemKey,
+    /// The system's PTP domainNumber, 0 to 127.
+    pub domain: u8,
+    /// The latency class (capabilities key 0).
+    pub latency_class: LatencyClass,
+    /// Whether the device is master-capable (capabilities key 1).
+    pub master_capable: bool,
+    /// The control socket addresses for the Tunnel TLV. A path B address
+    /// makes this an A/B device with PTP port 2 on path B ([AB-16]).
+    pub control: ControlAddresses,
+    /// `system-config` key 7: selects the bounds A and S (02 section 8).
+    pub transparent_clocks: bool,
+    /// The TAI − UTC offset in seconds, if the device knows it. It sets
+    /// currentUtcOffset and currentUtcOffsetValid ([TIME-21]).
+    pub utc_offset: Option<i16>,
+    /// A random seed from the caller. It spaces `Delay_Req` messages
+    /// (clause 9.5.11.2).
+    pub seed: u64,
+}
+
+/// The values that the device stores in non-volatile memory ([TIME-19]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StoredClock {
+    /// priority1 and priority2.
+    pub role: ClockRole,
+    /// `E_s`: the highest epoch seen in a valid Tunnel Announce or used as
+    /// master ([TIME-24]).
+    pub epoch: Epoch,
+}
+
+/// A received PTP datagram.
+#[derive(Clone, Copy, Debug)]
+pub struct Received<'a> {
+    /// The path (PTP port) it arrived on.
+    pub path: Path,
+    /// The IPv4 source address.
+    pub source: Ipv4Addr,
+    /// The UDP payload.
+    pub bytes: &'a [u8],
+    /// The local PTP clock at reception. Event messages need it.
+    pub timestamp: Option<PtpTimestamp>,
+}
+
+/// Where a datagram goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Target {
+    /// The PTP multicast group 224.0.1.129, with the system's PTP TTL.
+    Multicast,
+    /// One device, with TTL 64.
+    Unicast(Ipv4Addr),
+}
+
+impl Target {
+    /// Returns the destination IPv4 address.
+    pub const fn address(self) -> Ipv4Addr {
+        match self {
+            Self::Multicast => PTP_MULTICAST_GROUP,
+            Self::Unicast(address) => address,
+        }
+    }
+}
+
+/// The PTP message class, which selects the UDP port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MessageClass {
+    /// Event messages, UDP port 319.
+    Event,
+    /// General messages, UDP port 320.
+    General,
+}
+
+impl MessageClass {
+    /// Returns the destination UDP port.
+    pub const fn port(self) -> u16 {
+        match self {
+            Self::Event => PTP_EVENT_PORT,
+            Self::General => PTP_GENERAL_PORT,
+        }
+    }
+}
+
+/// Names a sent event message whose transmit timestamp the machine needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TxTimestampKey {
+    /// The path it was sent on.
+    pub path: Path,
+    /// Sync or `Delay_Req`.
+    pub message_type: MessageType,
+    /// Its sequenceId.
+    pub sequence_id: u16,
+}
+
+/// A datagram to send, with the system's PTP DSCP ([TIME-08]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Transmit {
+    /// The path (PTP port) to send on.
+    pub path: Path,
+    /// The destination.
+    pub to: Target,
+    /// The message class: the destination UDP port.
+    pub class: MessageClass,
+    /// The UDP payload.
+    pub bytes: Vec<u8>,
+    /// When set, report the transmit timestamp (the local PTP clock when
+    /// the message left) with [`ClockMachine::handle_tx_timestamp`].
+    pub timestamp: Option<TxTimestampKey>,
+}
+
+/// An action on the local PTP clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ClockAction {
+    /// Add `delta_ns` nanoseconds to the local PTP clock (02 section 7.4,
+    /// rows 9 and 11). The caller must restart media as [TIME-36] says.
+    Step {
+        /// The step, in nanoseconds.
+        delta_ns: i128,
+    },
+    /// Run the local PTP clock at its nominal rate × (1 + adjustment).
+    Frequency(FrequencyAdjust),
+    /// Set the local PTP clock from the local real-time clock, as TAI
+    /// (rows 2 and 6). Time is valid from now on ([TIME-37]).
+    SetFromRealTimeClock,
+}
+
+/// A change of the Tunnel master role ([ROUTE-14]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Authority {
+    /// Start authority with epoch `E_m` ([ROUTE-15]). `E_s` and `E_acc` are
+    /// `epoch`: the [`Output::Store`] before it carries `E_s`.
+    Start {
+        /// `E_m`.
+        epoch: Epoch,
+    },
+    /// Stop authority at once ([ROUTE-16], [TIME-29]).
+    Stop,
+    /// The master moved to a new epoch: store it as `E_acc` and restart the
+    /// rebuild (rows 18 and 19, [ROUTE-12]).
+    NewEpoch {
+        /// The new `E_m`.
+        epoch: Epoch,
+    },
+}
+
+/// An Announce on the system's domain that failed [TIME-22] checks 1 to 6,
+/// received in the master state. The master counts these for preflight
+/// check PF-2 ([TIME-23]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ForeignAnnounce {
+    /// The path it arrived on.
+    pub path: Path,
+    /// Its sourcePortIdentity.
+    pub source: PortIdentity,
+    /// Its IPv4 source address.
+    pub address: Ipv4Addr,
+    /// The check that failed.
+    pub error: AnnounceError,
+}
+
+/// An output of the clock state machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Output {
+    /// Send a datagram.
+    Transmit(Transmit),
+    /// Act on the local PTP clock.
+    Clock(ClockAction),
+    /// The clock state changed (`status` key 2).
+    State(ClockState),
+    /// The Tunnel master role or epoch changed.
+    Authority(Authority),
+    /// Store these values before any later output takes effect
+    /// ([TIME-18], [TIME-24], [ROUTE-11]).
+    Store(StoredClock),
+    /// The current grandmaster G of [ROUTE-09] changed, or its epoch or
+    /// established flag changed.
+    Grandmaster(Option<Grandmaster>),
+    /// A foreign or forged Announce, for preflight ([TIME-23]).
+    ForeignAnnounce(ForeignAnnounce),
+}
+
+/// [`ClockMachine::create_system`] needs a master-capable device (02
+/// section 7.4, row 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the device is not master-capable")]
+pub struct NotMasterCapable;
+
+/// A clock role with a priority1 that the device must not take
+/// ([TIME-17]). Reply `CAPABILITY` to the Stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("priority1 {0} is not valid for this device")]
+pub struct RoleRejected(pub u8);
+
+/// The selected master and the port it is selected on (02 section 7.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Parent {
+    identity: DeviceId,
+    path: Path,
+    /// When the parent or its port was selected: `T_sync_rx` runs from here
+    /// until the first Sync.
+    since: Instant,
+}
+
+/// The BMCA state decision (clause 9.3.3) for an ordinary clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Recommendation {
+    /// SLAVE with this foreign master as parent: "selects F".
+    Follow(DeviceId),
+    /// MASTER: "recommends own clock".
+    OwnClock,
+    /// LISTENING: a slaveOnly clock with no foreign master.
+    Listen,
+}
+
+/// The timestamps of one Sync: t1, t2 and the summed correction in
+/// nanoseconds.
+#[derive(Clone, Copy, Debug)]
+struct SyncTimes {
+    t1: PtpTimestamp,
+    t2: PtpTimestamp,
+    correction: i64,
+}
+
+/// A two-step Sync that waits for its `Follow_Up`.
+#[derive(Clone, Copy, Debug)]
+struct PendingSync {
+    sequence_id: u16,
+    t2: PtpTimestamp,
+    correction: Correction,
+}
+
+/// A sent `Delay_Req` that waits for its `Delay_Resp`.
+#[derive(Clone, Copy, Debug)]
+struct PendingDelayReq {
+    sequence_id: u16,
+    t3: Option<PtpTimestamp>,
+}
+
+/// The state of one PTP port.
+#[derive(Clone, Copy, Debug, Default)]
+struct Port {
+    up: bool,
+    announce_sequence: u16,
+    sync_sequence: u16,
+    delay_req_sequence: u16,
+    /// Master: the Sync that waits for its transmit timestamp.
+    follow_up: Option<u16>,
+    /// Follower: the IPv4 address of the parent's Sync ([TIME-09]).
+    sync_source: Option<Ipv4Addr>,
+    /// Follower: when the parent's last Sync arrived on this port.
+    sync_seen: Option<Instant>,
+    two_step: Option<PendingSync>,
+    last_sync: Option<SyncTimes>,
+    delay_req: Option<PendingDelayReq>,
+    delay_req_due: Option<Instant>,
+    delay: DelayFilter,
+}
+
+impl Port {
+    /// Forgets what this port learned from the parent.
+    fn forget_parent(&mut self) {
+        self.sync_source = None;
+        self.sync_seen = None;
+        self.delay = DelayFilter::default();
+        self.forget_timeline();
+    }
+
+    /// Forgets timestamps of the old timeline after a clock step. The path
+    /// delay does not depend on the offset, so it stays.
+    fn forget_timeline(&mut self) {
+        self.two_step = None;
+        self.last_sync = None;
+        self.delay_req = None;
+    }
+}
+
+/// The clock state machine of one adopted device (02 section 7). It
+/// implements [TIME-25].
+#[derive(Clone, Debug)]
+pub struct ClockMachine {
+    config: ClockConfig,
+    stored: StoredClock,
+    state: ClockState,
+    /// `E_m`, while in the master state.
+    master_epoch: Epoch,
+    time_valid: bool,
+    ports: [Port; 2],
+    foreign: ForeignMasters,
+    parent: Option<Parent>,
+    servo: Servo,
+    good_count: u8,
+    bad_count: u8,
+    /// Consecutive Syncs with |`offset_f`| > S in the locked state (row 11).
+    over_count: u8,
+    listen_until: Option<Instant>,
+    settle_until: Option<Instant>,
+    announce_due: Option<Instant>,
+    sync_due: Option<Instant>,
+    random: u64,
+    outputs: VecDeque<Output>,
+    reported: Option<Grandmaster>,
+    /// `offset_f` with the largest magnitude since the last Status.
+    status_offset: Option<i128>,
+    /// The start of the current second of foreign Announce reports, and the
+    /// reports in it.
+    foreign_reports: (Instant, u8),
+}
+
+impl ClockMachine {
+    fn new(config: ClockConfig, stored: StoredClock) -> Self {
+        let mut ports = [Port::default(); 2];
+        ports[0].up = true;
+        ports[1].up = config.control.b.is_some();
+        // xorshift needs a non-zero state.
+        let random = if config.seed == 0 {
+            0x9e37_79b9_7f4a_7c15
+        } else {
+            config.seed
+        };
+        Self {
+            config,
+            stored,
+            state: ClockState::Listening,
+            master_epoch: Epoch(0),
+            time_valid: false,
+            ports,
+            foreign: ForeignMasters::default(),
+            parent: None,
+            servo: Servo::default(),
+            good_count: 0,
+            bad_count: 0,
+            over_count: 0,
+            listen_until: None,
+            settle_until: None,
+            announce_due: None,
+            sync_due: None,
+            random,
+            outputs: VecDeque::new(),
+            reported: None,
+            status_offset: None,
+            foreign_reports: (Instant::ZERO, 0),
+        }
+    }
+
+    /// Starts the machine in the listening state, with every configured
+    /// path up: at power-on with a stored system key (row 4), or when
+    /// adoption completes (row 1). Report links that are down with
+    /// [`set_link`](Self::set_link).
+    ///
+    /// Implements the boot rule of [TIME-19]: a stored priority1 of 1
+    /// becomes 128, and a device that is not master-capable uses 255. A
+    /// changed value is stored ([`Output::Store`]). Time is not valid until
+    /// the clock is set.
+    pub fn start(config: ClockConfig, stored: StoredClock, now: Instant) -> Self {
+        let mut machine = Self::new(config, stored);
+        let priority1 = match (machine.config.master_capable, stored.role.priority1) {
+            (false, _) => ClockRole::PRIORITY1_NOT_MASTER_CAPABLE,
+            (true, ClockRole::PRIORITY1_MASTER) => ClockRole::PRIORITY1_MASTER_CAPABLE,
+            (true, priority1) => priority1,
+        };
+        if priority1 != stored.role.priority1 {
+            machine.set_priority1(priority1);
+        }
+        machine.listen_until = Some(now.saturating_add(T_LISTEN));
+        machine
+    }
+
+    /// Creates a system: the device enters the master state at once with
+    /// epoch 1 and priority1 1 (02 section 7.4, row 2). Outputs store the
+    /// values, set the clock from the real-time clock and start authority.
+    /// The first Announce and Sync go out at the next
+    /// [`handle_timeout`](Self::handle_timeout).
+    ///
+    /// # Errors
+    ///
+    /// [`NotMasterCapable`] when the device is not master-capable.
+    pub fn create_system(
+        config: ClockConfig,
+        priority2: u8,
+        now: Instant,
+    ) -> Result<Self, NotMasterCapable> {
+        if !config.master_capable {
+            return Err(NotMasterCapable);
+        }
+        let epoch = Epoch(1);
+        let stored = StoredClock {
+            role: ClockRole {
+                priority1: ClockRole::PRIORITY1_MASTER,
+                priority2,
+            },
+            epoch,
+        };
+        let mut machine = Self::new(config, stored);
+        machine.master_epoch = epoch;
+        machine.push(Output::Store(stored));
+        machine.push(Output::Clock(ClockAction::SetFromRealTimeClock));
+        machine.time_valid = true;
+        machine.push(Output::Authority(Authority::Start { epoch }));
+        machine.set_state(ClockState::Master);
+        machine.announce_due = Some(now);
+        machine.sync_due = Some(now);
+        Ok(machine)
+    }
+
+    // ------------------------------------------------------------ inputs
+
+    /// Handles a received PTP datagram. Messages that are malformed, of
+    /// another domain or sdoId, of a type the profile does not use
+    /// ([TIME-13]), or that are not valid Tunnel Announce messages
+    /// ([TIME-23]) are ignored.
+    pub fn handle_message(&mut self, now: Instant, received: Received<'_>) {
+        self.run_timers(now);
+        if self.port_up(received.path) {
+            self.dispatch(now, received);
+        }
+        self.report_grandmaster();
+    }
+
+    /// Handles the transmit timestamp of a Sync or `Delay_Req` that an
+    /// [`Output::Transmit`] asked for.
+    pub fn handle_tx_timestamp(&mut self, now: Instant, key: TxTimestampKey, at: PtpTimestamp) {
+        self.run_timers(now);
+        let port = index(key.path);
+        match key.message_type {
+            MessageType::Sync
+                if self.state_is_master()
+                    && self.ports[port].follow_up == Some(key.sequence_id) =>
+            {
+                self.ports[port].follow_up = None;
+                self.send_follow_up(key.path, key.sequence_id, at);
+            }
+            MessageType::DelayReq if self.following() => {
+                let request = self.ports[port]
+                    .delay_req
+                    .as_mut()
+                    .filter(|request| request.sequence_id == key.sequence_id);
+                if let Some(request) = request {
+                    request.t3 = Some(at);
+                }
+            }
+            _ => {}
+        }
+        self.report_grandmaster();
+    }
+
+    /// Runs the timers that are due and sends the messages that are due.
+    /// `clock` is the local PTP clock now: it sets the origin timestamps.
+    pub fn handle_timeout(&mut self, now: Instant, clock: PtpTimestamp) {
+        self.run_timers(now);
+        if self.state_is_master() {
+            if let Some(due) = self.announce_due.filter(|&due| now >= due) {
+                self.announce_due = Some(next_due(due, now, ANNOUNCE_INTERVAL));
+                self.send_announces(clock);
+            }
+            if let Some(due) = self.sync_due.filter(|&due| now >= due) {
+                self.sync_due = Some(next_due(due, now, SYNC_INTERVAL));
+                self.send_syncs(clock);
+            }
+        }
+        if self.following() {
+            self.send_delay_reqs(now, clock);
+        }
+        self.report_grandmaster();
+    }
+
+    /// Reports the link state of a path. A link-up after every path was
+    /// down restarts listening (row 4). A link-down drops the Announce
+    /// records of the path; the parent port moves to the other path or the
+    /// clock enters holdover ([AB-19], [AB-20]). While every link is down
+    /// the device does not claim.
+    pub fn set_link(&mut self, now: Instant, path: Path, up: bool) {
+        if !self.port_configured(path) {
+            return;
+        }
+        self.run_timers(now);
+        let any_up_before = self.any_link_up();
+        let port = &mut self.ports[index(path)];
+        if port.up != up {
+            port.up = up;
+            if up && !any_up_before {
+                self.listen(now);
+            } else if !up {
+                port.forget_parent();
+                self.foreign.clear_path(path);
+                self.run_timers(now);
+            }
+        }
+        self.report_grandmaster();
+    }
+
+    /// Applies a committed clock role (05, change `[5, clock-role]`).
+    ///
+    /// # Errors
+    ///
+    /// [`RoleRejected`] when priority1 is not valid for the device
+    /// ([TIME-17]). Nothing changes.
+    pub fn set_clock_role(&mut self, now: Instant, role: ClockRole) -> Result<(), RoleRejected> {
+        if !accepts_priority1(self.config.master_capable, role.priority1) {
+            return Err(RoleRejected(role.priority1));
+        }
+        self.run_timers(now);
+        if role != self.stored.role {
+            self.stored.role = role;
+            self.push(Output::Store(self.stored));
+        }
+        self.decide(now);
+        self.report_grandmaster();
+        Ok(())
+    }
+
+    /// Applies a committed `system-config`. Only key 7 (transparent clocks)
+    /// changes the clock: it selects the bounds A and S (02 section 8).
+    pub fn set_system_config(&mut self, config: &SystemConfig) {
+        self.config.transparent_clocks = config.transparent_clocks;
+    }
+
+    /// Notes an epoch `e` that the master read from a device: the envelope
+    /// epoch of a Register or Status, or `STALE_EPOCH` key 4. In the master
+    /// state with `e > E_m`, `E_m` becomes max(e, `E_s`) + 1 ([ROUTE-12]).
+    pub fn note_device_epoch(&mut self, now: Instant, epoch: Epoch) {
+        self.run_timers(now);
+        if self.state == ClockState::Master && epoch > self.master_epoch {
+            self.raise_epoch(epoch);
+        }
+        self.report_grandmaster();
+    }
+
+    // ------------------------------------------------------------ outputs and queries
+
+    /// Returns the next output, in order.
+    pub fn poll_output(&mut self) -> Option<Output> {
+        self.outputs.pop_front()
+    }
+
+    /// Returns the next deadline. Call [`handle_timeout`](Self::handle_timeout)
+    /// when the monotonic clock reaches it. An earlier call does no harm.
+    pub fn poll_timeout(&self) -> Option<Instant> {
+        let master = self.state_is_master();
+        let following = self.following();
+        let sync_rx = matches!(self.state, ClockState::Acquiring | ClockState::Locked)
+            .then(|| self.parent.map(|parent| self.sync_deadline(parent)))
+            .flatten();
+        let delay_req = |path| {
+            self.ports[index(path)]
+                .delay_req_due
+                .filter(|_| following && self.port_configured(path))
+        };
+        [
+            self.foreign.next_deadline(),
+            self.listen_until,
+            self.settle_until,
+            self.announce_due.filter(|_| master),
+            self.sync_due.filter(|_| master),
+            sync_rx,
+            delay_req(Path::A),
+            delay_req(Path::B),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    /// Returns the clock state (`status` key 2).
+    pub const fn state(&self) -> ClockState {
+        self.state
+    }
+
+    /// Returns whether the clock carries system time (02 section 7.2,
+    /// `time_valid`). Media runs only while it does ([TIME-37]).
+    pub const fn time_valid(&self) -> bool {
+        self.time_valid
+    }
+
+    /// Returns the stored values.
+    pub const fn stored(&self) -> StoredClock {
+        self.stored
+    }
+
+    /// Returns `E_m` in the master state.
+    pub fn master_epoch(&self) -> Option<Epoch> {
+        (self.state == ClockState::Master).then_some(self.master_epoch)
+    }
+
+    /// Returns the current grandmaster G of [ROUTE-09]: the parent while
+    /// the device follows it and its Announce records live.
+    pub fn grandmaster(&self) -> Option<Grandmaster> {
+        let parent = self.parent.filter(|_| self.following())?;
+        self.foreign.get(parent.identity).map(|master| Grandmaster {
+            device: parent.identity,
+            epoch: master.epoch,
+            established: master.established,
+            control: master.control,
+        })
+    }
+
+    /// Returns the parent port while the device follows a parent ([AB-19]).
+    pub fn parent_path(&self) -> Option<Path> {
+        self.parent
+            .filter(|_| self.following())
+            .map(|parent| parent.path)
+    }
+
+    /// Returns the link state of each path (`status` key 5, [AB-15]).
+    pub fn links(&self) -> LinkState {
+        LinkState {
+            a: self.ports[0].up,
+            b: self.port_configured(Path::B).then_some(self.ports[1].up),
+        }
+    }
+
+    /// Returns the own data set that the device announces and compares
+    /// ([TIME-16]).
+    pub const fn own_data_set(&self) -> ClockDataSet {
+        ClockDataSet::tunnel(
+            self.config.device_id,
+            self.config.latency_class,
+            self.config.master_capable,
+            self.stored.role,
+        )
+    }
+
+    /// Returns the Status offset (`status` key 3) and starts a new Status
+    /// interval: the `offset_f` with the largest magnitude since the last
+    /// call, in nanoseconds, local time minus master time, saturated to
+    /// 32 bits. 0 in the claiming and master states, and when no Sync
+    /// arrived. Implements [TIME-30].
+    pub fn take_status_offset(&mut self) -> i32 {
+        let offset = self.status_offset.take().unwrap_or(0);
+        if self.state_is_master() {
+            return 0;
+        }
+        let limited = offset.clamp(i128::from(i32::MIN), i128::from(i32::MAX));
+        i32::try_from(limited).unwrap_or_default()
+    }
+
+    // ------------------------------------------------------------ messages
+
+    fn dispatch(&mut self, now: Instant, received: Received<'_>) {
+        let Ok(message) = Message::decode(received.bytes) else {
+            return;
+        };
+        let header = message.header;
+        match message.body {
+            Body::Announce(_) => self.on_announce(now, received, &header),
+            _ if header.domain != self.config.domain || header.sdo_id != SDO_ID => {}
+            Body::Sync { origin_timestamp } => {
+                self.on_sync(now, received, &header, origin_timestamp);
+            }
+            Body::FollowUp {
+                precise_origin_timestamp,
+            } => self.on_follow_up(now, received, &header, precise_origin_timestamp),
+            Body::DelayReq { .. } => self.on_delay_req(received, &header),
+            Body::DelayResp {
+                receive_timestamp,
+                requesting_port,
+            } => self.on_delay_resp(received, &header, receive_timestamp, requesting_port),
+        }
+    }
+
+    fn on_announce(&mut self, now: Instant, received: Received<'_>, header: &Header) {
+        let context = AnnounceContext {
+            key: &self.config.key,
+            system_id: self.config.system_id,
+            domain: self.config.domain,
+            own_id: self.config.device_id,
+            reference_epoch: self.reference_epoch(),
+        };
+        match context.validate(received.bytes) {
+            Ok(valid) => self.on_valid_announce(now, received.path, &valid),
+            Err(error) => {
+                let foreign = error.check().is_some_and(|check| check <= 6);
+                if foreign
+                    && self.state == ClockState::Master
+                    && header.domain == self.config.domain
+                    && self.take_foreign_report(now)
+                {
+                    self.push(Output::ForeignAnnounce(ForeignAnnounce {
+                        path: received.path,
+                        source: header.source,
+                        address: received.source,
+                        error,
+                    }));
+                }
+            }
+        }
+    }
+
+    /// Takes one foreign Announce report from the budget of the current
+    /// second ([`FOREIGN_REPORTS_PER_SECOND`]). Returns false when the
+    /// budget is spent.
+    fn take_foreign_report(&mut self, now: Instant) -> bool {
+        let (start, sent) = &mut self.foreign_reports;
+        if now.saturating_since(*start) >= Duration::from_secs(1) {
+            *start = now;
+            *sent = 0;
+        }
+        let allowed = *sent < FOREIGN_REPORTS_PER_SECOND;
+        *sent += u8::from(allowed);
+        allowed
+    }
+
+    /// Returns the reference epoch of [TIME-22] check 8.
+    fn reference_epoch(&self) -> Option<Epoch> {
+        match self.state {
+            ClockState::Acquiring | ClockState::Locked | ClockState::Holdover => self
+                .parent
+                .and_then(|parent| self.foreign.get(parent.identity))
+                .map(|master| master.epoch),
+            ClockState::Master => Some(self.master_epoch),
+            ClockState::Listening | ClockState::Claiming => None,
+        }
+    }
+
+    fn on_valid_announce(&mut self, now: Instant, path: Path, valid: &VerifiedAnnounce) {
+        let tlv = valid.tlv;
+        // TIME-26: never take over an established master with a stale
+        // priority1 of 1.
+        if self.state == ClockState::Listening
+            && tlv.established
+            && self.stored.role.priority1 == ClockRole::PRIORITY1_MASTER
+        {
+            self.set_priority1(ClockRole::PRIORITY1_MASTER_CAPABLE);
+        }
+        // TIME-24.
+        if tlv.epoch > self.stored.epoch {
+            self.stored.epoch = tlv.epoch;
+            self.push(Output::Store(self.stored));
+        }
+        self.foreign.record(now, path, valid);
+        if self.state == ClockState::Master && tlv.established && tlv.epoch > self.master_epoch {
+            // Row 17: an established master with a higher epoch wins,
+            // whatever BMCA says.
+            self.follow(now, valid.announce.grandmaster.identity);
+            return;
+        }
+        self.decide(now);
+        let same_established = tlv.established && tlv.epoch == self.master_epoch;
+        let higher_claimer = !tlv.established && tlv.epoch > self.master_epoch;
+        if self.state == ClockState::Master && (same_established || higher_claimer) {
+            // Rows 18 and 19: BMCA still recommends own clock.
+            self.raise_epoch(self.stored.epoch);
+        }
+    }
+
+    fn on_sync(
+        &mut self,
+        now: Instant,
+        received: Received<'_>,
+        header: &Header,
+        origin: PtpTimestamp,
+    ) {
+        let Some(t2) = received.timestamp else {
+            return;
+        };
+        if !self.accepts_from_parent(received.path, header.source) {
+            return;
+        }
+        let port = &mut self.ports[index(received.path)];
+        port.sync_seen = Some(now);
+        port.sync_source = Some(received.source);
+        if header.flags.contains(Flags::TWO_STEP) {
+            port.two_step = Some(PendingSync {
+                sequence_id: header.sequence_id,
+                t2,
+                correction: header.correction,
+            });
+        } else {
+            let times = SyncTimes {
+                t1: origin,
+                t2,
+                correction: header.correction.nanos(),
+            };
+            self.on_sync_times(now, received.path, times);
+        }
+    }
+
+    fn on_follow_up(
+        &mut self,
+        now: Instant,
+        received: Received<'_>,
+        header: &Header,
+        t1: PtpTimestamp,
+    ) {
+        if !self.accepts_from_parent(received.path, header.source) {
+            return;
+        }
+        let pending = self.ports[index(received.path)]
+            .two_step
+            .take_if(|pending| pending.sequence_id == header.sequence_id);
+        if let Some(pending) = pending {
+            let times = SyncTimes {
+                t1,
+                t2: pending.t2,
+                // TIME-11: the corrections of the Sync and the Follow_Up.
+                correction: pending
+                    .correction
+                    .nanos()
+                    .saturating_add(header.correction.nanos()),
+            };
+            self.on_sync_times(now, received.path, times);
+        }
+    }
+
+    fn on_delay_req(&mut self, received: Received<'_>, header: &Header) {
+        let Some(receive_timestamp) = received.timestamp else {
+            return;
+        };
+        if !self.state_is_master() {
+            return;
+        }
+        // TIME-09: answer each Delay_Req with a unicast Delay_Resp. Its
+        // correctionField carries the Delay_Req's (clause 11.3.2), and its
+        // unicastFlag is set (clause 13.3.2.8).
+        let mut response = Header::new(
+            MessageType::DelayResp,
+            self.config.domain,
+            self.port_identity(received.path),
+            header.sequence_id,
+        );
+        response.correction = header.correction;
+        response.flags = Flags::UNICAST;
+        let message = Message {
+            header: response,
+            body: Body::DelayResp {
+                receive_timestamp,
+                requesting_port: header.source,
+            },
+        };
+        self.push(Output::Transmit(Transmit {
+            path: received.path,
+            to: Target::Unicast(received.source),
+            class: MessageClass::General,
+            bytes: message.encode(),
+            timestamp: None,
+        }));
+    }
+
+    fn on_delay_resp(
+        &mut self,
+        received: Received<'_>,
+        header: &Header,
+        t4: PtpTimestamp,
+        requesting: PortIdentity,
+    ) {
+        if !self.accepts_from_parent(received.path, header.source)
+            || requesting != self.port_identity(received.path)
+        {
+            return;
+        }
+        // The offset rate is known only while the servo tracks the parent:
+        // not during acquisition, and not while a time jump fills the
+        // window.
+        let rate = (self.state == ClockState::Locked && self.over_count == 0)
+            .then(|| self.servo.offset_rate());
+        let port = &mut self.ports[index(received.path)];
+        let request = port
+            .delay_req
+            .take_if(|request| request.sequence_id == header.sequence_id);
+        if let (Some(PendingDelayReq { t3: Some(t3), .. }), Some(sync)) = (request, port.last_sync)
+        {
+            // TIME-11, clause 11.3: E2E mean path delay with the
+            // corrections of the Sync, Follow_Up and Delay_Resp. The
+            // offset changed from t2 to t3; the follower-to-master leg
+            // carries the offset at t3 with the opposite sign, so add the
+            // change back.
+            let master_to_follower = sync.t2.nanos_since(sync.t1) - i128::from(sync.correction);
+            let follower_to_master = t4.nanos_since(t3) - i128::from(header.correction.nanos());
+            let change = rate.map_or(0, |rate| rate * t3.nanos_since(sync.t2) / PPT);
+            port.delay.push(
+                i128::midpoint(master_to_follower, follower_to_master + change),
+                rate.is_some(),
+            );
+        }
+    }
+
+    /// Returns whether a Sync, `Follow_Up` or `Delay_Resp` comes from the
+    /// parent's sourcePortIdentity on `path` (clause 9).
+    fn accepts_from_parent(&self, path: Path, source: PortIdentity) -> bool {
+        self.following()
+            && self.parent.is_some_and(|parent| {
+                parent.identity == source.clock
+                    && self
+                        .foreign
+                        .get(parent.identity)
+                        .and_then(|master| master.source(path))
+                        .is_none_or(|known| known == source)
+            })
+    }
+
+    // ------------------------------------------------------------ servo
+
+    fn on_sync_times(&mut self, now: Instant, path: Path, times: SyncTimes) {
+        self.ports[index(path)].last_sync = Some(times);
+        let Some(parent) = self.parent else {
+            return;
+        };
+        if path != parent.path {
+            // AB-19: change the parent port only when the parent port lost
+            // Sync; never back while it works.
+            if self.state == ClockState::Holdover || now >= self.sync_deadline(parent) {
+                self.switch_path(now, path);
+            } else {
+                return;
+            }
+        }
+        self.servo_sample(path, times);
+    }
+
+    /// Rows 9, 10 and 11 for one Sync from the parent on the parent port.
+    fn servo_sample(&mut self, path: Path, times: SyncTimes) {
+        let t2 = nanos(times.t2);
+        self.servo
+            .push(t2, t2 - nanos(times.t1) - i128::from(times.correction));
+        let path_delay = self.ports[index(path)].delay.mean_path_delay();
+        let Some(offset) = self.servo.offset(path_delay) else {
+            return;
+        };
+        if self
+            .status_offset
+            .is_none_or(|largest| offset.abs() > largest.abs())
+        {
+            self.status_offset = Some(offset);
+        }
+        let bound = nanos_of(
+            self.config
+                .latency_class
+                .accuracy_bound(self.config.transparent_clocks),
+        );
+        let threshold = self.step_threshold();
+        let full = self.servo.is_full();
+        match self.state {
+            ClockState::Acquiring | ClockState::Holdover => {
+                if !self.time_valid || (full && offset.abs() > threshold) {
+                    self.step_clock(offset);
+                } else {
+                    self.slew(offset);
+                    self.good_count = if full && offset.abs() <= bound {
+                        self.good_count.saturating_add(1)
+                    } else {
+                        0
+                    };
+                    if self.good_count >= LOCK_COUNT {
+                        self.bad_count = 0;
+                        self.over_count = 0;
+                        self.set_state(ClockState::Locked);
+                    } else {
+                        self.set_state(ClockState::Acquiring);
+                    }
+                }
+            }
+            ClockState::Locked => {
+                self.over_count = if offset.abs() > threshold {
+                    self.over_count.saturating_add(1)
+                } else {
+                    0
+                };
+                self.bad_count = if offset.abs() > bound {
+                    self.bad_count.saturating_add(1)
+                } else {
+                    0
+                };
+                if self.over_count >= LOCK_COUNT {
+                    self.step_clock(offset);
+                } else {
+                    self.slew(offset);
+                    if self.bad_count >= LOCK_COUNT {
+                        self.good_count = 0;
+                        self.set_state(ClockState::Acquiring);
+                    }
+                }
+            }
+            ClockState::Listening | ClockState::Claiming | ClockState::Master => {}
+        }
+    }
+
+    /// Row 9: step the clock by `offset_f`. Implements [TIME-34].
+    fn step_clock(&mut self, offset: i128) {
+        if let Some(adjust) = self.servo.step() {
+            self.push(Output::Clock(ClockAction::Frequency(adjust)));
+        }
+        self.push(Output::Clock(ClockAction::Step { delta_ns: -offset }));
+        self.time_valid = true;
+        self.good_count = 0;
+        self.bad_count = 0;
+        self.over_count = 0;
+        for port in &mut self.ports {
+            port.forget_timeline();
+        }
+        self.set_state(ClockState::Acquiring);
+    }
+
+    fn slew(&mut self, offset: i128) {
+        if let Some(adjust) = self.servo.slew(offset, self.step_threshold()) {
+            self.push(Output::Clock(ClockAction::Frequency(adjust)));
+        }
+    }
+
+    /// Free-runs at the frequency estimate ([TIME-35], [TIME-49]).
+    fn hold_frequency(&mut self) {
+        self.servo.clear_window();
+        if let Some(adjust) = self.servo.hold() {
+            self.push(Output::Clock(ClockAction::Frequency(adjust)));
+        }
+    }
+
+    fn step_threshold(&self) -> i128 {
+        nanos_of(
+            self.config
+                .latency_class
+                .step_threshold(self.config.transparent_clocks),
+        )
+    }
+
+    // ------------------------------------------------------------ transitions
+
+    fn run_timers(&mut self, now: Instant) {
+        self.foreign.prune(now);
+        self.decide(now);
+        self.check_sync_timeout(now);
+        match self.state {
+            ClockState::Listening if self.listen_until.is_some_and(|until| now >= until) => {
+                self.listen_until = None;
+                // Rows 6 and 7.
+                if self.any_link_up() && self.recommendation() == Recommendation::OwnClock {
+                    self.claim(now);
+                }
+            }
+            ClockState::Claiming if self.settle_until.is_some_and(|until| now >= until) => {
+                // Row 15, but not while every link is down ([TIME-51]): the
+                // device stays claiming until link-up, and row 4 applies.
+                if self.any_link_up() {
+                    self.become_master();
+                } else {
+                    self.settle_until = None;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Runs the BMCA state decision and the transitions it drives: rows 5,
+    /// 8, 13, 14 and 16.
+    fn decide(&mut self, now: Instant) {
+        use ClockState::{Acquiring, Claiming, Holdover, Listening, Locked, Master};
+        let parent = self.parent.map(|parent| parent.identity);
+        match (self.state, self.recommendation()) {
+            (Listening | Claiming | Master, Recommendation::Follow(identity)) => {
+                self.follow(now, identity);
+            }
+            (Acquiring | Locked | Holdover, Recommendation::Follow(identity))
+                if parent != Some(identity) =>
+            {
+                self.follow(now, identity);
+            }
+            (Acquiring | Locked | Holdover, Recommendation::OwnClock) if self.any_link_up() => {
+                self.claim(now);
+            }
+            _ => {}
+        }
+    }
+
+    /// The BMCA state decision of clause 9.3.3 for an ordinary clock, over
+    /// valid Tunnel Announce messages only.
+    fn recommendation(&self) -> Recommendation {
+        let parent = self
+            .parent
+            .filter(|_| self.following())
+            .map(|parent| parent.identity);
+        match self.foreign.best(parent) {
+            Some(best) if !self.config.master_capable || best.data < self.own_data_set() => {
+                Recommendation::Follow(best.data.identity)
+            }
+            _ if self.config.master_capable => Recommendation::OwnClock,
+            _ => Recommendation::Listen,
+        }
+    }
+
+    /// Rows 5, 8, 14, 16 and 17: select `identity` as parent.
+    fn follow(&mut self, now: Instant, identity: DeviceId) {
+        let from = self.state;
+        if from == ClockState::Master {
+            self.push(Output::Authority(Authority::Stop));
+        }
+        if matches!(from, ClockState::Listening | ClockState::Master)
+            && self.stored.role.priority1 == ClockRole::PRIORITY1_MASTER
+        {
+            self.set_priority1(ClockRole::PRIORITY1_MASTER_CAPABLE);
+        }
+        self.stop_master_duties();
+        self.listen_until = None;
+        let path = self
+            .foreign
+            .get(identity)
+            .map_or(Path::A, ForeignMaster::preferred_path);
+        self.parent = Some(Parent {
+            identity,
+            path,
+            since: now,
+        });
+        self.servo.clear_window();
+        self.good_count = 0;
+        self.bad_count = 0;
+        self.over_count = 0;
+        for path in [Path::A, Path::B] {
+            let interval = self.delay_req_interval();
+            let port = &mut self.ports[index(path)];
+            port.forget_parent();
+            port.delay_req_due = Some(now.saturating_add(interval));
+        }
+        self.set_state(ClockState::Acquiring);
+    }
+
+    /// Rows 6 and 13: claim the master role.
+    fn claim(&mut self, now: Instant) {
+        if !self.time_valid {
+            self.push(Output::Clock(ClockAction::SetFromRealTimeClock));
+            self.time_valid = true;
+            self.servo.restart();
+        }
+        self.forget_parent();
+        self.hold_frequency();
+        self.listen_until = None;
+        self.settle_until = Some(now.saturating_add(T_SETTLE));
+        self.announce_due = Some(now);
+        self.sync_due = Some(now);
+        self.set_state(ClockState::Claiming);
+    }
+
+    /// Row 15: take the master role with epoch `E_s` + 1. At `E_s` = 2^32 − 1
+    /// there is no higher epoch, so the device stays claiming.
+    fn become_master(&mut self) {
+        self.settle_until = None;
+        let Some(epoch) = self.stored.epoch.checked_next() else {
+            return;
+        };
+        self.master_epoch = epoch;
+        self.stored = StoredClock {
+            role: ClockRole {
+                priority1: ClockRole::PRIORITY1_MASTER,
+                ..self.stored.role
+            },
+            epoch,
+        };
+        self.push(Output::Store(self.stored));
+        self.push(Output::Authority(Authority::Start { epoch }));
+        self.set_state(ClockState::Master);
+    }
+
+    /// Rows 18 and 19, and [ROUTE-12]: `E_m` := max(floor, `E_s`) + 1.
+    fn raise_epoch(&mut self, floor: Epoch) {
+        let Some(epoch) = floor.max(self.stored.epoch).checked_next() else {
+            return;
+        };
+        self.master_epoch = epoch;
+        self.stored.epoch = epoch;
+        self.push(Output::Store(self.stored));
+        self.push(Output::Authority(Authority::NewEpoch { epoch }));
+    }
+
+    /// Row 4: listen before claim after a link-up ([TIME-26]).
+    fn listen(&mut self, now: Instant) {
+        if self.state == ClockState::Master {
+            self.push(Output::Authority(Authority::Stop));
+        }
+        self.stop_master_duties();
+        self.forget_parent();
+        self.hold_frequency();
+        self.listen_until = Some(now.saturating_add(T_LISTEN));
+        self.set_state(ClockState::Listening);
+    }
+
+    /// Row 12, [AB-19] and [AB-20]: the parent port lost Sync for
+    /// `T_sync_rx`. Move to the other port if it still has the parent's
+    /// Sync, else enter holdover.
+    fn check_sync_timeout(&mut self, now: Instant) {
+        if !matches!(self.state, ClockState::Acquiring | ClockState::Locked) {
+            return;
+        }
+        let Some(parent) = self.parent else {
+            return;
+        };
+        if now < self.sync_deadline(parent) {
+            return;
+        }
+        let other = match parent.path {
+            Path::A => Path::B,
+            Path::B => Path::A,
+        };
+        let other_has_sync = self.port_up(other)
+            && self.ports[index(other)]
+                .sync_seen
+                .is_some_and(|seen| now < seen.saturating_add(T_SYNC_RX));
+        if other_has_sync {
+            self.switch_path(now, other);
+        } else {
+            self.good_count = 0;
+            self.bad_count = 0;
+            self.over_count = 0;
+            self.hold_frequency();
+            self.set_state(ClockState::Holdover);
+        }
+    }
+
+    /// Returns when `T_sync_rx` expires on the parent port.
+    fn sync_deadline(&self, parent: Parent) -> Instant {
+        let seen = self.ports[index(parent.path)]
+            .sync_seen
+            .map_or(parent.since, |seen| seen.max(parent.since));
+        seen.saturating_add(T_SYNC_RX)
+    }
+
+    /// [AB-19]: a new parent port is not a step; the servo slews.
+    fn switch_path(&mut self, now: Instant, path: Path) {
+        if let Some(parent) = &mut self.parent {
+            parent.path = path;
+            parent.since = now;
+        }
+        self.servo.clear_window();
+    }
+
+    fn forget_parent(&mut self) {
+        self.parent = None;
+        for port in &mut self.ports {
+            port.forget_parent();
+        }
+    }
+
+    /// Stops Announce and Sync ([TIME-14]) and the claim timer.
+    fn stop_master_duties(&mut self) {
+        self.announce_due = None;
+        self.sync_due = None;
+        self.settle_until = None;
+        for port in &mut self.ports {
+            port.follow_up = None;
+        }
+    }
+
+    // ------------------------------------------------------------ sending
+
+    /// Sends Announce on every port that is up ([TIME-21], [TIME-27],
+    /// [TIME-28], [AB-17]).
+    fn send_announces(&mut self, clock: PtpTimestamp) {
+        let established = self.state == ClockState::Master;
+        let tlv = TunnelTlv {
+            system_id: self.config.system_id,
+            epoch: if established {
+                self.master_epoch
+            } else {
+                self.stored.epoch
+            },
+            established,
+            control: self.config.control,
+        };
+        let announce = Announce {
+            origin_timestamp: clock,
+            current_utc_offset: self.config.utc_offset.unwrap_or(0),
+            grandmaster: self.own_data_set(),
+            steps_removed: 0,
+            time_source: TIME_SOURCE_INTERNAL_OSCILLATOR,
+        };
+        let flags = if self.config.utc_offset.is_some() {
+            Flags::PTP_TIMESCALE | Flags::UTC_OFFSET_VALID
+        } else {
+            Flags::PTP_TIMESCALE
+        };
+        for path in [Path::A, Path::B] {
+            if !self.port_up(path) {
+                continue;
+            }
+            let sequence_id = next_sequence(&mut self.ports[index(path)].announce_sequence);
+            let mut header = Header::new(
+                MessageType::Announce,
+                self.config.domain,
+                self.port_identity(path),
+                sequence_id,
+            );
+            header.flags = flags;
+            let bytes = seal_announce(&header, &announce, &tlv, &self.config.key).into_bytes();
+            self.push(Output::Transmit(Transmit {
+                path,
+                to: Target::Multicast,
+                class: MessageClass::General,
+                bytes,
+                timestamp: None,
+            }));
+        }
+    }
+
+    /// Sends a two-step Sync on every port that is up. Two-step serves
+    /// both classes ([TIME-10]). Its originTimestamp is an estimate.
+    fn send_syncs(&mut self, clock: PtpTimestamp) {
+        for path in [Path::A, Path::B] {
+            if !self.port_up(path) {
+                continue;
+            }
+            let source = self.port_identity(path);
+            let port = &mut self.ports[index(path)];
+            let sequence_id = next_sequence(&mut port.sync_sequence);
+            port.follow_up = Some(sequence_id);
+            let mut header =
+                Header::new(MessageType::Sync, self.config.domain, source, sequence_id);
+            header.flags = Flags::TWO_STEP;
+            let message = Message {
+                header,
+                body: Body::Sync {
+                    origin_timestamp: clock,
+                },
+            };
+            self.push(Output::Transmit(Transmit {
+                path,
+                to: Target::Multicast,
+                class: MessageClass::Event,
+                bytes: message.encode(),
+                timestamp: Some(TxTimestampKey {
+                    path,
+                    message_type: MessageType::Sync,
+                    sequence_id,
+                }),
+            }));
+        }
+    }
+
+    fn send_follow_up(&mut self, path: Path, sequence_id: u16, sent: PtpTimestamp) {
+        let message = Message {
+            header: Header::new(
+                MessageType::FollowUp,
+                self.config.domain,
+                self.port_identity(path),
+                sequence_id,
+            ),
+            body: Body::FollowUp {
+                precise_origin_timestamp: sent,
+            },
+        };
+        self.push(Output::Transmit(Transmit {
+            path,
+            to: Target::Multicast,
+            class: MessageClass::General,
+            bytes: message.encode(),
+            timestamp: None,
+        }));
+    }
+
+    /// Sends a unicast `Delay_Req` to the parent's Sync address on each
+    /// port, so each port has a path delay ([TIME-09], [AB-19]).
+    fn send_delay_reqs(&mut self, now: Instant, clock: PtpTimestamp) {
+        for path in [Path::A, Path::B] {
+            let due = self.ports[index(path)].delay_req_due;
+            if !self.port_configured(path) || due.is_none_or(|due| now < due) {
+                continue;
+            }
+            let interval = self.delay_req_interval();
+            let source = self.port_identity(path);
+            let port = &mut self.ports[index(path)];
+            port.delay_req_due = Some(now.saturating_add(interval));
+            let (true, Some(master)) = (port.up, port.sync_source) else {
+                continue;
+            };
+            let sequence_id = next_sequence(&mut port.delay_req_sequence);
+            port.delay_req = Some(PendingDelayReq {
+                sequence_id,
+                t3: None,
+            });
+            // Unicast, so unicastFlag is set (clause 13.3.2.8).
+            let mut header = Header::new(
+                MessageType::DelayReq,
+                self.config.domain,
+                source,
+                sequence_id,
+            );
+            header.flags = Flags::UNICAST;
+            let message = Message {
+                header,
+                body: Body::DelayReq {
+                    origin_timestamp: clock,
+                },
+            };
+            self.push(Output::Transmit(Transmit {
+                path,
+                to: Target::Unicast(master),
+                class: MessageClass::Event,
+                bytes: message.encode(),
+                timestamp: Some(TxTimestampKey {
+                    path,
+                    message_type: MessageType::DelayReq,
+                    sequence_id,
+                }),
+            }));
+        }
+    }
+
+    /// Returns a random `Delay_Req` interval from 125 ms to 250 ms. Each
+    /// interval is at least the minimum, so the mean is above it.
+    fn delay_req_interval(&mut self) -> Duration {
+        // xorshift64.
+        let mut x = self.random;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.random = x;
+        let span = DELAY_REQ_INTERVAL_MAX.saturating_sub(DELAY_REQ_INTERVAL_MIN);
+        let span = u64::try_from(span.as_nanos()).unwrap_or(u64::MAX);
+        DELAY_REQ_INTERVAL_MIN.saturating_add(Duration::from_nanos(x % span))
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    fn push(&mut self, output: Output) {
+        self.outputs.push_back(output);
+    }
+
+    fn set_state(&mut self, state: ClockState) {
+        if state != self.state {
+            self.state = state;
+            self.push(Output::State(state));
+        }
+    }
+
+    /// Changes priority1 and stores it ([TIME-18]).
+    fn set_priority1(&mut self, priority1: u8) {
+        self.stored.role.priority1 = priority1;
+        self.push(Output::Store(self.stored));
+    }
+
+    fn report_grandmaster(&mut self) {
+        let current = self.grandmaster();
+        if current != self.reported {
+            self.reported = current;
+            self.push(Output::Grandmaster(current));
+        }
+    }
+
+    const fn following(&self) -> bool {
+        matches!(
+            self.state,
+            ClockState::Acquiring | ClockState::Locked | ClockState::Holdover
+        )
+    }
+
+    const fn state_is_master(&self) -> bool {
+        matches!(self.state, ClockState::Claiming | ClockState::Master)
+    }
+
+    const fn port_configured(&self, path: Path) -> bool {
+        matches!(path, Path::A) || self.config.control.b.is_some()
+    }
+
+    const fn port_up(&self, path: Path) -> bool {
+        self.port_configured(path) && self.ports[index(path)].up
+    }
+
+    const fn any_link_up(&self) -> bool {
+        self.port_up(Path::A) || self.port_up(Path::B)
+    }
+
+    /// Returns the sourcePortIdentity of a port: port 1 on path A, port 2
+    /// on path B ([AB-16]).
+    const fn port_identity(&self, path: Path) -> PortIdentity {
+        PortIdentity {
+            clock: self.config.device_id,
+            port: match path {
+                Path::A => 1,
+                Path::B => 2,
+            },
+        }
+    }
+}
+
+/// Returns the next due time of a periodic message. A late timer does not
+/// send a burst.
+fn next_due(due: Instant, now: Instant, interval: Duration) -> Instant {
+    let next = due.saturating_add(interval);
+    if next <= now {
+        now.saturating_add(interval)
+    } else {
+        next
+    }
+}
+
+/// Returns the current sequenceId and advances it (clause 7.3.7).
+fn next_sequence(sequence: &mut u16) -> u16 {
+    let current = *sequence;
+    *sequence = current.wrapping_add(1);
+    current
+}
+
+/// Returns a PTP time in nanoseconds. Every PTP time fits: 2^48 s is about
+/// 2^78 ns.
+fn nanos(time: PtpTimestamp) -> i128 {
+    i128::try_from(time.as_nanos()).unwrap_or(i128::MAX)
+}
+
+fn nanos_of(duration: Duration) -> i128 {
+    i128::try_from(duration.as_nanos()).unwrap_or(i128::MAX)
+}

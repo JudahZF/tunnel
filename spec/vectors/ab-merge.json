@@ -1,0 +1,1311 @@
+{
+  "format": "tunnel-vectors",
+  "format_version": 0,
+  "set": "ab-merge",
+  "spec_version": "0.1",
+  "generator": "tunnel-core 0.1.0",
+  "vectors": [
+    {
+      "name": "merge-a-only",
+      "description": "Only path A delivers: every slot from A, no duplicates.",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000113750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 10,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 0
+        }
+      }
+    },
+    {
+      "name": "merge-b-only",
+      "description": "Only path B delivers: every slot from B.",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "b",
+            "timestamp": 96000,
+            "arrival_ns": 1000061250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "b",
+            "timestamp": 96003,
+            "arrival_ns": 1000092500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "b",
+            "timestamp": 96006,
+            "arrival_ns": 1000123750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "b",
+            "timestamp": 96009,
+            "arrival_ns": 1000155000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "b",
+            "timestamp": 96012,
+            "arrival_ns": 1000186250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "b",
+            "timestamp": 96015,
+            "arrival_ns": 1000217500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "b",
+            "timestamp": 96018,
+            "arrival_ns": 1000248750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "b",
+            "timestamp": 96021,
+            "arrival_ns": 1000280000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "b",
+            "timestamp": 96024,
+            "arrival_ns": 1000311250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "b",
+            "timestamp": 96027,
+            "arrival_ns": 1000342500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 10,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 0
+        }
+      }
+    },
+    {
+      "name": "merge-both-a-first",
+      "description": "Both paths deliver every slot, A first: each B copy is a duplicate (AB-10).",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "b",
+            "timestamp": 96000,
+            "arrival_ns": 1000061250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "b",
+            "timestamp": 96003,
+            "arrival_ns": 1000092500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000113750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "b",
+            "timestamp": 96006,
+            "arrival_ns": 1000123750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "b",
+            "timestamp": 96009,
+            "arrival_ns": 1000155000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "b",
+            "timestamp": 96012,
+            "arrival_ns": 1000186250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "b",
+            "timestamp": 96015,
+            "arrival_ns": 1000217500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "b",
+            "timestamp": 96018,
+            "arrival_ns": 1000248750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "b",
+            "timestamp": 96021,
+            "arrival_ns": 1000280000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "b",
+            "timestamp": 96024,
+            "arrival_ns": 1000311250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          },
+          {
+            "path": "b",
+            "timestamp": 96027,
+            "arrival_ns": 1000342500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 10,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 10
+        }
+      }
+    },
+    {
+      "name": "merge-both-b-first",
+      "description": "Both paths deliver every slot, B first: the first copy wins, whatever its path (AB-09), and each A copy is a duplicate.",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000061250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "b",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000092500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "b",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000123750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "b",
+            "timestamp": 96006,
+            "arrival_ns": 1000113750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000155000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "b",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000186250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "b",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000217500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "b",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000248750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "b",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000280000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "b",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000311250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "b",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000342500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          },
+          {
+            "path": "b",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 10,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 10
+        }
+      }
+    },
+    {
+      "name": "merge-alternate-losses",
+      "description": "Even slots are lost on A, odd slots on B: the merge fills every slot and nothing is lost (AB-09).",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "b",
+            "timestamp": 96000,
+            "arrival_ns": 1000061250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "b",
+            "timestamp": 96006,
+            "arrival_ns": 1000123750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "b",
+            "timestamp": 96012,
+            "arrival_ns": 1000186250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "b",
+            "timestamp": 96018,
+            "arrival_ns": 1000248750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "b",
+            "timestamp": 96024,
+            "arrival_ns": 1000311250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 10,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 0
+        }
+      }
+    },
+    {
+      "name": "merge-late-copy-on-b",
+      "description": "The B copy of slot 4 arrives after its deadline: it counts late, not duplicate (WIRE-28 steps 9 and 10), and A fills the slot.",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "b",
+            "timestamp": 96000,
+            "arrival_ns": 1000061250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "b",
+            "timestamp": 96003,
+            "arrival_ns": 1000092500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000113750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "b",
+            "timestamp": 96006,
+            "arrival_ns": 1000123750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "b",
+            "timestamp": 96009,
+            "arrival_ns": 1000155000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "b",
+            "timestamp": 96012,
+            "arrival_ns": 1000296667,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "b",
+            "timestamp": 96015,
+            "arrival_ns": 1000217500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "b",
+            "timestamp": 96018,
+            "arrival_ns": 1000248750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "b",
+            "timestamp": 96021,
+            "arrival_ns": 1000280000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "b",
+            "timestamp": 96024,
+            "arrival_ns": 1000311250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          },
+          {
+            "path": "b",
+            "timestamp": 96027,
+            "arrival_ns": 1000342500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 10,
+          "late": 1,
+          "lost": 0,
+          "duplicate": 9
+        }
+      }
+    },
+    {
+      "name": "merge-late-only-copy",
+      "description": "The only copy of slot 3 is late: the slot is presented as zeros (TIME-46) and counts late, not lost (TIME-47).",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000113750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000265417,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800000000000000000000000000000000000000770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 9,
+          "late": 1,
+          "lost": 0,
+          "duplicate": 0
+        }
+      }
+    },
+    {
+      "name": "merge-copy-at-deadline",
+      "description": "The only copy of slot 2 arrives exactly at its deadline instant(t + L): it is in time (WIRE-28 step 9) and comes before the presentation at that instant.",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000229167,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 10,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 0
+        }
+      }
+    },
+    {
+      "name": "merge-copy-1-ns-late",
+      "description": "The only copy of slot 2 arrives 1 ns after its deadline: late, and the slot is zeros.",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000229168,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500000000000000000000000000000000000000770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 9,
+          "late": 1,
+          "lost": 0,
+          "duplicate": 0
+        }
+      }
+    },
+    {
+      "name": "merge-lost-on-both",
+      "description": "Slot 5 is lost on both paths: zeros, and lost 1 (TIME-47).",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96000,
+            "arrival_ns": 1000051250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "b",
+            "timestamp": 96000,
+            "arrival_ns": 1000061250,
+            "payload_hex": "007700017700007701017701007702017702"
+          },
+          {
+            "path": "a",
+            "timestamp": 96003,
+            "arrival_ns": 1000082500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "b",
+            "timestamp": 96003,
+            "arrival_ns": 1000092500,
+            "payload_hex": "007703017703007704017704007705017705"
+          },
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000113750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "b",
+            "timestamp": 96006,
+            "arrival_ns": 1000123750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "b",
+            "timestamp": 96009,
+            "arrival_ns": 1000155000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "b",
+            "timestamp": 96012,
+            "arrival_ns": 1000186250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "b",
+            "timestamp": 96018,
+            "arrival_ns": 1000248750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "b",
+            "timestamp": 96021,
+            "arrival_ns": 1000280000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "b",
+            "timestamp": 96024,
+            "arrival_ns": 1000311250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          },
+          {
+            "path": "b",
+            "timestamp": 96027,
+            "arrival_ns": 1000342500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00770001770000770101770100770201770200770301770300770401770400770501770500770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00000000000000000000000000000000000000771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 9,
+          "late": 0,
+          "lost": 1,
+          "duplicate": 9
+        }
+      }
+    },
+    {
+      "name": "merge-first-slots-lost-on-both",
+      "description": "Slots 0 and 1 are lost on both paths. Lost counting starts at the first accepted copy (TIME-47), so they are zeros but not counted lost.",
+      "op": "merge",
+      "inputs": {
+        "rate": 96000,
+        "packet_time": 3,
+        "channels": 2,
+        "declared_latency": 16,
+        "start": 96000,
+        "end": 96030,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 96006,
+            "arrival_ns": 1000113750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "b",
+            "timestamp": 96006,
+            "arrival_ns": 1000123750,
+            "payload_hex": "007706017706007707017707007708017708"
+          },
+          {
+            "path": "a",
+            "timestamp": 96009,
+            "arrival_ns": 1000145000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "b",
+            "timestamp": 96009,
+            "arrival_ns": 1000155000,
+            "payload_hex": "00770901770900770a01770a00770b01770b"
+          },
+          {
+            "path": "a",
+            "timestamp": 96012,
+            "arrival_ns": 1000176250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "b",
+            "timestamp": 96012,
+            "arrival_ns": 1000186250,
+            "payload_hex": "00770c01770c00770d01770d00770e01770e"
+          },
+          {
+            "path": "a",
+            "timestamp": 96015,
+            "arrival_ns": 1000207500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "b",
+            "timestamp": 96015,
+            "arrival_ns": 1000217500,
+            "payload_hex": "00770f01770f007710017710007711017711"
+          },
+          {
+            "path": "a",
+            "timestamp": 96018,
+            "arrival_ns": 1000238750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "b",
+            "timestamp": 96018,
+            "arrival_ns": 1000248750,
+            "payload_hex": "007712017712007713017713007714017714"
+          },
+          {
+            "path": "a",
+            "timestamp": 96021,
+            "arrival_ns": 1000270000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "b",
+            "timestamp": 96021,
+            "arrival_ns": 1000280000,
+            "payload_hex": "007715017715007716017716007717017717"
+          },
+          {
+            "path": "a",
+            "timestamp": 96024,
+            "arrival_ns": 1000301250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "b",
+            "timestamp": 96024,
+            "arrival_ns": 1000311250,
+            "payload_hex": "00771801771800771901771900771a01771a"
+          },
+          {
+            "path": "a",
+            "timestamp": 96027,
+            "arrival_ns": 1000332500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          },
+          {
+            "path": "b",
+            "timestamp": 96027,
+            "arrival_ns": 1000342500,
+            "payload_hex": "00771b01771b00771c01771c00771d01771d"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000770601770600770701770700770801770800770901770900770a01770a00770b01770b00770c01770c00770d01770d00770e01770e00770f01770f00771001771000771101771100771201771200771301771300771401771400771501771500771601771600771701771700771801771800771901771900771a01771a00771b01771b00771c01771c00771d01771d",
+        "counters": {
+          "received": 8,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 8
+        }
+      }
+    },
+    {
+      "name": "merge-host-48k-reordered",
+      "description": "A host-class flow at 48 kHz (N = 12, 4 channels, latency 72) at second 1790000000. Path A jitters, so the A copy of slot 3 arrives after the A copy of slot 4, and B loses slot 6.",
+      "op": "merge",
+      "inputs": {
+        "rate": 48000,
+        "packet_time": 12,
+        "channels": 4,
+        "declared_latency": 72,
+        "start": 85920000000000,
+        "end": 85920000000096,
+        "arrivals": [
+          {
+            "path": "a",
+            "timestamp": 85920000000000,
+            "arrival_ns": 1790000000000500000,
+            "payload_hex": "00400001400002400003400000400101400102400103400100400201400202400203400200400301400302400303400300400401400402400403400400400501400502400503400500400601400602400603400600400701400702400703400700400801400802400803400800400901400902400903400900400a01400a02400a03400a00400b01400b02400b03400b"
+          },
+          {
+            "path": "b",
+            "timestamp": 85920000000000,
+            "arrival_ns": 1790000000000550000,
+            "payload_hex": "00400001400002400003400000400101400102400103400100400201400202400203400200400301400302400303400300400401400402400403400400400501400502400503400500400601400602400603400600400701400702400703400700400801400802400803400800400901400902400903400900400a01400a02400a03400a00400b01400b02400b03400b"
+          },
+          {
+            "path": "a",
+            "timestamp": 85920000000012,
+            "arrival_ns": 1790000000000750000,
+            "payload_hex": "00400c01400c02400c03400c00400d01400d02400d03400d00400e01400e02400e03400e00400f01400f02400f03400f004010014010024010034010004011014011024011034011004012014012024012034012004013014013024013034013004014014014024014034014004015014015024015034015004016014016024016034016004017014017024017034017"
+          },
+          {
+            "path": "b",
+            "timestamp": 85920000000012,
+            "arrival_ns": 1790000000000800000,
+            "payload_hex": "00400c01400c02400c03400c00400d01400d02400d03400d00400e01400e02400e03400e00400f01400f02400f03400f004010014010024010034010004011014011024011034011004012014012024012034012004013014013024013034013004014014014024014034014004015014015024015034015004016014016024016034016004017014017024017034017"
+          },
+          {
+            "path": "a",
+            "timestamp": 85920000000024,
+            "arrival_ns": 1790000000001000000,
+            "payload_hex": "00401801401802401803401800401901401902401903401900401a01401a02401a03401a00401b01401b02401b03401b00401c01401c02401c03401c00401d01401d02401d03401d00401e01401e02401e03401e00401f01401f02401f03401f004020014020024020034020004021014021024021034021004022014022024022034022004023014023024023034023"
+          },
+          {
+            "path": "b",
+            "timestamp": 85920000000024,
+            "arrival_ns": 1790000000001050000,
+            "payload_hex": "00401801401802401803401800401901401902401903401900401a01401a02401a03401a00401b01401b02401b03401b00401c01401c02401c03401c00401d01401d02401d03401d00401e01401e02401e03401e00401f01401f02401f03401f004020014020024020034020004021014021024021034021004022014022024022034022004023014023024023034023"
+          },
+          {
+            "path": "a",
+            "timestamp": 85920000000036,
+            "arrival_ns": 1790000000001600000,
+            "payload_hex": "00402401402402402403402400402501402502402503402500402601402602402603402600402701402702402703402700402801402802402803402800402901402902402903402900402a01402a02402a03402a00402b01402b02402b03402b00402c01402c02402c03402c00402d01402d02402d03402d00402e01402e02402e03402e00402f01402f02402f03402f"
+          },
+          {
+            "path": "b",
+            "timestamp": 85920000000036,
+            "arrival_ns": 1790000000001700000,
+            "payload_hex": "00402401402402402403402400402501402502402503402500402601402602402603402600402701402702402703402700402801402802402803402800402901402902402903402900402a01402a02402a03402a00402b01402b02402b03402b00402c01402c02402c03402c00402d01402d02402d03402d00402e01402e02402e03402e00402f01402f02402f03402f"
+          },
+          {
+            "path": "a",
+            "timestamp": 85920000000048,
+            "arrival_ns": 1790000000001400000,
+            "payload_hex": "00403001403002403003403000403101403102403103403100403201403202403203403200403301403302403303403300403401403402403403403400403501403502403503403500403601403602403603403600403701403702403703403700403801403802403803403800403901403902403903403900403a01403a02403a03403a00403b01403b02403b03403b"
+          },
+          {
+            "path": "b",
+            "timestamp": 85920000000048,
+            "arrival_ns": 1790000000001650000,
+            "payload_hex": "00403001403002403003403000403101403102403103403100403201403202403203403200403301403302403303403300403401403402403403403400403501403502403503403500403601403602403603403600403701403702403703403700403801403802403803403800403901403902403903403900403a01403a02403a03403a00403b01403b02403b03403b"
+          },
+          {
+            "path": "a",
+            "timestamp": 85920000000060,
+            "arrival_ns": 1790000000001750000,
+            "payload_hex": "00403c01403c02403c03403c00403d01403d02403d03403d00403e01403e02403e03403e00403f01403f02403f03403f004040014040024040034040004041014041024041034041004042014042024042034042004043014043024043034043004044014044024044034044004045014045024045034045004046014046024046034046004047014047024047034047"
+          },
+          {
+            "path": "b",
+            "timestamp": 85920000000060,
+            "arrival_ns": 1790000000001800000,
+            "payload_hex": "00403c01403c02403c03403c00403d01403d02403d03403d00403e01403e02403e03403e00403f01403f02403f03403f004040014040024040034040004041014041024041034041004042014042024042034042004043014043024043034043004044014044024044034044004045014045024045034045004046014046024046034046004047014047024047034047"
+          },
+          {
+            "path": "a",
+            "timestamp": 85920000000072,
+            "arrival_ns": 1790000000002000000,
+            "payload_hex": "00404801404802404803404800404901404902404903404900404a01404a02404a03404a00404b01404b02404b03404b00404c01404c02404c03404c00404d01404d02404d03404d00404e01404e02404e03404e00404f01404f02404f03404f004050014050024050034050004051014051024051034051004052014052024052034052004053014053024053034053"
+          },
+          {
+            "path": "a",
+            "timestamp": 85920000000084,
+            "arrival_ns": 1790000000002250000,
+            "payload_hex": "00405401405402405403405400405501405502405503405500405601405602405603405600405701405702405703405700405801405802405803405800405901405902405903405900405a01405a02405a03405a00405b01405b02405b03405b00405c01405c02405c03405c00405d01405d02405d03405d00405e01405e02405e03405e00405f01405f02405f03405f"
+          },
+          {
+            "path": "b",
+            "timestamp": 85920000000084,
+            "arrival_ns": 1790000000002300000,
+            "payload_hex": "00405401405402405403405400405501405502405503405500405601405602405603405600405701405702405703405700405801405802405803405800405901405902405903405900405a01405a02405a03405a00405b01405b02405b03405b00405c01405c02405c03405c00405d01405d02405d03405d00405e01405e02405e03405e00405f01405f02405f03405f"
+          }
+        ]
+      },
+      "expected": {
+        "output_hex": "00400001400002400003400000400101400102400103400100400201400202400203400200400301400302400303400300400401400402400403400400400501400502400503400500400601400602400603400600400701400702400703400700400801400802400803400800400901400902400903400900400a01400a02400a03400a00400b01400b02400b03400b00400c01400c02400c03400c00400d01400d02400d03400d00400e01400e02400e03400e00400f01400f02400f03400f00401001401002401003401000401101401102401103401100401201401202401203401200401301401302401303401300401401401402401403401400401501401502401503401500401601401602401603401600401701401702401703401700401801401802401803401800401901401902401903401900401a01401a02401a03401a00401b01401b02401b03401b00401c01401c02401c03401c00401d01401d02401d03401d00401e01401e02401e03401e00401f01401f02401f03401f00402001402002402003402000402101402102402103402100402201402202402203402200402301402302402303402300402401402402402403402400402501402502402503402500402601402602402603402600402701402702402703402700402801402802402803402800402901402902402903402900402a01402a02402a03402a00402b01402b02402b03402b00402c01402c02402c03402c00402d01402d02402d03402d00402e01402e02402e03402e00402f01402f02402f03402f00403001403002403003403000403101403102403103403100403201403202403203403200403301403302403303403300403401403402403403403400403501403502403503403500403601403602403603403600403701403702403703403700403801403802403803403800403901403902403903403900403a01403a02403a03403a00403b01403b02403b03403b00403c01403c02403c03403c00403d01403d02403d03403d00403e01403e02403e03403e00403f01403f02403f03403f00404001404002404003404000404101404102404103404100404201404202404203404200404301404302404303404300404401404402404403404400404501404502404503404500404601404602404603404600404701404702404703404700404801404802404803404800404901404902404903404900404a01404a02404a03404a00404b01404b02404b03404b00404c01404c02404c03404c00404d01404d02404d03404d00404e01404e02404e03404e00404f01404f02404f03404f00405001405002405003405000405101405102405103405100405201405202405203405200405301405302405303405300405401405402405403405400405501405502405503405500405601405602405603405600405701405702405703405700405801405802405803405800405901405902405903405900405a01405a02405a03405a00405b01405b02405b03405b00405c01405c02405c03405c00405d01405d02405d03405d00405e01405e02405e03405e00405f01405f02405f03405f",
+        "counters": {
+          "received": 8,
+          "late": 0,
+          "lost": 0,
+          "duplicate": 7
+        }
+      }
+    }
+  ]
+}

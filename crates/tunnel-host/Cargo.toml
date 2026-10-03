@@ -1,0 +1,30 @@
+[package]
+name = "tunnel-host"
+description = "Tunnel host runtime: drivers, the data plane (PTP, media, product channel), production and simulated networks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tunnel-core.workspace = true
+tunnel-types.workspace = true
+tunnel-media.workspace = true
+tunnel-ptp.workspace = true
+tunnel-product.workspace = true
+tunnel-routing.workspace = true
+tunnel-os.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+sha2.workspace = true
+socket2.workspace = true
+rtrb.workspace = true
+audio_thread_priority.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+
+[lints]
+workspace = true

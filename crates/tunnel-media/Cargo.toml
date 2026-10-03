@@ -1,0 +1,19 @@
+[package]
+name = "tunnel-media"
+description = "Tunnel v0 media plane: header, payload, packetiser, receive buffers and A/B merge (sans-IO)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tunnel-types.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+
+[lints]
+workspace = true

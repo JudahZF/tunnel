@@ -1,0 +1,4531 @@
+{
+  "format": "tunnel-vectors",
+  "format_version": 0,
+  "set": "flow-building",
+  "spec_version": "0.1",
+  "generator": "tunnel-core 0.1.0",
+  "vectors": [
+    {
+      "name": "build-one-receiver-unicast",
+      "description": "Device 1 (master) sends 2 channels to one sink on device 2 in its subnet: one hardware-class unicast flow, N = 3, L = 16.",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010219141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80102', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-two-receivers-multicast",
+      "description": "Two receivers in the sender's subnet get the same channel set: one multicast flow with group 239.84.0.1, the lowest free address of the range (ROUTE-45).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244ef54000119141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'ef540001', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a800010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe0000010744ef540001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001', 7: h'ef540001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a800010100020303020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c0105100648020000fffe0000010744ef540001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 16, 6: h'020000fffe000001', 7: h'ef540001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-receivers-different-sets",
+      "description": "Two receivers get different channels of one source: two unicast flows.",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 4
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            2,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            3,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "82a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010219141405f4a6000201000203038282500192d4e07b1a7c3e8f000000000000010282500192d4e07b1a7c3e8f00000000000001030481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80102', 5140]}], 5: false}, {0: 2, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 2], [h'0192d4e07b1a7c3e8f00000000000001', 3]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700020100020303020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c0105100648020000fffe000001",
+            "rx_edn": "[{0: 2, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-mixed-classes",
+      "description": "A hardware-class sender with a hardware-class and a host-class receiver: a hardware-class flow (N = 3, L = 16) and a host-class flow (N = 12, L = 144) (ROUTE-36 slowest).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "82a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010219141405f4a600020100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80102', 5140]}], 5: false}, {0: 2, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700020100020c03020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c010518900648020000fffe000001",
+            "rx_edn": "[{0: 2, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 144, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-host-master-hardware-devices",
+      "description": "A host-class master with two hardware-class devices: the flow between them is host class (TIME-33, ROUTE-36).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": []
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "81a600010100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020c03020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b010518900648020000fffe000002",
+            "rx_edn": "[{0: 1, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 144, 6: h'020000fffe000002'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-hardware-different-subnets",
+      "description": "Two hardware-class devices in different subnets: a host-class unicast flow (NET-02, ROUTE-36).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.2.2:5140",
+            "subnet": "192.168.2.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a600010100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8020219141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80202', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020c03020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b010518900648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 144, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-split-above-frame-rule",
+      "description": "170 channels at N = 3, above the frame rule limit of 161: two consecutive flows of 161 and 9 channels (WIRE-15, ROUTE-36 split).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 170
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 170
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            2,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            2
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            3,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            3
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            4,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            4
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            5,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            5
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            6,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            6
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            7,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            7
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            8,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            8
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            9,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            9
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            10,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            10
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            11,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            11
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            12,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            12
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            13,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            13
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            14,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            14
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            15,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            15
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            16,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            16
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            17,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            17
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            18,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            18
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            19,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            19
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            20,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            20
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            21,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            21
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            22,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            22
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            23,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            23
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            24,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            24
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            25,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            25
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            26,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            26
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            27,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            27
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            28,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            28
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            29,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            29
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            30,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            30
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            31,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            31
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            32,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            32
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            33,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            33
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            34,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            34
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            35,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            35
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            36,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            36
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            37,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            37
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            38,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            38
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            39,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            39
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            40,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            40
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            41,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            41
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            42,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            42
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            43,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            43
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            44,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            44
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            45,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            45
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            46,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            46
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            47,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            47
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            48,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            48
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            49,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            49
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            50,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            50
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            51,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            51
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            52,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            52
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            53,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            53
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            54,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            54
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            55,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            55
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            56,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            56
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            57,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            57
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            58,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            58
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            59,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            59
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            60,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            60
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            61,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            61
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            62,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            62
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            63,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            63
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            64,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            64
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            65,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            65
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            66,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            66
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            67,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            67
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            68,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            68
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            69,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            69
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            70,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            70
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            71,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            71
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            72,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            72
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            73,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            73
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            74,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            74
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            75,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            75
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            76,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            76
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            77,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            77
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            78,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            78
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            79,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            79
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            80,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            80
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            81,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            81
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            82,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            82
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            83,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            83
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            84,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            84
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            85,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            85
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            86,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            86
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            87,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            87
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            88,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            88
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            89,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            89
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            90,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            90
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            91,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            91
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            92,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            92
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            93,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            93
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            94,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            94
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            95,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            95
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            96,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            96
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            97,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            97
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            98,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            98
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            99,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            99
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            100,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            100
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            101,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            101
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            102,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            102
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            103,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            103
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            104,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            104
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            105,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            105
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            106,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            106
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            107,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            107
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            108,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            108
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            109,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            109
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            110,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            110
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            111,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            111
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            112,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            112
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            113,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            113
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            114,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            114
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            115,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            115
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            116,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            116
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            117,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            117
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            118,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            118
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            119,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            119
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            120,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            120
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            121,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            121
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            122,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            122
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            123,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            123
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            124,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            124
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            125,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            125
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            126,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            126
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            127,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            127
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            128,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            128
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            129,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            129
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            130,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            130
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            131,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            131
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            132,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            132
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            133,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            133
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            134,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            134
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            135,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            135
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            136,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            136
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            137,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            137
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            138,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            138
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            139,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            139
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            140,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            140
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            141,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            141
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            142,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            142
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            143,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            143
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            144,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            144
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            145,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            145
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            146,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            146
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            147,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            147
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            148,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            148
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            149,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            149
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            150,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            150
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            151,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            151
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            152,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            152
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            153,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            153
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            154,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            154
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            155,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            155
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            156,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            156
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            157,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            157
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            158,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            158
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            159,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            159
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            160,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            160
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            161,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            161
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            162,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            162
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            163,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            163
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            164,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            164
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            165,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            165
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            166,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            166
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            167,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            167
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            168,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            168
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            169,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            169
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "82a60001010002030398a182500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f000000000000010182500192d4e07b1a7c3e8f000000000000010282500192d4e07b1a7c3e8f000000000000010382500192d4e07b1a7c3e8f000000000000010482500192d4e07b1a7c3e8f000000000000010582500192d4e07b1a7c3e8f000000000000010682500192d4e07b1a7c3e8f000000000000010782500192d4e07b1a7c3e8f000000000000010882500192d4e07b1a7c3e8f000000000000010982500192d4e07b1a7c3e8f000000000000010a82500192d4e07b1a7c3e8f000000000000010b82500192d4e07b1a7c3e8f000000000000010c82500192d4e07b1a7c3e8f000000000000010d82500192d4e07b1a7c3e8f000000000000010e82500192d4e07b1a7c3e8f000000000000010f82500192d4e07b1a7c3e8f000000000000011082500192d4e07b1a7c3e8f000000000000011182500192d4e07b1a7c3e8f000000000000011282500192d4e07b1a7c3e8f000000000000011382500192d4e07b1a7c3e8f000000000000011482500192d4e07b1a7c3e8f000000000000011582500192d4e07b1a7c3e8f000000000000011682500192d4e07b1a7c3e8f000000000000011782500192d4e07b1a7c3e8f00000000000001181882500192d4e07b1a7c3e8f00000000000001181982500192d4e07b1a7c3e8f00000000000001181a82500192d4e07b1a7c3e8f00000000000001181b82500192d4e07b1a7c3e8f00000000000001181c82500192d4e07b1a7c3e8f00000000000001181d82500192d4e07b1a7c3e8f00000000000001181e82500192d4e07b1a7c3e8f00000000000001181f82500192d4e07b1a7c3e8f00000000000001182082500192d4e07b1a7c3e8f00000000000001182182500192d4e07b1a7c3e8f00000000000001182282500192d4e07b1a7c3e8f00000000000001182382500192d4e07b1a7c3e8f00000000000001182482500192d4e07b1a7c3e8f00000000000001182582500192d4e07b1a7c3e8f00000000000001182682500192d4e07b1a7c3e8f00000000000001182782500192d4e07b1a7c3e8f00000000000001182882500192d4e07b1a7c3e8f00000000000001182982500192d4e07b1a7c3e8f00000000000001182a82500192d4e07b1a7c3e8f00000000000001182b82500192d4e07b1a7c3e8f00000000000001182c82500192d4e07b1a7c3e8f00000000000001182d82500192d4e07b1a7c3e8f00000000000001182e82500192d4e07b1a7c3e8f00000000000001182f82500192d4e07b1a7c3e8f00000000000001183082500192d4e07b1a7c3e8f00000000000001183182500192d4e07b1a7c3e8f00000000000001183282500192d4e07b1a7c3e8f00000000000001183382500192d4e07b1a7c3e8f00000000000001183482500192d4e07b1a7c3e8f00000000000001183582500192d4e07b1a7c3e8f00000000000001183682500192d4e07b1a7c3e8f00000000000001183782500192d4e07b1a7c3e8f00000000000001183882500192d4e07b1a7c3e8f00000000000001183982500192d4e07b1a7c3e8f00000000000001183a82500192d4e07b1a7c3e8f00000000000001183b82500192d4e07b1a7c3e8f00000000000001183c82500192d4e07b1a7c3e8f00000000000001183d82500192d4e07b1a7c3e8f00000000000001183e82500192d4e07b1a7c3e8f00000000000001183f82500192d4e07b1a7c3e8f00000000000001184082500192d4e07b1a7c3e8f00000000000001184182500192d4e07b1a7c3e8f00000000000001184282500192d4e07b1a7c3e8f00000000000001184382500192d4e07b1a7c3e8f00000000000001184482500192d4e07b1a7c3e8f00000000000001184582500192d4e07b1a7c3e8f00000000000001184682500192d4e07b1a7c3e8f00000000000001184782500192d4e07b1a7c3e8f00000000000001184882500192d4e07b1a7c3e8f00000000000001184982500192d4e07b1a7c3e8f00000000000001184a82500192d4e07b1a7c3e8f00000000000001184b82500192d4e07b1a7c3e8f00000000000001184c82500192d4e07b1a7c3e8f00000000000001184d82500192d4e07b1a7c3e8f00000000000001184e82500192d4e07b1a7c3e8f00000000000001184f82500192d4e07b1a7c3e8f00000000000001185082500192d4e07b1a7c3e8f00000000000001185182500192d4e07b1a7c3e8f00000000000001185282500192d4e07b1a7c3e8f00000000000001185382500192d4e07b1a7c3e8f00000000000001185482500192d4e07b1a7c3e8f00000000000001185582500192d4e07b1a7c3e8f00000000000001185682500192d4e07b1a7c3e8f00000000000001185782500192d4e07b1a7c3e8f00000000000001185882500192d4e07b1a7c3e8f00000000000001185982500192d4e07b1a7c3e8f00000000000001185a82500192d4e07b1a7c3e8f00000000000001185b82500192d4e07b1a7c3e8f00000000000001185c82500192d4e07b1a7c3e8f00000000000001185d82500192d4e07b1a7c3e8f00000000000001185e82500192d4e07b1a7c3e8f00000000000001185f82500192d4e07b1a7c3e8f00000000000001186082500192d4e07b1a7c3e8f00000000000001186182500192d4e07b1a7c3e8f00000000000001186282500192d4e07b1a7c3e8f00000000000001186382500192d4e07b1a7c3e8f00000000000001186482500192d4e07b1a7c3e8f00000000000001186582500192d4e07b1a7c3e8f00000000000001186682500192d4e07b1a7c3e8f00000000000001186782500192d4e07b1a7c3e8f00000000000001186882500192d4e07b1a7c3e8f00000000000001186982500192d4e07b1a7c3e8f00000000000001186a82500192d4e07b1a7c3e8f00000000000001186b82500192d4e07b1a7c3e8f00000000000001186c82500192d4e07b1a7c3e8f00000000000001186d82500192d4e07b1a7c3e8f00000000000001186e82500192d4e07b1a7c3e8f00000000000001186f82500192d4e07b1a7c3e8f00000000000001187082500192d4e07b1a7c3e8f00000000000001187182500192d4e07b1a7c3e8f00000000000001187282500192d4e07b1a7c3e8f00000000000001187382500192d4e07b1a7c3e8f00000000000001187482500192d4e07b1a7c3e8f00000000000001187582500192d4e07b1a7c3e8f00000000000001187682500192d4e07b1a7c3e8f00000000000001187782500192d4e07b1a7c3e8f00000000000001187882500192d4e07b1a7c3e8f00000000000001187982500192d4e07b1a7c3e8f00000000000001187a82500192d4e07b1a7c3e8f00000000000001187b82500192d4e07b1a7c3e8f00000000000001187c82500192d4e07b1a7c3e8f00000000000001187d82500192d4e07b1a7c3e8f00000000000001187e82500192d4e07b1a7c3e8f00000000000001187f82500192d4e07b1a7c3e8f00000000000001188082500192d4e07b1a7c3e8f00000000000001188182500192d4e07b1a7c3e8f00000000000001188282500192d4e07b1a7c3e8f00000000000001188382500192d4e07b1a7c3e8f00000000000001188482500192d4e07b1a7c3e8f00000000000001188582500192d4e07b1a7c3e8f00000000000001188682500192d4e07b1a7c3e8f00000000000001188782500192d4e07b1a7c3e8f00000000000001188882500192d4e07b1a7c3e8f00000000000001188982500192d4e07b1a7c3e8f00000000000001188a82500192d4e07b1a7c3e8f00000000000001188b82500192d4e07b1a7c3e8f00000000000001188c82500192d4e07b1a7c3e8f00000000000001188d82500192d4e07b1a7c3e8f00000000000001188e82500192d4e07b1a7c3e8f00000000000001188f82500192d4e07b1a7c3e8f00000000000001189082500192d4e07b1a7c3e8f00000000000001189182500192d4e07b1a7c3e8f00000000000001189282500192d4e07b1a7c3e8f00000000000001189382500192d4e07b1a7c3e8f00000000000001189482500192d4e07b1a7c3e8f00000000000001189582500192d4e07b1a7c3e8f00000000000001189682500192d4e07b1a7c3e8f00000000000001189782500192d4e07b1a7c3e8f00000000000001189882500192d4e07b1a7c3e8f00000000000001189982500192d4e07b1a7c3e8f00000000000001189a82500192d4e07b1a7c3e8f00000000000001189b82500192d4e07b1a7c3e8f00000000000001189c82500192d4e07b1a7c3e8f00000000000001189d82500192d4e07b1a7c3e8f00000000000001189e82500192d4e07b1a7c3e8f00000000000001189f82500192d4e07b1a7c3e8f0000000000000118a00481a1008244c0a8010219141405f4a6000201000203038982500192d4e07b1a7c3e8f0000000000000118a182500192d4e07b1a7c3e8f0000000000000118a282500192d4e07b1a7c3e8f0000000000000118a382500192d4e07b1a7c3e8f0000000000000118a482500192d4e07b1a7c3e8f0000000000000118a582500192d4e07b1a7c3e8f0000000000000118a682500192d4e07b1a7c3e8f0000000000000118a782500192d4e07b1a7c3e8f0000000000000118a882500192d4e07b1a7c3e8f0000000000000118a90481a1008244c0a8010219141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1], [h'0192d4e07b1a7c3e8f00000000000001', 2], [h'0192d4e07b1a7c3e8f00000000000001', 3], [h'0192d4e07b1a7c3e8f00000000000001', 4], [h'0192d4e07b1a7c3e8f00000000000001', 5], [h'0192d4e07b1a7c3e8f00000000000001', 6], [h'0192d4e07b1a7c3e8f00000000000001', 7], [h'0192d4e07b1a7c3e8f00000000000001', 8], [h'0192d4e07b1a7c3e8f00000000000001', 9], [h'0192d4e07b1a7c3e8f00000000000001', 10], [h'0192d4e07b1a7c3e8f00000000000001', 11], [h'0192d4e07b1a7c3e8f00000000000001', 12], [h'0192d4e07b1a7c3e8f00000000000001', 13], [h'0192d4e07b1a7c3e8f00000000000001', 14], [h'0192d4e07b1a7c3e8f00000000000001', 15], [h'0192d4e07b1a7c3e8f00000000000001', 16], [h'0192d4e07b1a7c3e8f00000000000001', 17], [h'0192d4e07b1a7c3e8f00000000000001', 18], [h'0192d4e07b1a7c3e8f00000000000001', 19], [h'0192d4e07b1a7c3e8f00000000000001', 20], [h'0192d4e07b1a7c3e8f00000000000001', 21], [h'0192d4e07b1a7c3e8f00000000000001', 22], [h'0192d4e07b1a7c3e8f00000000000001', 23], [h'0192d4e07b1a7c3e8f00000000000001', 24], [h'0192d4e07b1a7c3e8f00000000000001', 25], [h'0192d4e07b1a7c3e8f00000000000001', 26], [h'0192d4e07b1a7c3e8f00000000000001', 27], [h'0192d4e07b1a7c3e8f00000000000001', 28], [h'0192d4e07b1a7c3e8f00000000000001', 29], [h'0192d4e07b1a7c3e8f00000000000001', 30], [h'0192d4e07b1a7c3e8f00000000000001', 31], [h'0192d4e07b1a7c3e8f00000000000001', 32], [h'0192d4e07b1a7c3e8f00000000000001', 33], [h'0192d4e07b1a7c3e8f00000000000001', 34], [h'0192d4e07b1a7c3e8f00000000000001', 35], [h'0192d4e07b1a7c3e8f00000000000001', 36], [h'0192d4e07b1a7c3e8f00000000000001', 37], [h'0192d4e07b1a7c3e8f00000000000001', 38], [h'0192d4e07b1a7c3e8f00000000000001', 39], [h'0192d4e07b1a7c3e8f00000000000001', 40], [h'0192d4e07b1a7c3e8f00000000000001', 41], [h'0192d4e07b1a7c3e8f00000000000001', 42], [h'0192d4e07b1a7c3e8f00000000000001', 43], [h'0192d4e07b1a7c3e8f00000000000001', 44], [h'0192d4e07b1a7c3e8f00000000000001', 45], [h'0192d4e07b1a7c3e8f00000000000001', 46], [h'0192d4e07b1a7c3e8f00000000000001', 47], [h'0192d4e07b1a7c3e8f00000000000001', 48], [h'0192d4e07b1a7c3e8f00000000000001', 49], [h'0192d4e07b1a7c3e8f00000000000001', 50], [h'0192d4e07b1a7c3e8f00000000000001', 51], [h'0192d4e07b1a7c3e8f00000000000001', 52], [h'0192d4e07b1a7c3e8f00000000000001', 53], [h'0192d4e07b1a7c3e8f00000000000001', 54], [h'0192d4e07b1a7c3e8f00000000000001', 55], [h'0192d4e07b1a7c3e8f00000000000001', 56], [h'0192d4e07b1a7c3e8f00000000000001', 57], [h'0192d4e07b1a7c3e8f00000000000001', 58], [h'0192d4e07b1a7c3e8f00000000000001', 59], [h'0192d4e07b1a7c3e8f00000000000001', 60], [h'0192d4e07b1a7c3e8f00000000000001', 61], [h'0192d4e07b1a7c3e8f00000000000001', 62], [h'0192d4e07b1a7c3e8f00000000000001', 63], [h'0192d4e07b1a7c3e8f00000000000001', 64], [h'0192d4e07b1a7c3e8f00000000000001', 65], [h'0192d4e07b1a7c3e8f00000000000001', 66], [h'0192d4e07b1a7c3e8f00000000000001', 67], [h'0192d4e07b1a7c3e8f00000000000001', 68], [h'0192d4e07b1a7c3e8f00000000000001', 69], [h'0192d4e07b1a7c3e8f00000000000001', 70], [h'0192d4e07b1a7c3e8f00000000000001', 71], [h'0192d4e07b1a7c3e8f00000000000001', 72], [h'0192d4e07b1a7c3e8f00000000000001', 73], [h'0192d4e07b1a7c3e8f00000000000001', 74], [h'0192d4e07b1a7c3e8f00000000000001', 75], [h'0192d4e07b1a7c3e8f00000000000001', 76], [h'0192d4e07b1a7c3e8f00000000000001', 77], [h'0192d4e07b1a7c3e8f00000000000001', 78], [h'0192d4e07b1a7c3e8f00000000000001', 79], [h'0192d4e07b1a7c3e8f00000000000001', 80], [h'0192d4e07b1a7c3e8f00000000000001', 81], [h'0192d4e07b1a7c3e8f00000000000001', 82], [h'0192d4e07b1a7c3e8f00000000000001', 83], [h'0192d4e07b1a7c3e8f00000000000001', 84], [h'0192d4e07b1a7c3e8f00000000000001', 85], [h'0192d4e07b1a7c3e8f00000000000001', 86], [h'0192d4e07b1a7c3e8f00000000000001', 87], [h'0192d4e07b1a7c3e8f00000000000001', 88], [h'0192d4e07b1a7c3e8f00000000000001', 89], [h'0192d4e07b1a7c3e8f00000000000001', 90], [h'0192d4e07b1a7c3e8f00000000000001', 91], [h'0192d4e07b1a7c3e8f00000000000001', 92], [h'0192d4e07b1a7c3e8f00000000000001', 93], [h'0192d4e07b1a7c3e8f00000000000001', 94], [h'0192d4e07b1a7c3e8f00000000000001', 95], [h'0192d4e07b1a7c3e8f00000000000001', 96], [h'0192d4e07b1a7c3e8f00000000000001', 97], [h'0192d4e07b1a7c3e8f00000000000001', 98], [h'0192d4e07b1a7c3e8f00000000000001', 99], [h'0192d4e07b1a7c3e8f00000000000001', 100], [h'0192d4e07b1a7c3e8f00000000000001', 101], [h'0192d4e07b1a7c3e8f00000000000001', 102], [h'0192d4e07b1a7c3e8f00000000000001', 103], [h'0192d4e07b1a7c3e8f00000000000001', 104], [h'0192d4e07b1a7c3e8f00000000000001', 105], [h'0192d4e07b1a7c3e8f00000000000001', 106], [h'0192d4e07b1a7c3e8f00000000000001', 107], [h'0192d4e07b1a7c3e8f00000000000001', 108], [h'0192d4e07b1a7c3e8f00000000000001', 109], [h'0192d4e07b1a7c3e8f00000000000001', 110], [h'0192d4e07b1a7c3e8f00000000000001', 111], [h'0192d4e07b1a7c3e8f00000000000001', 112], [h'0192d4e07b1a7c3e8f00000000000001', 113], [h'0192d4e07b1a7c3e8f00000000000001', 114], [h'0192d4e07b1a7c3e8f00000000000001', 115], [h'0192d4e07b1a7c3e8f00000000000001', 116], [h'0192d4e07b1a7c3e8f00000000000001', 117], [h'0192d4e07b1a7c3e8f00000000000001', 118], [h'0192d4e07b1a7c3e8f00000000000001', 119], [h'0192d4e07b1a7c3e8f00000000000001', 120], [h'0192d4e07b1a7c3e8f00000000000001', 121], [h'0192d4e07b1a7c3e8f00000000000001', 122], [h'0192d4e07b1a7c3e8f00000000000001', 123], [h'0192d4e07b1a7c3e8f00000000000001', 124], [h'0192d4e07b1a7c3e8f00000000000001', 125], [h'0192d4e07b1a7c3e8f00000000000001', 126], [h'0192d4e07b1a7c3e8f00000000000001', 127], [h'0192d4e07b1a7c3e8f00000000000001', 128], [h'0192d4e07b1a7c3e8f00000000000001', 129], [h'0192d4e07b1a7c3e8f00000000000001', 130], [h'0192d4e07b1a7c3e8f00000000000001', 131], [h'0192d4e07b1a7c3e8f00000000000001', 132], [h'0192d4e07b1a7c3e8f00000000000001', 133], [h'0192d4e07b1a7c3e8f00000000000001', 134], [h'0192d4e07b1a7c3e8f00000000000001', 135], [h'0192d4e07b1a7c3e8f00000000000001', 136], [h'0192d4e07b1a7c3e8f00000000000001', 137], [h'0192d4e07b1a7c3e8f00000000000001', 138], [h'0192d4e07b1a7c3e8f00000000000001', 139], [h'0192d4e07b1a7c3e8f00000000000001', 140], [h'0192d4e07b1a7c3e8f00000000000001', 141], [h'0192d4e07b1a7c3e8f00000000000001', 142], [h'0192d4e07b1a7c3e8f00000000000001', 143], [h'0192d4e07b1a7c3e8f00000000000001', 144], [h'0192d4e07b1a7c3e8f00000000000001', 145], [h'0192d4e07b1a7c3e8f00000000000001', 146], [h'0192d4e07b1a7c3e8f00000000000001', 147], [h'0192d4e07b1a7c3e8f00000000000001', 148], [h'0192d4e07b1a7c3e8f00000000000001', 149], [h'0192d4e07b1a7c3e8f00000000000001', 150], [h'0192d4e07b1a7c3e8f00000000000001', 151], [h'0192d4e07b1a7c3e8f00000000000001', 152], [h'0192d4e07b1a7c3e8f00000000000001', 153], [h'0192d4e07b1a7c3e8f00000000000001', 154], [h'0192d4e07b1a7c3e8f00000000000001', 155], [h'0192d4e07b1a7c3e8f00000000000001', 156], [h'0192d4e07b1a7c3e8f00000000000001', 157], [h'0192d4e07b1a7c3e8f00000000000001', 158], [h'0192d4e07b1a7c3e8f00000000000001', 159], [h'0192d4e07b1a7c3e8f00000000000001', 160]], 4: [{0: [h'c0a80102', 5140]}], 5: false}, {0: 2, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 161], [h'0192d4e07b1a7c3e8f00000000000001', 162], [h'0192d4e07b1a7c3e8f00000000000001', 163], [h'0192d4e07b1a7c3e8f00000000000001', 164], [h'0192d4e07b1a7c3e8f00000000000001', 165], [h'0192d4e07b1a7c3e8f00000000000001', 166], [h'0192d4e07b1a7c3e8f00000000000001', 167], [h'0192d4e07b1a7c3e8f00000000000001', 168], [h'0192d4e07b1a7c3e8f00000000000001', 169]], 4: [{0: [h'c0a80102', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "82a70001010002030318a10498a1820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b01820282500192d4e07b1a7c3e8f0000000000000b02820382500192d4e07b1a7c3e8f0000000000000b03820482500192d4e07b1a7c3e8f0000000000000b04820582500192d4e07b1a7c3e8f0000000000000b05820682500192d4e07b1a7c3e8f0000000000000b06820782500192d4e07b1a7c3e8f0000000000000b07820882500192d4e07b1a7c3e8f0000000000000b08820982500192d4e07b1a7c3e8f0000000000000b09820a82500192d4e07b1a7c3e8f0000000000000b0a820b82500192d4e07b1a7c3e8f0000000000000b0b820c82500192d4e07b1a7c3e8f0000000000000b0c820d82500192d4e07b1a7c3e8f0000000000000b0d820e82500192d4e07b1a7c3e8f0000000000000b0e820f82500192d4e07b1a7c3e8f0000000000000b0f821082500192d4e07b1a7c3e8f0000000000000b10821182500192d4e07b1a7c3e8f0000000000000b11821282500192d4e07b1a7c3e8f0000000000000b12821382500192d4e07b1a7c3e8f0000000000000b13821482500192d4e07b1a7c3e8f0000000000000b14821582500192d4e07b1a7c3e8f0000000000000b15821682500192d4e07b1a7c3e8f0000000000000b16821782500192d4e07b1a7c3e8f0000000000000b1782181882500192d4e07b1a7c3e8f0000000000000b181882181982500192d4e07b1a7c3e8f0000000000000b181982181a82500192d4e07b1a7c3e8f0000000000000b181a82181b82500192d4e07b1a7c3e8f0000000000000b181b82181c82500192d4e07b1a7c3e8f0000000000000b181c82181d82500192d4e07b1a7c3e8f0000000000000b181d82181e82500192d4e07b1a7c3e8f0000000000000b181e82181f82500192d4e07b1a7c3e8f0000000000000b181f82182082500192d4e07b1a7c3e8f0000000000000b182082182182500192d4e07b1a7c3e8f0000000000000b182182182282500192d4e07b1a7c3e8f0000000000000b182282182382500192d4e07b1a7c3e8f0000000000000b182382182482500192d4e07b1a7c3e8f0000000000000b182482182582500192d4e07b1a7c3e8f0000000000000b182582182682500192d4e07b1a7c3e8f0000000000000b182682182782500192d4e07b1a7c3e8f0000000000000b182782182882500192d4e07b1a7c3e8f0000000000000b182882182982500192d4e07b1a7c3e8f0000000000000b182982182a82500192d4e07b1a7c3e8f0000000000000b182a82182b82500192d4e07b1a7c3e8f0000000000000b182b82182c82500192d4e07b1a7c3e8f0000000000000b182c82182d82500192d4e07b1a7c3e8f0000000000000b182d82182e82500192d4e07b1a7c3e8f0000000000000b182e82182f82500192d4e07b1a7c3e8f0000000000000b182f82183082500192d4e07b1a7c3e8f0000000000000b183082183182500192d4e07b1a7c3e8f0000000000000b183182183282500192d4e07b1a7c3e8f0000000000000b183282183382500192d4e07b1a7c3e8f0000000000000b183382183482500192d4e07b1a7c3e8f0000000000000b183482183582500192d4e07b1a7c3e8f0000000000000b183582183682500192d4e07b1a7c3e8f0000000000000b183682183782500192d4e07b1a7c3e8f0000000000000b183782183882500192d4e07b1a7c3e8f0000000000000b183882183982500192d4e07b1a7c3e8f0000000000000b183982183a82500192d4e07b1a7c3e8f0000000000000b183a82183b82500192d4e07b1a7c3e8f0000000000000b183b82183c82500192d4e07b1a7c3e8f0000000000000b183c82183d82500192d4e07b1a7c3e8f0000000000000b183d82183e82500192d4e07b1a7c3e8f0000000000000b183e82183f82500192d4e07b1a7c3e8f0000000000000b183f82184082500192d4e07b1a7c3e8f0000000000000b184082184182500192d4e07b1a7c3e8f0000000000000b184182184282500192d4e07b1a7c3e8f0000000000000b184282184382500192d4e07b1a7c3e8f0000000000000b184382184482500192d4e07b1a7c3e8f0000000000000b184482184582500192d4e07b1a7c3e8f0000000000000b184582184682500192d4e07b1a7c3e8f0000000000000b184682184782500192d4e07b1a7c3e8f0000000000000b184782184882500192d4e07b1a7c3e8f0000000000000b184882184982500192d4e07b1a7c3e8f0000000000000b184982184a82500192d4e07b1a7c3e8f0000000000000b184a82184b82500192d4e07b1a7c3e8f0000000000000b184b82184c82500192d4e07b1a7c3e8f0000000000000b184c82184d82500192d4e07b1a7c3e8f0000000000000b184d82184e82500192d4e07b1a7c3e8f0000000000000b184e82184f82500192d4e07b1a7c3e8f0000000000000b184f82185082500192d4e07b1a7c3e8f0000000000000b185082185182500192d4e07b1a7c3e8f0000000000000b185182185282500192d4e07b1a7c3e8f0000000000000b185282185382500192d4e07b1a7c3e8f0000000000000b185382185482500192d4e07b1a7c3e8f0000000000000b185482185582500192d4e07b1a7c3e8f0000000000000b185582185682500192d4e07b1a7c3e8f0000000000000b185682185782500192d4e07b1a7c3e8f0000000000000b185782185882500192d4e07b1a7c3e8f0000000000000b185882185982500192d4e07b1a7c3e8f0000000000000b185982185a82500192d4e07b1a7c3e8f0000000000000b185a82185b82500192d4e07b1a7c3e8f0000000000000b185b82185c82500192d4e07b1a7c3e8f0000000000000b185c82185d82500192d4e07b1a7c3e8f0000000000000b185d82185e82500192d4e07b1a7c3e8f0000000000000b185e82185f82500192d4e07b1a7c3e8f0000000000000b185f82186082500192d4e07b1a7c3e8f0000000000000b186082186182500192d4e07b1a7c3e8f0000000000000b186182186282500192d4e07b1a7c3e8f0000000000000b186282186382500192d4e07b1a7c3e8f0000000000000b186382186482500192d4e07b1a7c3e8f0000000000000b186482186582500192d4e07b1a7c3e8f0000000000000b186582186682500192d4e07b1a7c3e8f0000000000000b186682186782500192d4e07b1a7c3e8f0000000000000b186782186882500192d4e07b1a7c3e8f0000000000000b186882186982500192d4e07b1a7c3e8f0000000000000b186982186a82500192d4e07b1a7c3e8f0000000000000b186a82186b82500192d4e07b1a7c3e8f0000000000000b186b82186c82500192d4e07b1a7c3e8f0000000000000b186c82186d82500192d4e07b1a7c3e8f0000000000000b186d82186e82500192d4e07b1a7c3e8f0000000000000b186e82186f82500192d4e07b1a7c3e8f0000000000000b186f82187082500192d4e07b1a7c3e8f0000000000000b187082187182500192d4e07b1a7c3e8f0000000000000b187182187282500192d4e07b1a7c3e8f0000000000000b187282187382500192d4e07b1a7c3e8f0000000000000b187382187482500192d4e07b1a7c3e8f0000000000000b187482187582500192d4e07b1a7c3e8f0000000000000b187582187682500192d4e07b1a7c3e8f0000000000000b187682187782500192d4e07b1a7c3e8f0000000000000b187782187882500192d4e07b1a7c3e8f0000000000000b187882187982500192d4e07b1a7c3e8f0000000000000b187982187a82500192d4e07b1a7c3e8f0000000000000b187a82187b82500192d4e07b1a7c3e8f0000000000000b187b82187c82500192d4e07b1a7c3e8f0000000000000b187c82187d82500192d4e07b1a7c3e8f0000000000000b187d82187e82500192d4e07b1a7c3e8f0000000000000b187e82187f82500192d4e07b1a7c3e8f0000000000000b187f82188082500192d4e07b1a7c3e8f0000000000000b188082188182500192d4e07b1a7c3e8f0000000000000b188182188282500192d4e07b1a7c3e8f0000000000000b188282188382500192d4e07b1a7c3e8f0000000000000b188382188482500192d4e07b1a7c3e8f0000000000000b188482188582500192d4e07b1a7c3e8f0000000000000b188582188682500192d4e07b1a7c3e8f0000000000000b188682188782500192d4e07b1a7c3e8f0000000000000b188782188882500192d4e07b1a7c3e8f0000000000000b188882188982500192d4e07b1a7c3e8f0000000000000b188982188a82500192d4e07b1a7c3e8f0000000000000b188a82188b82500192d4e07b1a7c3e8f0000000000000b188b82188c82500192d4e07b1a7c3e8f0000000000000b188c82188d82500192d4e07b1a7c3e8f0000000000000b188d82188e82500192d4e07b1a7c3e8f0000000000000b188e82188f82500192d4e07b1a7c3e8f0000000000000b188f82189082500192d4e07b1a7c3e8f0000000000000b189082189182500192d4e07b1a7c3e8f0000000000000b189182189282500192d4e07b1a7c3e8f0000000000000b189282189382500192d4e07b1a7c3e8f0000000000000b189382189482500192d4e07b1a7c3e8f0000000000000b189482189582500192d4e07b1a7c3e8f0000000000000b189582189682500192d4e07b1a7c3e8f0000000000000b189682189782500192d4e07b1a7c3e8f0000000000000b189782189882500192d4e07b1a7c3e8f0000000000000b189882189982500192d4e07b1a7c3e8f0000000000000b189982189a82500192d4e07b1a7c3e8f0000000000000b189a82189b82500192d4e07b1a7c3e8f0000000000000b189b82189c82500192d4e07b1a7c3e8f0000000000000b189c82189d82500192d4e07b1a7c3e8f0000000000000b189d82189e82500192d4e07b1a7c3e8f0000000000000b189e82189f82500192d4e07b1a7c3e8f0000000000000b189f8218a082500192d4e07b1a7c3e8f0000000000000b18a005100648020000fffe000001a700020100020303090489820082500192d4e07b1a7c3e8f0000000000000b18a1820182500192d4e07b1a7c3e8f0000000000000b18a2820282500192d4e07b1a7c3e8f0000000000000b18a3820382500192d4e07b1a7c3e8f0000000000000b18a4820482500192d4e07b1a7c3e8f0000000000000b18a5820582500192d4e07b1a7c3e8f0000000000000b18a6820682500192d4e07b1a7c3e8f0000000000000b18a7820782500192d4e07b1a7c3e8f0000000000000b18a8820882500192d4e07b1a7c3e8f0000000000000b18a905100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 161, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]], [2, [h'0192d4e07b1a7c3e8f0000000000000b', 2]], [3, [h'0192d4e07b1a7c3e8f0000000000000b', 3]], [4, [h'0192d4e07b1a7c3e8f0000000000000b', 4]], [5, [h'0192d4e07b1a7c3e8f0000000000000b', 5]], [6, [h'0192d4e07b1a7c3e8f0000000000000b', 6]], [7, [h'0192d4e07b1a7c3e8f0000000000000b', 7]], [8, [h'0192d4e07b1a7c3e8f0000000000000b', 8]], [9, [h'0192d4e07b1a7c3e8f0000000000000b', 9]], [10, [h'0192d4e07b1a7c3e8f0000000000000b', 10]], [11, [h'0192d4e07b1a7c3e8f0000000000000b', 11]], [12, [h'0192d4e07b1a7c3e8f0000000000000b', 12]], [13, [h'0192d4e07b1a7c3e8f0000000000000b', 13]], [14, [h'0192d4e07b1a7c3e8f0000000000000b', 14]], [15, [h'0192d4e07b1a7c3e8f0000000000000b', 15]], [16, [h'0192d4e07b1a7c3e8f0000000000000b', 16]], [17, [h'0192d4e07b1a7c3e8f0000000000000b', 17]], [18, [h'0192d4e07b1a7c3e8f0000000000000b', 18]], [19, [h'0192d4e07b1a7c3e8f0000000000000b', 19]], [20, [h'0192d4e07b1a7c3e8f0000000000000b', 20]], [21, [h'0192d4e07b1a7c3e8f0000000000000b', 21]], [22, [h'0192d4e07b1a7c3e8f0000000000000b', 22]], [23, [h'0192d4e07b1a7c3e8f0000000000000b', 23]], [24, [h'0192d4e07b1a7c3e8f0000000000000b', 24]], [25, [h'0192d4e07b1a7c3e8f0000000000000b', 25]], [26, [h'0192d4e07b1a7c3e8f0000000000000b', 26]], [27, [h'0192d4e07b1a7c3e8f0000000000000b', 27]], [28, [h'0192d4e07b1a7c3e8f0000000000000b', 28]], [29, [h'0192d4e07b1a7c3e8f0000000000000b', 29]], [30, [h'0192d4e07b1a7c3e8f0000000000000b', 30]], [31, [h'0192d4e07b1a7c3e8f0000000000000b', 31]], [32, [h'0192d4e07b1a7c3e8f0000000000000b', 32]], [33, [h'0192d4e07b1a7c3e8f0000000000000b', 33]], [34, [h'0192d4e07b1a7c3e8f0000000000000b', 34]], [35, [h'0192d4e07b1a7c3e8f0000000000000b', 35]], [36, [h'0192d4e07b1a7c3e8f0000000000000b', 36]], [37, [h'0192d4e07b1a7c3e8f0000000000000b', 37]], [38, [h'0192d4e07b1a7c3e8f0000000000000b', 38]], [39, [h'0192d4e07b1a7c3e8f0000000000000b', 39]], [40, [h'0192d4e07b1a7c3e8f0000000000000b', 40]], [41, [h'0192d4e07b1a7c3e8f0000000000000b', 41]], [42, [h'0192d4e07b1a7c3e8f0000000000000b', 42]], [43, [h'0192d4e07b1a7c3e8f0000000000000b', 43]], [44, [h'0192d4e07b1a7c3e8f0000000000000b', 44]], [45, [h'0192d4e07b1a7c3e8f0000000000000b', 45]], [46, [h'0192d4e07b1a7c3e8f0000000000000b', 46]], [47, [h'0192d4e07b1a7c3e8f0000000000000b', 47]], [48, [h'0192d4e07b1a7c3e8f0000000000000b', 48]], [49, [h'0192d4e07b1a7c3e8f0000000000000b', 49]], [50, [h'0192d4e07b1a7c3e8f0000000000000b', 50]], [51, [h'0192d4e07b1a7c3e8f0000000000000b', 51]], [52, [h'0192d4e07b1a7c3e8f0000000000000b', 52]], [53, [h'0192d4e07b1a7c3e8f0000000000000b', 53]], [54, [h'0192d4e07b1a7c3e8f0000000000000b', 54]], [55, [h'0192d4e07b1a7c3e8f0000000000000b', 55]], [56, [h'0192d4e07b1a7c3e8f0000000000000b', 56]], [57, [h'0192d4e07b1a7c3e8f0000000000000b', 57]], [58, [h'0192d4e07b1a7c3e8f0000000000000b', 58]], [59, [h'0192d4e07b1a7c3e8f0000000000000b', 59]], [60, [h'0192d4e07b1a7c3e8f0000000000000b', 60]], [61, [h'0192d4e07b1a7c3e8f0000000000000b', 61]], [62, [h'0192d4e07b1a7c3e8f0000000000000b', 62]], [63, [h'0192d4e07b1a7c3e8f0000000000000b', 63]], [64, [h'0192d4e07b1a7c3e8f0000000000000b', 64]], [65, [h'0192d4e07b1a7c3e8f0000000000000b', 65]], [66, [h'0192d4e07b1a7c3e8f0000000000000b', 66]], [67, [h'0192d4e07b1a7c3e8f0000000000000b', 67]], [68, [h'0192d4e07b1a7c3e8f0000000000000b', 68]], [69, [h'0192d4e07b1a7c3e8f0000000000000b', 69]], [70, [h'0192d4e07b1a7c3e8f0000000000000b', 70]], [71, [h'0192d4e07b1a7c3e8f0000000000000b', 71]], [72, [h'0192d4e07b1a7c3e8f0000000000000b', 72]], [73, [h'0192d4e07b1a7c3e8f0000000000000b', 73]], [74, [h'0192d4e07b1a7c3e8f0000000000000b', 74]], [75, [h'0192d4e07b1a7c3e8f0000000000000b', 75]], [76, [h'0192d4e07b1a7c3e8f0000000000000b', 76]], [77, [h'0192d4e07b1a7c3e8f0000000000000b', 77]], [78, [h'0192d4e07b1a7c3e8f0000000000000b', 78]], [79, [h'0192d4e07b1a7c3e8f0000000000000b', 79]], [80, [h'0192d4e07b1a7c3e8f0000000000000b', 80]], [81, [h'0192d4e07b1a7c3e8f0000000000000b', 81]], [82, [h'0192d4e07b1a7c3e8f0000000000000b', 82]], [83, [h'0192d4e07b1a7c3e8f0000000000000b', 83]], [84, [h'0192d4e07b1a7c3e8f0000000000000b', 84]], [85, [h'0192d4e07b1a7c3e8f0000000000000b', 85]], [86, [h'0192d4e07b1a7c3e8f0000000000000b', 86]], [87, [h'0192d4e07b1a7c3e8f0000000000000b', 87]], [88, [h'0192d4e07b1a7c3e8f0000000000000b', 88]], [89, [h'0192d4e07b1a7c3e8f0000000000000b', 89]], [90, [h'0192d4e07b1a7c3e8f0000000000000b', 90]], [91, [h'0192d4e07b1a7c3e8f0000000000000b', 91]], [92, [h'0192d4e07b1a7c3e8f0000000000000b', 92]], [93, [h'0192d4e07b1a7c3e8f0000000000000b', 93]], [94, [h'0192d4e07b1a7c3e8f0000000000000b', 94]], [95, [h'0192d4e07b1a7c3e8f0000000000000b', 95]], [96, [h'0192d4e07b1a7c3e8f0000000000000b', 96]], [97, [h'0192d4e07b1a7c3e8f0000000000000b', 97]], [98, [h'0192d4e07b1a7c3e8f0000000000000b', 98]], [99, [h'0192d4e07b1a7c3e8f0000000000000b', 99]], [100, [h'0192d4e07b1a7c3e8f0000000000000b', 100]], [101, [h'0192d4e07b1a7c3e8f0000000000000b', 101]], [102, [h'0192d4e07b1a7c3e8f0000000000000b', 102]], [103, [h'0192d4e07b1a7c3e8f0000000000000b', 103]], [104, [h'0192d4e07b1a7c3e8f0000000000000b', 104]], [105, [h'0192d4e07b1a7c3e8f0000000000000b', 105]], [106, [h'0192d4e07b1a7c3e8f0000000000000b', 106]], [107, [h'0192d4e07b1a7c3e8f0000000000000b', 107]], [108, [h'0192d4e07b1a7c3e8f0000000000000b', 108]], [109, [h'0192d4e07b1a7c3e8f0000000000000b', 109]], [110, [h'0192d4e07b1a7c3e8f0000000000000b', 110]], [111, [h'0192d4e07b1a7c3e8f0000000000000b', 111]], [112, [h'0192d4e07b1a7c3e8f0000000000000b', 112]], [113, [h'0192d4e07b1a7c3e8f0000000000000b', 113]], [114, [h'0192d4e07b1a7c3e8f0000000000000b', 114]], [115, [h'0192d4e07b1a7c3e8f0000000000000b', 115]], [116, [h'0192d4e07b1a7c3e8f0000000000000b', 116]], [117, [h'0192d4e07b1a7c3e8f0000000000000b', 117]], [118, [h'0192d4e07b1a7c3e8f0000000000000b', 118]], [119, [h'0192d4e07b1a7c3e8f0000000000000b', 119]], [120, [h'0192d4e07b1a7c3e8f0000000000000b', 120]], [121, [h'0192d4e07b1a7c3e8f0000000000000b', 121]], [122, [h'0192d4e07b1a7c3e8f0000000000000b', 122]], [123, [h'0192d4e07b1a7c3e8f0000000000000b', 123]], [124, [h'0192d4e07b1a7c3e8f0000000000000b', 124]], [125, [h'0192d4e07b1a7c3e8f0000000000000b', 125]], [126, [h'0192d4e07b1a7c3e8f0000000000000b', 126]], [127, [h'0192d4e07b1a7c3e8f0000000000000b', 127]], [128, [h'0192d4e07b1a7c3e8f0000000000000b', 128]], [129, [h'0192d4e07b1a7c3e8f0000000000000b', 129]], [130, [h'0192d4e07b1a7c3e8f0000000000000b', 130]], [131, [h'0192d4e07b1a7c3e8f0000000000000b', 131]], [132, [h'0192d4e07b1a7c3e8f0000000000000b', 132]], [133, [h'0192d4e07b1a7c3e8f0000000000000b', 133]], [134, [h'0192d4e07b1a7c3e8f0000000000000b', 134]], [135, [h'0192d4e07b1a7c3e8f0000000000000b', 135]], [136, [h'0192d4e07b1a7c3e8f0000000000000b', 136]], [137, [h'0192d4e07b1a7c3e8f0000000000000b', 137]], [138, [h'0192d4e07b1a7c3e8f0000000000000b', 138]], [139, [h'0192d4e07b1a7c3e8f0000000000000b', 139]], [140, [h'0192d4e07b1a7c3e8f0000000000000b', 140]], [141, [h'0192d4e07b1a7c3e8f0000000000000b', 141]], [142, [h'0192d4e07b1a7c3e8f0000000000000b', 142]], [143, [h'0192d4e07b1a7c3e8f0000000000000b', 143]], [144, [h'0192d4e07b1a7c3e8f0000000000000b', 144]], [145, [h'0192d4e07b1a7c3e8f0000000000000b', 145]], [146, [h'0192d4e07b1a7c3e8f0000000000000b', 146]], [147, [h'0192d4e07b1a7c3e8f0000000000000b', 147]], [148, [h'0192d4e07b1a7c3e8f0000000000000b', 148]], [149, [h'0192d4e07b1a7c3e8f0000000000000b', 149]], [150, [h'0192d4e07b1a7c3e8f0000000000000b', 150]], [151, [h'0192d4e07b1a7c3e8f0000000000000b', 151]], [152, [h'0192d4e07b1a7c3e8f0000000000000b', 152]], [153, [h'0192d4e07b1a7c3e8f0000000000000b', 153]], [154, [h'0192d4e07b1a7c3e8f0000000000000b', 154]], [155, [h'0192d4e07b1a7c3e8f0000000000000b', 155]], [156, [h'0192d4e07b1a7c3e8f0000000000000b', 156]], [157, [h'0192d4e07b1a7c3e8f0000000000000b', 157]], [158, [h'0192d4e07b1a7c3e8f0000000000000b', 158]], [159, [h'0192d4e07b1a7c3e8f0000000000000b', 159]], [160, [h'0192d4e07b1a7c3e8f0000000000000b', 160]]], 5: 16, 6: h'020000fffe000001'}, {0: 2, 1: 0, 2: 3, 3: 9, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 161]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 162]], [2, [h'0192d4e07b1a7c3e8f0000000000000b', 163]], [3, [h'0192d4e07b1a7c3e8f0000000000000b', 164]], [4, [h'0192d4e07b1a7c3e8f0000000000000b', 165]], [5, [h'0192d4e07b1a7c3e8f0000000000000b', 166]], [6, [h'0192d4e07b1a7c3e8f0000000000000b', 167]], [7, [h'0192d4e07b1a7c3e8f0000000000000b', 168]], [8, [h'0192d4e07b1a7c3e8f0000000000000b', 169]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-receivers-two-subnets",
+      "description": "Host-class devices: one receiver in the sender's subnet and one in another subnet, with the same channel set. Fewer than two receivers can share multicast, so one unicast flow has both destinations.",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.2.3:5140",
+            "subnet": "192.168.2.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a600010100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010482a1008244c0a80102191414a1008244c0a8020319141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80102', 5140]}, {0: [h'c0a80203', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020c03020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b010518900648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 144, 6: h'020000fffe000001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020c03020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c010518900648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 144, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-multicast-and-unicast",
+      "description": "Host-class devices: two receivers in the sender's subnet share a multicast flow, and a receiver in another subnet gets a unicast flow of the same channels.",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000004",
+            "addr": "192.168.2.4:5140",
+            "subnet": "192.168.2.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000d",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000d",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000d",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "82a600010100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244ef54000119141405f4a600020100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8020419141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'ef540001', 5140]}], 5: false}, {0: 2, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80204', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a800010100020c03020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b010518900648020000fffe0000010744ef540001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 144, 6: h'020000fffe000001', 7: h'ef540001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a800010100020c03020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c010518900648020000fffe0000010744ef540001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 144, 6: h'020000fffe000001', 7: h'ef540001'}]"
+          },
+          {
+            "device_hex": "020000fffe000004",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700020100020c03020482820082500192d4e07b1a7c3e8f0000000000000d00820182500192d4e07b1a7c3e8f0000000000000d010518900648020000fffe000001",
+            "rx_edn": "[{0: 2, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000d', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000d', 1]]], 5: 144, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-capability-excludes-default-packet-time",
+      "description": "The receiver does not list packet time 3, so the hardware-class flow uses the next one, N = 6 (ROUTE-37).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                6,
+                12
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000206038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010219141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 6, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80102', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020603020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 6, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-ab-multicast",
+      "description": "A/B devices with path B interfaces: a multicast flow with the same group on both paths (ROUTE-38, ROUTE-39, AB-02).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "addr_b": "10.1.0.1",
+            "subnet_b": "10.1.0.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": true,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "addr_b": "10.1.0.2",
+            "subnet_b": "10.1.0.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": true,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "addr_b": "10.1.0.3",
+            "subnet_b": "10.1.0.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": true,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a2008244ef540001191414018244ef54000119141405f5",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'ef540001', 5140], 1: [h'ef540001', 5140]}], 5: true}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a900010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe0000010744ef5400010844ef540001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001', 7: h'ef540001', 8: h'ef540001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a900010100020303020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c0105100648020000fffe0000010744ef5400010844ef540001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 16, 6: h'020000fffe000001', 7: h'ef540001', 8: h'ef540001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-ab-and-single-path",
+      "description": "An A/B sender with an A/B receiver and a receiver without path B: an A/B unicast flow and a path A unicast flow (ROUTE-36 AB key).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "addr_b": "10.1.0.1",
+            "subnet_b": "10.1.0.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": true,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "addr_b": "10.1.0.2",
+            "subnet_b": "10.1.0.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": true,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "82a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010319141405f4a6000201000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a2008244c0a801021914140182440a01000219141405f5",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80103', 5140]}], 5: false}, {0: 2, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80102', 5140], 1: [h'0a010002', 5140]}], 5: true}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700020100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000001",
+            "rx_edn": "[{0: 2, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020303020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c0105100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-rate-48k",
+      "description": "At 48 kHz the default latencies are 8 and 72 samples: a hardware-class flow with N = 3 (2N <= 8) and a host-class flow with N = 12 (ROUTE-37, ROUTE-40).",
+      "op": "build",
+      "inputs": {
+        "rate": 48000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 8,
+          "latency_host": 72,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "82a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010219141405f4a600020100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80102', 5140]}], 5: false}, {0: 2, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105080648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 8, 6: h'020000fffe000001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700020100020c03020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c010518480648020000fffe000001",
+            "rx_edn": "[{0: 2, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 72, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-self-route",
+      "description": "A source and a sink on the same device: a unicast flow from the device to itself (ROUTE-36).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              },
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8010119141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80101', 5140]}], 5: false}]",
+            "rx_hex": "81a700010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-same-source-twice",
+      "description": "Two sink channels of one receiver draw from the same source channel: one flow position with two map entries (ROUTE-36).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 1
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000203038182500192d4e07b1a7c3e8f00000000000001000481a1008244c0a8010219141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0]], 4: [{0: [h'c0a80102', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020303010482820082500192d4e07b1a7c3e8f0000000000000b00820082500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 1, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [0, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-unicast-batches",
+      "description": "A sender that declares 1 unicast destination, with two receivers in other subnets: one unicast flow per receiver (ROUTE-36 split by max_unicast_destinations).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 1
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.2.2:5140",
+            "subnet": "192.168.2.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.3.3:5140",
+            "subnet": "192.168.3.0/24",
+            "capabilities": {
+              "class": "host",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "82a600010100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8020219141405f4a600020100020c038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244c0a8030319141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80202', 5140]}], 5: false}, {0: 2, 1: 0, 2: 12, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'c0a80303', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700010100020c03020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b010518900648020000fffe000001",
+            "rx_edn": "[{0: 1, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 144, 6: h'020000fffe000001'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a700020100020c03020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c010518900648020000fffe000001",
+            "rx_edn": "[{0: 2, 1: 0, 2: 12, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 144, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-two-senders",
+      "description": "Two senders to one receiver: flows in sender order, with IDs 1 and 2.",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 1
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000002",
+                "kind": "source",
+                "channels": 1
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000002",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000203038182500192d4e07b1a7c3e8f00000000000001000481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "81a6000201000203038182500192d4e07b1a7c3e8f00000000000002000481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 2, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000002', 0]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "82a700010100020303010481820082500192d4e07b1a7c3e8f0000000000000b0005100648020000fffe000001a700020100020303010481820082500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000002",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 1, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]]], 5: 16, 6: h'020000fffe000001'}, {0: 2, 1: 0, 2: 3, 3: 1, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000002'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-flow-id-wrap",
+      "description": "The flow ID counter is at 2^32 - 1 and IDs 1 and 2 are in use: the flows get IDs 4294967295 and 3 (ROUTE-44).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 1
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000002",
+                "kind": "source",
+                "channels": 1
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000002",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 4294967295,
+          "reserved_flow_ids": [
+            1,
+            2
+          ],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6001affffffff01000203038182500192d4e07b1a7c3e8f00000000000001000481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 4294967295, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "81a6000301000203038182500192d4e07b1a7c3e8f00000000000002000481a1008244c0a8010319141405f4",
+            "tx_edn": "[{0: 3, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000002', 0]], 4: [{0: [h'c0a80103', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "82a700030100020303010481820082500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe000002a7001affffffff0100020303010481820082500192d4e07b1a7c3e8f0000000000000b0005100648020000fffe000001",
+            "rx_edn": "[{0: 3, 1: 0, 2: 3, 3: 1, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000002'}, {0: 4294967295, 1: 0, 2: 3, 3: 1, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]]], 5: 16, 6: h'020000fffe000001'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-group-in-use",
+      "description": "Groups 239.84.0.1 and 239.84.0.2 are in use, and 239.212.0.3 has the same low 23 bits as 239.84.0.3 (WIRE-18): the new flow gets 239.84.0.4 (ROUTE-45).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": [
+            "239.84.0.1",
+            "239.84.0.2",
+            "239.212.0.3"
+          ]
+        }
+      },
+      "expected": {
+        "tables": [
+          {
+            "device_hex": "020000fffe000001",
+            "tx_hex": "81a6000101000203038282500192d4e07b1a7c3e8f000000000000010082500192d4e07b1a7c3e8f00000000000001010481a1008244ef54000419141405f4",
+            "tx_edn": "[{0: 1, 1: 0, 2: 3, 3: [[h'0192d4e07b1a7c3e8f00000000000001', 0], [h'0192d4e07b1a7c3e8f00000000000001', 1]], 4: [{0: [h'ef540004', 5140]}], 5: false}]",
+            "rx_hex": "80",
+            "rx_edn": "[]"
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a800010100020303020482820082500192d4e07b1a7c3e8f0000000000000b00820182500192d4e07b1a7c3e8f0000000000000b0105100648020000fffe0000010744ef540004",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000b', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000b', 1]]], 5: 16, 6: h'020000fffe000001', 7: h'ef540004'}]"
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "tx_hex": "80",
+            "tx_edn": "[]",
+            "rx_hex": "81a800010100020303020482820082500192d4e07b1a7c3e8f0000000000000c00820182500192d4e07b1a7c3e8f0000000000000c0105100648020000fffe0000010744ef540004",
+            "rx_edn": "[{0: 1, 1: 0, 2: 3, 3: 2, 4: [[0, [h'0192d4e07b1a7c3e8f0000000000000c', 0]], [1, [h'0192d4e07b1a7c3e8f0000000000000c', 1]]], 5: 16, 6: h'020000fffe000001', 7: h'ef540004'}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-unknown-endpoint",
+      "description": "A route to a sink endpoint that no device declares (ROUTE-35 step 1).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "error": "unknown-endpoint"
+      }
+    },
+    {
+      "name": "build-bad-reference-channel",
+      "description": "A route to sink channel 2 of a 2-channel sink (ROUTE-35 step 1).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            2
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "error": "bad-reference"
+      }
+    },
+    {
+      "name": "build-bad-reference-kind",
+      "description": "A route whose source is a sink endpoint (ROUTE-35 step 1).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "error": "bad-reference"
+      }
+    },
+    {
+      "name": "build-no-packet-time",
+      "description": "The receiver lists only packet time 24, and 2 x 24 is above the hardware latency of 16: no packet time fits (ROUTE-37).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "error": "capability"
+      }
+    },
+    {
+      "name": "build-no-unicast-destinations",
+      "description": "A sender that declares 0 unicast destinations, with one unicast receiver (ROUTE-36).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 0
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "error": "capability"
+      }
+    },
+    {
+      "name": "build-rx-flow-limit",
+      "description": "Two senders to a receiver that declares 1 RX flow: the plan needs 2 (ROUTE-46).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/16"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 1
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000002",
+                "kind": "source",
+                "channels": 1
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 1,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000002",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": []
+        }
+      },
+      "expected": {
+        "error": "capacity"
+      }
+    },
+    {
+      "name": "build-no-free-group",
+      "description": "The multicast range 239.84.0.0/30 has two assignable groups, .1 and .2, and both are in use (ROUTE-45).",
+      "op": "build",
+      "inputs": {
+        "rate": 96000,
+        "master_hex": "020000fffe000001",
+        "system_config": {
+          "latency_hardware": 16,
+          "latency_host": 144,
+          "multicast_range": "239.84.0.0/30"
+        },
+        "devices": [
+          {
+            "device_hex": "020000fffe000001",
+            "addr": "192.168.1.1:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f00000000000001",
+                "kind": "source",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000002",
+            "addr": "192.168.1.2:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000b",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          },
+          {
+            "device_hex": "020000fffe000003",
+            "addr": "192.168.1.3:5140",
+            "subnet": "192.168.1.0/24",
+            "capabilities": {
+              "class": "hardware",
+              "master_capable": true,
+              "rates": [
+                48000,
+                96000
+              ],
+              "packet_times": [
+                3,
+                6,
+                12,
+                24
+              ],
+              "max_tx_flows": 32,
+              "max_rx_flows": 32,
+              "ab": false,
+              "max_unicast_destinations": 8
+            },
+            "endpoints": [
+              {
+                "id_hex": "0192d4e07b1a7c3e8f0000000000000c",
+                "kind": "sink",
+                "channels": 2
+              }
+            ]
+          }
+        ],
+        "routes": [
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000b",
+            1
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            0,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            0
+          ],
+          [
+            "0192d4e07b1a7c3e8f00000000000001",
+            1,
+            "0192d4e07b1a7c3e8f0000000000000c",
+            1
+          ]
+        ],
+        "allocator": {
+          "next_flow_id": 1,
+          "reserved_flow_ids": [],
+          "reserved_groups": [
+            "239.84.0.1",
+            "239.84.0.2"
+          ]
+        }
+      },
+      "expected": {
+        "error": "capacity"
+      }
+    }
+  ]
+}

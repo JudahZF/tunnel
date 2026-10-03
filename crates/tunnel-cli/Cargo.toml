@@ -1,0 +1,27 @@
+[package]
+name = "tunnel-cli"
+description = "The tunnel command: run a host device, create systems, adopt devices, route and read telemetry."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "tunnel"
+path = "src/main.rs"
+
+[dependencies]
+tunnel-core.workspace = true
+tunnel-types.workspace = true
+tunnel-host.workspace = true
+tunnel-device.workspace = true
+clap.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+uuid.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

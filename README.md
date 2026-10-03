@@ -1,46 +1,64 @@
 # Tunnel
 
-Tunnel is the Quanta protocol family for low-latency network audio between Quanta devices. **It is not specified yet.** This file records the context and decisions so far, so that design work can start from them.
+Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system.
 
-## Decisions so far
+Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests, but no FPGA implementation exists yet and the PC path has run only on Linux.
 
-- Tunnel **replaces** RTP/AES67-style audio between Quanta devices. It does not try to interoperate with other protocols.
-- External protocols such as AES67 and ST 2110-30 (with ST 2022-7) connect through a **Qubit IO role**, which converts between Tunnel and those protocols.
-- Tunnel moves audio. It does not decide who may subscribe to a stream: Qubit System Manager owns stream permissions. Products own what the audio means.
+| Document | Contents |
+| --- | --- |
+| [Plan](plans/2026-10-02-tunnel-v0-protocol-plan.html) | Targets, the design review of 2 October 2026, phases |
+| [Specification](spec/README.md) | Normative v0 spec: wire format, timing, A/B, control, routing, discovery, product channel, network, device profiles, conformance, CDDL, test vectors |
+| [Architecture](docs/architecture.md) | Design of the Rust library and host runtime |
 
-See the [Quanta product split](../plans/2026-10-02-quanta-product-split.html), sections 04 and 05.
+Tunnel replaces RTP/AES67-style audio between Quanta devices and does not interoperate with other protocols. AES67 and ST 2110-30 connect through the Qubit IO role. Qubit System Manager owns stream permissions (deferred in v0). See the [product split](../plans/2026-10-02-quanta-product-split.html), sections 04 and 05.
 
-## Expected scope
+## Crates
 
-These are the areas the split plan assigns to Tunnel. None of them is designed yet.
+| Crate | `no_std` | Contents |
+| --- | --- | --- |
+| `tunnel-types` | yes | Identifiers, media time, CBOR data model, constants, HMAC |
+| `tunnel-media` | yes | Media header, payload, packetiser, receive buffers, A/B merge |
+| `tunnel-ptp` | yes | PTP messages, Tunnel Announce TLV, BMCA, clock state machine, servo |
+| `tunnel-control` | yes | Control envelope and messages, retries, duplicate cache, adoption crypto, mDNS TXT |
+| `tunnel-routing` | yes | Flow building, latency budget, staged commit, master and device authority, preflight |
+| `tunnel-product` | yes | Product control channel |
+| `tunnel-core` | yes | One facade over the six crates above |
+| `tunnel-os` | no | The few OS calls that std and socket2 do not wrap (the only crate with `unsafe`) |
+| `tunnel-host` | no | Data plane runtime: UDP and simulated networks, software PTP clock, media cycle, threads and simulation scheduler |
+| `tunnel-device` | no | Control plane, `Device` and `Client` API, `SimSystem` for multi-device tests |
+| `tunnel-cli` | no | The `tunnel` command |
+| `tunnel-conformance` | no | Test vector generator (`tunnel-vectors`) and vector checks |
 
-- Audio packet format and timing.
-- Clock distribution and sample alignment between devices.
-- Stream naming, discovery, publish and subscribe.
-- A/B network redundancy and how receivers merge both paths.
-- A declared latency for each stream.
-- A conformance test suite that every implementation passes.
+The core crates are sans-IO: they take time, random bytes and datagrams as inputs and return actions. The same code runs in the threaded runtime on real sockets and in a deterministic simulator.
 
-## Expected users
+## Build
+
+On NixOS, build inside the dev shell. It pins Rust 1.95 and the bare-metal target.
+
+```sh
+nix develop
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build -p tunnel-core --target thumbv7em-none-eabihf   # the core builds without std
+cargo run -p tunnel-conformance --bin tunnel-vectors -- --check
+cargo run -p tunnel-cli -- --help
+```
+
+The production end-to-end test (`crates/tunnel-cli/tests/production.rs`) runs two devices on real UDP sockets in a private network namespace. It is ignored by default because it needs real-time thread priority (`RLIMIT_RTPRIO`). Run it with `--include-ignored` on a machine that grants it.
+
+## Users
 
 | User | Use |
 | --- | --- |
 | Qubit | FPGA network engine; replaces the RTP/AES67-style I/O in the Qubit 2 mixer plan. |
 | Lambda | 128×128 network audio for the mixer on Qubit 2; later, federation across several Qubits. |
 | Entangle | Named fabric endpoints: packs, groups, programs and returns. |
-| Coherence (playback switcher) | Streams from primary and backup playback systems. |
+| Coherence (playback switcher) | Streams from primary and backup playback systems, using A/B and atomic commits. |
 | Observer (personal monitor) | Endpoints subscribe to Lambda stems. |
 | Superposition (option) | A Mac running VST3 plug-ins as an external Lambda insert. |
 
-## Constraints from current plans
+## Open items
 
-- Qubit 2 / Z7020 target: 96 kHz audio, 128×128 streams over 1 GbE, an 8 MiB DDR media reserve, and no local audio I/O. See `../qubit/plans/2026-09-24-qubit-2-mixer-plan.html`.
-- Lambda's latency target is below 1 ms from FPGA input handoff to output handoff, **excluding** network buffering. Tunnel's per-stream latency fills that gap.
-
-## Open questions
-
-1. Raw Ethernet (layer 2) or UDP/IP?
-2. PTP or a Tunnel-native clock?
-3. Target latency per hop and the smallest packet time.
-4. Audio only, or also control and video later?
-5. Where the IO role runs in a Lambda system that has a single Qubit 2.
+- Where the IO role runs in a Lambda system with a single Qubit 2 (split plan question 5; Qubit owns it).
+- Stream permissions: deferred in v0 (plan section 13, question 7).
+- Spec decisions waiting for sign-off: listed at the end of `docs/architecture.md`.

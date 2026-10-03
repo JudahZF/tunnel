@@ -1,0 +1,24 @@
+[package]
+name = "tunnel-control"
+description = "Tunnel v0 control plane: envelope, messages, retries, duplicate cache and adoption crypto (sans-IO)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tunnel-types.workspace = true
+minicbor.workspace = true
+sha2.workspace = true
+hkdf.workspace = true
+x25519-dalek.workspace = true
+chacha20poly1305.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+
+[lints]
+workspace = true

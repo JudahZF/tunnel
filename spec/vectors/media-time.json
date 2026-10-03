@@ -1,0 +1,475 @@
+{
+  "format": "tunnel-vectors",
+  "format_version": 0,
+  "set": "media-time",
+  "spec_version": "0.1",
+  "generator": "tunnel-core 0.1.0",
+  "vectors": [
+    {
+      "name": "from-ptp-96k-zero",
+      "description": "PTP time 0 at 96 kHz.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 0,
+        "nanoseconds": 0,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 0
+      }
+    },
+    {
+      "name": "from-ptp-48k-zero",
+      "description": "PTP time 0 at 48 kHz.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 0,
+        "nanoseconds": 0,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 0
+      }
+    },
+    {
+      "name": "from-ptp-96k-example-second",
+      "description": "The start of second 1790000000 at 96 kHz: on a sample boundary (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 0,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000000000
+      }
+    },
+    {
+      "name": "from-ptp-96k-before-sample-1",
+      "description": "10416 ns: just before sample 1, which starts at 10416.67 ns (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 10416,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000000000
+      }
+    },
+    {
+      "name": "from-ptp-96k-after-sample-1",
+      "description": "10417 ns: the first whole nanosecond of sample 1 (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 10417,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000000001
+      }
+    },
+    {
+      "name": "from-ptp-96k-before-sample-3",
+      "description": "31249 ns: just before sample 3, which starts at exactly 31250 ns.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 31249,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000000002
+      }
+    },
+    {
+      "name": "from-ptp-96k-at-sample-3",
+      "description": "31250 ns: exactly the start of sample 3.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 31250,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000000003
+      }
+    },
+    {
+      "name": "from-ptp-96k-after-sample-3",
+      "description": "31251 ns: just after the start of sample 3.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 31251,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000000003
+      }
+    },
+    {
+      "name": "from-ptp-96k-half-second",
+      "description": "500000000 ns at 96 kHz (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 500000000,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000048000
+      }
+    },
+    {
+      "name": "from-ptp-96k-last-nanosecond",
+      "description": "999999999 ns: the last sample of the second at 96 kHz (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 999999999,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 171840000095999
+      }
+    },
+    {
+      "name": "from-ptp-48k-example-second",
+      "description": "The start of second 1790000000 at 48 kHz (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 0,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000000000
+      }
+    },
+    {
+      "name": "from-ptp-48k-before-sample-1",
+      "description": "20833 ns: just before sample 1, which starts at 20833.33 ns.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 20833,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000000000
+      }
+    },
+    {
+      "name": "from-ptp-48k-after-sample-1",
+      "description": "20834 ns: the first whole nanosecond of sample 1.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 20834,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000000001
+      }
+    },
+    {
+      "name": "from-ptp-48k-before-sample-3",
+      "description": "62499 ns: just before sample 3, which starts at exactly 62500 ns.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 62499,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000000002
+      }
+    },
+    {
+      "name": "from-ptp-48k-at-sample-3",
+      "description": "62500 ns: exactly the start of sample 3.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 62500,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000000003
+      }
+    },
+    {
+      "name": "from-ptp-48k-after-sample-3",
+      "description": "62501 ns: just after the start of sample 3.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 62501,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000000003
+      }
+    },
+    {
+      "name": "from-ptp-48k-half-second",
+      "description": "500000000 ns at 48 kHz (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 500000000,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000024000
+      }
+    },
+    {
+      "name": "from-ptp-48k-last-nanosecond",
+      "description": "999999999 ns: the last sample of the second at 48 kHz (02 section 2.3).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 999999999,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 85920000047999
+      }
+    },
+    {
+      "name": "from-ptp-48k-largest-ptp-time",
+      "description": "The largest PTP time, (2^48 - 1 s, 999999999 ns), at 48 kHz. Every 48-bit s fits (TIME-02).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 281474976710655,
+        "nanoseconds": 999999999,
+        "rate": 48000
+      },
+      "expected": {
+        "media_time": 13510798882111487999
+      }
+    },
+    {
+      "name": "from-ptp-96k-largest-ptp-time",
+      "description": "The largest PTP time at 96 kHz: m does not fit in 64 bits (TIME-02).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 281474976710655,
+        "nanoseconds": 999999999,
+        "rate": 96000
+      },
+      "expected": {
+        "error": "overflow"
+      }
+    },
+    {
+      "name": "from-ptp-96k-largest-media-time",
+      "description": "(192153584101141 s, 162666666 ns) at 96 kHz: the last nanosecond of media time 2^64 - 1, the largest media time.",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 192153584101141,
+        "nanoseconds": 162666666,
+        "rate": 96000
+      },
+      "expected": {
+        "media_time": 18446744073709551615
+      }
+    },
+    {
+      "name": "from-ptp-96k-first-overflow",
+      "description": "(192153584101141 s, 162666667 ns) at 96 kHz: m would be 2^64, one above the largest (TIME-02).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 192153584101141,
+        "nanoseconds": 162666667,
+        "rate": 96000
+      },
+      "expected": {
+        "error": "overflow"
+      }
+    },
+    {
+      "name": "from-ptp-96k-nanoseconds-out-of-range",
+      "description": "nanoseconds = 10^9 is out of range (TIME-01).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 1790000000,
+        "nanoseconds": 1000000000,
+        "rate": 96000
+      },
+      "expected": {
+        "error": "range"
+      }
+    },
+    {
+      "name": "from-ptp-48k-seconds-out-of-range",
+      "description": "seconds = 2^48 does not fit the 48-bit field (TIME-01).",
+      "op": "from-ptp",
+      "inputs": {
+        "seconds": 281474976710656,
+        "nanoseconds": 0,
+        "rate": 48000
+      },
+      "expected": {
+        "error": "range"
+      }
+    },
+    {
+      "name": "to-ptp-96k-zero",
+      "description": "Media time 0 at 96 kHz.",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 0,
+        "rate": 96000
+      },
+      "expected": {
+        "seconds": 0,
+        "nanoseconds": 0
+      }
+    },
+    {
+      "name": "to-ptp-48k-zero",
+      "description": "Media time 0 at 48 kHz.",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 0,
+        "rate": 48000
+      },
+      "expected": {
+        "seconds": 0,
+        "nanoseconds": 0
+      }
+    },
+    {
+      "name": "to-ptp-96k-sample-1",
+      "description": "Sample 1 of second 1790000000 at 96 kHz starts at 10416.67 ns, so instant(m) is 10417 ns (02 section 2.3).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 171840000000001,
+        "rate": 96000
+      },
+      "expected": {
+        "seconds": 1790000000,
+        "nanoseconds": 10417
+      }
+    },
+    {
+      "name": "to-ptp-96k-sample-3",
+      "description": "Sample 3 of second 1790000000 at 96 kHz starts at exactly 31250 ns.",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 171840000000003,
+        "rate": 96000
+      },
+      "expected": {
+        "seconds": 1790000000,
+        "nanoseconds": 31250
+      }
+    },
+    {
+      "name": "to-ptp-96k-half-second-plus-1",
+      "description": "Sample 48001 of second 1790000000 at 96 kHz (02 section 2.3).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 171840000048001,
+        "rate": 96000
+      },
+      "expected": {
+        "seconds": 1790000000,
+        "nanoseconds": 500010417
+      }
+    },
+    {
+      "name": "to-ptp-96k-last-sample",
+      "description": "The last sample of second 1790000000 at 96 kHz (02 section 2.3).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 171840000095999,
+        "rate": 96000
+      },
+      "expected": {
+        "seconds": 1790000000,
+        "nanoseconds": 999989584
+      }
+    },
+    {
+      "name": "to-ptp-48k-sample-1",
+      "description": "Sample 1 of second 1790000000 at 48 kHz starts at 20833.33 ns, so instant(m) is 20834 ns (02 section 2.3).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 85920000000001,
+        "rate": 48000
+      },
+      "expected": {
+        "seconds": 1790000000,
+        "nanoseconds": 20834
+      }
+    },
+    {
+      "name": "to-ptp-48k-last-sample",
+      "description": "The last sample of second 1790000000 at 48 kHz (02 section 2.3).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 85920000047999,
+        "rate": 48000
+      },
+      "expected": {
+        "seconds": 1790000000,
+        "nanoseconds": 999979167
+      }
+    },
+    {
+      "name": "to-ptp-48k-largest-media-time",
+      "description": "m = 2^48 x 48000 - 1 at 48 kHz: s = 2^48 - 1, the largest that fits.",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 13510798882111487999,
+        "rate": 48000
+      },
+      "expected": {
+        "seconds": 281474976710655,
+        "nanoseconds": 999979167
+      }
+    },
+    {
+      "name": "to-ptp-48k-seconds-overflow",
+      "description": "m = 2^48 x 48000 at 48 kHz: s = 2^48 does not fit in 48 bits (TIME-02).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 13510798882111488000,
+        "rate": 48000
+      },
+      "expected": {
+        "error": "overflow"
+      }
+    },
+    {
+      "name": "to-ptp-48k-largest-u64",
+      "description": "m = 2^64 - 1 at 48 kHz: s does not fit in 48 bits (TIME-02).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 18446744073709551615,
+        "rate": 48000
+      },
+      "expected": {
+        "error": "overflow"
+      }
+    },
+    {
+      "name": "to-ptp-96k-largest-u64",
+      "description": "m = 2^64 - 1 at 96 kHz: every 64-bit m fits (TIME-02).",
+      "op": "to-ptp",
+      "inputs": {
+        "media_time": 18446744073709551615,
+        "rate": 96000
+      },
+      "expected": {
+        "seconds": 192153584101141,
+        "nanoseconds": 162656250
+      }
+    }
+  ]
+}
