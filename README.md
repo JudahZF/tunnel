@@ -2,7 +2,7 @@
 
 Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system.
 
-Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests, but no FPGA implementation exists yet and the PC path has run only on Linux. The Linux sound card (a PipeWire driver) passes isolated release checks up to 128 channels at 48/96 kHz, with WirePlumber policy, plus a five-minute bit-exact stream. Later soak and short-matrix reruns exposed intermittent capture gaps and graph discontinuities. The host was also running unrelated builds during the later matrix reruns; the cause is not isolated. Repeatable qualification under load remains open. A full desktop/DAW session, an eight-hour recording and physical-network timing remain unverified.
+Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests. A [one-flow FPGA media test target](fpga/README.md) now implements payload RX, scheduled samples and TX, with injected time and a PS-controlled AXI test interface; board and Ethernet/PTP qualification remain open. The PC path has run only on Linux. The Linux sound card (a PipeWire driver) passes isolated release checks up to 128 channels at 48/96 kHz, with WirePlumber policy, plus a five-minute bit-exact stream. Later soak and short-matrix reruns exposed intermittent capture gaps and graph discontinuities. The host was also running unrelated builds during the later matrix reruns; the cause is not isolated. Repeatable qualification under load remains open. A full desktop/DAW session, an eight-hour recording and physical-network timing remain unverified.
 
 | Document | Contents |
 | --- | --- |
@@ -85,15 +85,17 @@ The 1.5 ms network presentation result is from real UDP on one machine's
 loopback. It is separate from the PipeWire app-loop offset and from physical
 NIC/switch measurements. These checks do not qualify macOS, Zynq PS or FPGA.
 
-Initial Zynq compile checks, without a board image or target C linker:
+Build the FPGA logic test target and static ARMv7 Linux binaries:
 
 ```sh
-cargo check -p tunnel-cli --no-default-features --target armv7-unknown-linux-gnueabihf
+nix develop -c python3 fpga/tools/test_target.py
 cargo build -p tunnel-core --target armv7a-none-eabi
 ```
 
-Both pass. Linking and booting the Linux executable, the board ABI, PHY routing,
-DMA, timestamp accuracy and FPGA fit still need verification.
+The CLI links without PipeWire. The [test target guide](fpga/README.md) covers
+Rust/RTL comparisons, AXI tests, XC7 mapping and optional reference IP routing.
+The board image, Linux boot/ABI, PS interconnect timing, PHY routing, DMA,
+timestamp accuracy and combined mixer fit still need verification.
 
 ## Linux sound card
 

@@ -33,6 +33,14 @@
     {
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
+          # Optional Vivado launcher: supply runtime libraries without changing
+          # the caller's global loader path or installing vendor tools in Nix.
+          TUNNEL_VIVADO_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
+            pkgs.lib.makeLibraryPath [ pkgs.ncurses5 pkgs.ncurses pkgs.libpng ]
+          );
+          TUNNEL_ARM_STATIC_LIBDIR = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
+            "${pkgs.pkgsCross.armv7l-hf-multiplatform.glibc.static}/lib"
+          );
           # tunnel-pipewire (Linux sound card): libpipewire, and libclang
           # for the bindgen of pipewire-sys and libspa-sys.
           nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
@@ -60,6 +68,20 @@
             pkgs.iproute2
             pkgs.util-linux
             pkgs.dbus
+            # Verilator 5.052's examples use C++20; match SystemC's ABI.
+            (pkgs.verilator.override {
+              systemc = pkgs.systemc.overrideAttrs (old: {
+                cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DCMAKE_CXX_STANDARD=20" ];
+              });
+            })
+            pkgs.iverilog
+            pkgs.yosys
+            # Expose cross binaries without its setup hook replacing host CC/CXX.
+            (pkgs.buildEnv {
+              name = "tunnel-armv7-cross-tools";
+              paths = [ pkgs.pkgsCross.armv7l-hf-multiplatform.stdenv.cc ];
+              pathsToLink = [ "/bin" ];
+            })
           ];
         };
       });
