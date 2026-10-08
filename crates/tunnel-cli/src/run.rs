@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use tunnel_device::{Adoption, Device, DeviceConfig, DeviceStatus};
 use tunnel_host::audio::AudioApp;
 use tunnel_host::audio::apps::{Loopback, Silence, TestPattern};
+#[cfg(all(feature = "pipewire", target_os = "linux"))]
+use tunnel_host::audio::bridge::BridgePort;
 use tunnel_host::config::Ports;
 use tunnel_host::net::Interfaces;
 use tunnel_types::constants::{
@@ -24,6 +26,8 @@ use crate::parse::{
     parse_rate,
 };
 use crate::report::{Format, Name, Report, ToJson, media_human};
+#[cfg(all(feature = "pipewire", target_os = "linux"))]
+use crate::sound_card::CardArgs;
 
 /// How often `tunnel run` prints the device's state.
 const STATUS_INTERVAL: Duration = Duration::from_secs(1);
@@ -84,6 +88,9 @@ pub struct RunArgs {
     /// (DISC-12).
     #[arg(long = "master-address", value_parser = parse_control_address)]
     master_addresses: Vec<SocketAddrV4>,
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    #[command(flatten)]
+    card: CardArgs,
 }
 
 /// The app of `tunnel run`.
@@ -99,6 +106,11 @@ enum AppMode {
     /// The test pattern with the impulse marker on channel 0 (CONF-08
     /// `impulse`).
     Impulse,
+    /// A PipeWire sound card: the first sink to its capture node, its
+    /// playback node to the first source (09 section 5.5).
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    #[value(name = "pipewire")]
+    PipeWire,
 }
 
 impl AppMode {
@@ -108,8 +120,17 @@ impl AppMode {
             Self::Loopback => "loopback",
             Self::Pattern => "pattern",
             Self::Impulse => "impulse",
+            #[cfg(all(feature = "pipewire", target_os = "linux"))]
+            Self::PipeWire => "pipewire",
         }
     }
+}
+
+/// What runs on the network thread, and the sound card's side of it.
+struct App {
+    network: Box<dyn AudioApp>,
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    card: Option<BridgePort>,
 }
 
 /// One declared endpoint, and whether this start made its ID.
@@ -168,12 +189,14 @@ impl RunArgs {
     }
 
     /// The app on the first source and the first sink.
-    fn app(&self) -> Result<Box<dyn AudioApp>, CliError> {
+    fn app(&self) -> Result<App, CliError> {
         let source = (!self.sources.is_empty()).then_some(0);
         let sink = (!self.sinks.is_empty()).then_some(self.sources.len());
         let needs =
             |what: &str| CliError::Invalid(format!("the {} app needs {what}", self.app.name()));
-        Ok(match self.app {
+        #[cfg(all(feature = "pipewire", target_os = "linux"))]
+        let mut card = None;
+        let network: Box<dyn AudioApp> = match self.app {
             AppMode::Silence => Box::new(Silence),
             AppMode::Pattern => Box::new(TestPattern::new(
                 source.ok_or_else(|| needs("a --source"))?,
@@ -187,6 +210,17 @@ impl RunArgs {
                 sink.ok_or_else(|| needs("a --sink"))?,
                 source.ok_or_else(|| needs("a --source"))?,
             )),
+            #[cfg(all(feature = "pipewire", target_os = "linux"))]
+            AppMode::PipeWire => {
+                let (network, port) = self.card.bridge(&self.name, &self.sources, &self.sinks)?;
+                card = Some(port);
+                Box::new(network)
+            }
+        };
+        Ok(App {
+            network,
+            #[cfg(all(feature = "pipewire", target_os = "linux"))]
+            card,
         })
     }
 }
@@ -198,20 +232,32 @@ pub fn run(args: &RunArgs, format: Format) -> Result<(), CliError> {
     let endpoints = args.endpoints();
     let config = args.config(&endpoints)?;
     let app = args.app()?;
-    let device = Device::start(config.clone(), &args.state_dir, app)?;
+    let device = Device::start(config.clone(), &args.state_dir, app.network)?;
     format.print(&Started {
         device: device.id(),
         config,
         endpoints,
         app: args.app,
     })?;
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    let card = app
+        .card
+        .map(|port| args.card.start(&args.name, port, &device))
+        .transpose()?;
     let start = Instant::now();
     loop {
         thread::sleep(STATUS_INTERVAL);
+        let status = device.status();
+        #[cfg(all(feature = "pipewire", target_os = "linux"))]
+        let adoption = status.adoption;
         format.print(&Running {
             uptime: start.elapsed(),
-            status: device.status(),
+            status,
         })?;
+        #[cfg(all(feature = "pipewire", target_os = "linux"))]
+        if let Some(card) = &card {
+            format.print(&card.update(adoption))?;
+        }
     }
 }
 

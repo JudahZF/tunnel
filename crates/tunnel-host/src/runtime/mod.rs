@@ -17,7 +17,7 @@
 //!    each driver on its worker's network view, then [`Runtime::start`]
 //!    each worker with its driver.
 
-pub(crate) mod priority;
+pub mod priority;
 pub mod sim;
 pub mod thread;
 

@@ -13,8 +13,12 @@
 //! Samples are `i32` values that hold 24-bit two's complement audio,
 //! from −8 388 608 to 8 388 607 ([WIRE-12]). [`to_f32`] and [`from_f32`]
 //! convert blocks of them.
+//!
+//! An app with its own audio thread, for example a sound card, runs a
+//! [`bridge`] on the network thread.
 
 pub mod apps;
+pub mod bridge;
 
 use tunnel_types::{ChannelRef, EndpointDecl, EndpointId, EndpointKind, MediaTime};
 

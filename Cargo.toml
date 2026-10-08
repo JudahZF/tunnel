@@ -11,6 +11,7 @@ members = [
     "crates/tunnel-os",
     "crates/tunnel-host",
     "crates/tunnel-device",
+    "crates/tunnel-pipewire",
     "crates/tunnel-cli",
     "crates/tunnel-conformance",
 ]
@@ -35,6 +36,7 @@ tunnel-core = { path = "crates/tunnel-core" }
 tunnel-os = { path = "crates/tunnel-os" }
 tunnel-host = { path = "crates/tunnel-host" }
 tunnel-device = { path = "crates/tunnel-device" }
+tunnel-pipewire = { path = "crates/tunnel-pipewire" }
 
 # no_std core
 minicbor = { version = "2.3", default-features = false, features = ["derive", "alloc"] }
@@ -61,6 +63,11 @@ uuid = { version = "1.27", features = ["v4", "v7"] }
 clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+
+# tunnel-pipewire only (Linux): libpipewire 1.2 or later, and the monotonic
+# clock that PipeWire timestamps use.
+pipewire = { version = "0.10", features = ["v1_2_0"] }
+rustix = { version = "1.1", features = ["time"] }
 
 # Tests and tools
 hex = "0.4"

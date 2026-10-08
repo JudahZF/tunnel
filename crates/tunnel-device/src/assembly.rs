@@ -10,7 +10,7 @@ use tunnel_host::media::types::MediaConfig;
 use tunnel_host::product::driver::ProductDriver;
 use tunnel_host::product::port::ProductPort;
 use tunnel_host::ptp::driver::{PtpDriver, PtpSetup};
-use tunnel_host::ptp_clock::PtpClockWriter;
+use tunnel_host::ptp_clock::{PtpClock, PtpClockWriter};
 use tunnel_host::records;
 use tunnel_host::runtime::{Runtime, WorkerId, WorkerSpec};
 use tunnel_host::store::{Store, StoreError};
@@ -29,6 +29,8 @@ pub(crate) struct Parts {
     pub(crate) workers: Vec<WorkerId>,
     pub(crate) status: StatusCell,
     pub(crate) port: ProductPort,
+    /// A reader of the device's software PTP clock.
+    pub(crate) clock: PtpClock,
 }
 
 /// The device ID: the configured one, else the stored one, else a random
@@ -112,7 +114,7 @@ pub(crate) fn assemble<R: Runtime>(
             ptp: ptp_control,
             media: media_handle,
             product: product_control,
-            clock,
+            clock: clock.clone(),
             discovery,
             random: runtime.random(),
         },
@@ -133,5 +135,6 @@ pub(crate) fn assemble<R: Runtime>(
         workers,
         status,
         port,
+        clock,
     })
 }

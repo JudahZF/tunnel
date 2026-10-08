@@ -5,9 +5,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use tunnel_host::audio::AudioApp;
+use tunnel_host::clock::Clock;
 use tunnel_host::media::types::MediaStats;
 use tunnel_host::net::NetError;
 use tunnel_host::product::port::ProductPort;
+use tunnel_host::ptp_clock::PtpClock;
 use tunnel_host::runtime::thread::ThreadRuntime;
 use tunnel_host::runtime::{Runtime, RuntimeError, WorkerId};
 use tunnel_host::store::{FileStore, Store, StoreError, StoreKey};
@@ -94,6 +96,7 @@ pub struct Device {
     workers: Vec<WorkerId>,
     status: StatusCell,
     port: Option<ProductPort>,
+    clock: PtpClock,
     store: Arc<FileStore>,
     /// The path A address, for the mDNS of clients.
     interface: Ipv4Addr,
@@ -138,6 +141,7 @@ impl Device {
             workers: parts.workers,
             status: parts.status,
             port: Some(parts.port),
+            clock: parts.clock,
             store,
             interface,
         })
@@ -151,6 +155,18 @@ impl Device {
     /// The device's state now.
     pub fn status(&self) -> DeviceStatus {
         read_cell(&self.status).status
+    }
+
+    /// A reader of the device's software PTP clock: PTP time as a mapping
+    /// from [`Device::host_clock`] ([PROF-34]). An app with its own audio
+    /// clock follows media time with it ([PROF-42]).
+    pub fn ptp_clock(&self) -> PtpClock {
+        self.clock.clone()
+    }
+
+    /// The host's monotonic clock, which the PTP mapping is from.
+    pub fn host_clock(&self) -> Arc<dyn Clock> {
+        self.runtime.clock()
     }
 
     /// The app's port to the product channel. `Some` once.

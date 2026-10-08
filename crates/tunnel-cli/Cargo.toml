@@ -23,5 +23,13 @@ uuid.workspace = true
 hex.workspace = true
 serde_json.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+tunnel-pipewire = { workspace = true, optional = true }
+
+[features]
+default = ["pipewire"]
+# `tunnel run --app pipewire` on Linux: needs libpipewire 1.2 or later.
+pipewire = ["dep:tunnel-pipewire"]
+
 [lints]
 workspace = true

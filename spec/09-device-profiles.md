@@ -267,3 +267,26 @@ An AudioServerPlugIn on the host library. It shows Tunnel as one Core Audio devi
 **[PROF-45]** The device SHOULD report the declared latency of its receive flows as its input latency, and the largest declared latency of its send flows as its output latency, so that apps can compensate. It SHOULD report the margin of its own rings as its safety offset.
 
 **[PROF-46]** A helper daemon SHOULD be a launchd daemon that runs as root, so that it can bind its ports (section 4.2) and is exempt from Local Network privacy.
+
+### 5.5 Linux sound card (host class)
+
+A PipeWire driver on the host library, in the same process as the device (`tunnel run --app pipewire`). It shows Tunnel as two PipeWire nodes. The capture node (`Audio/Source`) carries the channels of its sink endpoint (network to the PC). The playback node (`Audio/Sink`) carries the channels of its source endpoint (PC to network).
+
+| Item | Value |
+| --- | --- |
+| Latency class | host |
+| Capabilities | As the host library (section 5.3) |
+| Networking | In the process of the nodes. PipeWire runs no sandbox for it. |
+| Rate | The system rate only |
+| Cycle | The PipeWire quantum Q that the operator sets: 16 to 8192 frames |
+| Conformance | CT-PROF-07 |
+
+**[PROF-47]** The capture node MUST drive its PipeWire graph, and the playback node MUST be in its node group. The card MUST start the graph cycle whose capture frames have the presentation times m to m + Q − 1 when media time reaches m + Q, and MUST set the position of the graph clock to m. So the graph runs at the media rate. The thread that starts the cycles MUST ask for real-time priority as [PROF-35] says for the network thread.
+
+**[PROF-48]** The card MUST NOT use sample rate conversion. Its nodes MUST offer only the system rate.
+
+**[PROF-49]** The playback frames of the cycle at position m MUST get the media timestamps m + O to m + O + Q − 1. The playback offset O MUST be at least 2Q, and MUST NOT change while the nodes exist. The card SHOULD report O: a loop through a PipeWire app adds it to the latency.
+
+**[PROF-50]** The process calls of the nodes MUST NOT block, allocate memory or make IPC calls. They only read and write the lock-free rings that the network thread fills and drains (section 4.6).
+
+**[PROF-51]** In a graph cycle that another driver starts, the card MUST give no capture audio and MUST NOT write playback audio. It SHOULD report the number of such cycles.

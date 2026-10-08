@@ -8,18 +8,18 @@ use crate::driver::Period;
 
 /// The `SCHED_FIFO` priority of the network thread on Linux ([PROF-35]).
 /// On Windows, a thread that asks for it enters MMCSS "Pro Audio".
-pub(crate) const NETWORK: u8 = 80;
+pub const NETWORK: u8 = 80;
 
 /// The `SCHED_FIFO` priority of the readers of precise sockets: below the
 /// network thread, so that a flood of datagrams cannot hold back the cycle
 /// ([PROF-37]).
-pub(crate) const READER: u8 = 70;
+pub const READER: u8 = 70;
 
 /// A real-time promotion of the calling thread. Keep it for as long as the
 /// thread runs: on Windows, dropping it ends the MMCSS task.
-pub(crate) struct Promotion {
+pub struct Promotion {
     /// What the thread got, for diagnostics.
-    pub(crate) granted: String,
+    pub granted: String,
     _guard: Guard,
 }
 
@@ -44,7 +44,7 @@ enum Guard {
 /// # Errors
 ///
 /// What the OS said when it refused.
-pub(crate) fn promote(priority: u8, period: Period) -> Result<Promotion, String> {
+pub fn promote(priority: u8, period: Period) -> Result<Promotion, String> {
     #[cfg(windows)]
     if priority >= NETWORK {
         return ProAudio::enter()

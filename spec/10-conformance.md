@@ -20,6 +20,7 @@ Terms, conventions, identifiers and constants are in [README.md](README.md). The
 | mc | Master-capable devices. The DUT acts as master. |
 | ab | Devices that declare A/B redundancy. |
 | sc | The macOS sound card profile (09-device-profiles.md section 5.4). |
+| lc | The Linux sound card profile (09-device-profiles.md section 5.5). |
 
 **[CONF-03]** An implementation MUST pass every test vector set that covers a function it implements (section 5).
 
@@ -486,6 +487,11 @@ Procedure: run the sound card with the loopback route of section 3 for 10 minute
 Pass: the device offers only the system rate. Each zero timestamp maps device sample time to host time on the Tunnel media timeline with a fixed origin, within 100 µs. The reported input latency equals the declared latency of the receive flows. A DAW records 128 channels with no glitch and no late packets.
 Covers: [PROF-42], [PROF-43], [PROF-45], [PROF-46].
 
+**CT-PROF-07 Linux sound card.** Applies: lc. Network: N1.
+Procedure: route the reference peer's source to the card's sink endpoint and the card's source endpoint to a reference peer sink that loops back to the card. Play a known signal into the playback node and record the capture node for at least 2 seconds. Read the nodes' rates and the card's counters.
+Pass: the recording holds the whole signal, bit-exact and in order. The nodes offer only the system rate. The card drives its graph, reports its playback offset, and counts no capture frame that was not in its ring. The workspace test `tunnel-cli/tests/sound_card.rs` runs this test with a second host device as the peer.
+Covers: [PROF-47], [PROF-48], [PROF-49], [PROF-51].
+
 ### 3.10 Test vectors
 
 **CT-VEC-01 Vectors.** Applies: all.
@@ -501,7 +507,7 @@ Requirements checked by design or code review, not by a test:
 
 | Requirement | Reason |
 | --- | --- |
-| [PROF-34], [PROF-36], [PROF-37], [PROF-44] | Internal behaviour of the host library and the sound card. |
+| [PROF-34], [PROF-36], [PROF-37], [PROF-44], [PROF-50] | Internal behaviour of the host library and the sound cards. |
 | [PROF-07] | A SHOULD on timestamp resolution; part of the hardware design review. |
 | [PROF-28] | A rule for clients, not devices. |
 | [PROD-21], [PROD-34], [PROD-37] | Local API, idle and backpressure behaviour. The product-channel trace vectors check them. |

@@ -16,6 +16,8 @@ mod master;
 mod parse;
 mod report;
 mod run;
+#[cfg(all(feature = "pipewire", target_os = "linux"))]
+mod sound_card;
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::num::NonZeroU16;

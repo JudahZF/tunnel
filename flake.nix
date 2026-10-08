@@ -33,6 +33,13 @@
     {
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
+          # tunnel-pipewire (Linux sound card): libpipewire, and libclang
+          # for the bindgen of pipewire-sys and libspa-sys.
+          nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            pkgs.pkg-config
+            pkgs.rustPlatform.bindgenHook
+          ];
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pipewire ];
           packages = [
             (pkgs.rust-bin.stable."1.95.0".default.override {
               extensions = [

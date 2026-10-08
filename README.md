@@ -2,7 +2,7 @@
 
 Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system.
 
-Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests, but no FPGA implementation exists yet and the PC path has run only on Linux.
+Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests, but no FPGA implementation exists yet and the PC path has run only on Linux. The Linux sound card (a PipeWire driver) works end to end against a private PipeWire daemon, but has not yet run on a desktop session.
 
 | Document | Contents |
 | --- | --- |
@@ -23,9 +23,10 @@ Tunnel replaces RTP/AES67-style audio between Quanta devices and does not intero
 | `tunnel-routing` | yes | Flow building, latency budget, staged commit, master and device authority, preflight |
 | `tunnel-product` | yes | Product control channel |
 | `tunnel-core` | yes | One facade over the six crates above |
-| `tunnel-os` | no | The few OS calls that std and socket2 do not wrap (the only crate with `unsafe`) |
+| `tunnel-os` | no | The few OS calls that std and socket2 do not wrap (`unsafe`, like the PipeWire driver calls of `tunnel-pipewire`) |
 | `tunnel-host` | no | Data plane runtime: UDP and simulated networks, software PTP clock, media cycle, threads and simulation scheduler |
 | `tunnel-device` | no | Control plane, `Device` and `Client` API, `SimSystem` for multi-device tests |
+| `tunnel-pipewire` | no | The Linux sound card: two PipeWire nodes that Tunnel media time drives (Linux only) |
 | `tunnel-cli` | no | The `tunnel` command |
 | `tunnel-conformance` | no | Test vector generator (`tunnel-vectors`) and vector checks |
 
@@ -45,6 +46,19 @@ cargo run -p tunnel-cli -- --help
 ```
 
 The production end-to-end test (`crates/tunnel-cli/tests/production.rs`) runs two devices on real UDP sockets in a private network namespace. It is ignored by default because it needs real-time thread priority (`RLIMIT_RTPRIO`). Run it with `--include-ignored` on a machine that grants it.
+
+The sound card test (`crates/tunnel-cli/tests/sound_card.rs`) loops a signal through the PipeWire nodes and another device, with a private PipeWire daemon in a private namespace, and checks that it comes back bit-exact. It is ignored by default because it needs the PipeWire tools (`pipewire`, `pw-play`, `pw-record`, `pw-link`). Like the production test, it passes reliably only with real-time priority.
+
+## Linux sound card
+
+`tunnel run --app pipewire` shows the device to PipeWire as two nodes (spec 09 section 5.5): `tunnel.<name>.capture` (`Audio/Source`) carries the first `--sink` endpoint from the network, and `tunnel.<name>.playback` (`Audio/Sink`) carries the first `--source` endpoint to the network. The capture node drives its PipeWire graph on Tunnel media time, so the card converts no sample rate. The nodes appear when the device is adopted, at the system rate.
+
+```sh
+tunnel run --name studio-pc --interface 192.168.10.20/24 --state-dir ~/.local/state/tunnel \
+    --sink from-net:8 --source to-net:8 --app pipewire --quantum 128 --safety 32
+```
+
+`--quantum` sets the PipeWire cycle Q in frames. The audio that apps play gets media timestamps 2Q + `--safety` frames after the capture block of the same cycle: a loop through a PipeWire app adds that much latency, which `tunnel run` prints. Give the process real-time priority (for example `@audio - rtprio 95` in `limits.conf`) so that the cycles start on time. `--no-default-features` builds the CLI without PipeWire.
 
 ## Users
 

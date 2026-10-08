@@ -15,12 +15,14 @@ on.
 
 ```
                     tunnel-cli (bin "tunnel")
-                          |
+                       |          \
+                       |        tunnel-pipewire  Linux sound card: PipeWire driver nodes (unsafe driver calls)
+                       |          /
                     tunnel-device          control plane, Device, Client, SimSystem, mDNS
                           |
                     tunnel-host            drivers, data plane, nets, runners, storage
                        /          \
-                      |        tunnel-os         OS calls that std and socket2 lack (the only unsafe code)
+                      |        tunnel-os         OS calls that std and socket2 lack (unsafe)
                       |
    tunnel-conformance  tunnel-core (no_std facade)
                            |
@@ -36,9 +38,10 @@ on.
 | tunnel-routing | lib, no_std | Flow building, diff, latency budget, the device staging machine, the routing master (registry, client queue, transactions, release, queries, preflight). |
 | tunnel-product | lib, no_std | The product channel. |
 | tunnel-core | lib, no_std | Re-exports the six crates above. Builds for `thumbv7em-none-eabihf`. |
-| tunnel-host | lib, std | The driver model, `UdpNet` and `SimNet`, the thread runner and the simulation scheduler, the software PTP clock, storage, the PTP, media and product drivers, the app audio API. |
-| tunnel-os | lib, std | The OS calls that std and socket2 do not wrap: Don't Fragment ([WIRE-01]), and on Windows the high-resolution waitable timer and MMCSS "Pro Audio" ([PROF-35]). The only crate outside `unsafe_code = forbid`; each `unsafe` block states why it is sound. |
+| tunnel-host | lib, std | The driver model, `UdpNet` and `SimNet`, the thread runner and the simulation scheduler, the software PTP clock, storage, the PTP, media and product drivers, the app audio API and its bridge for sound cards. |
+| tunnel-os | lib, std | The OS calls that std and socket2 do not wrap: Don't Fragment ([WIRE-01]), and on Windows the high-resolution waitable timer and MMCSS "Pro Audio" ([PROF-35]). One of two crates outside `unsafe_code = forbid`; each `unsafe` block states why it is sound. |
 | tunnel-device | lib, std | The control driver (device agent and master runtime), device assembly, `Device`, `Client`, `SimSystem`, mDNS discovery. |
+| tunnel-pipewire | lib, std, Linux only | The Linux sound card (09 section 5.5): two PipeWire nodes that a pacing thread drives on Tunnel media time (section 14). The other crate outside `unsafe_code = forbid`, for the PipeWire driver calls that the safe bindings lack. |
 | tunnel-cli | bin `tunnel` | Run a host device; create a system; identify, discover, adopt, release, route, set-active, handover, backup, list, telemetry, system-config, preflight. |
 | tunnel-conformance | lib + bin `tunnel-vectors` | The test vector generator (`spec/vectors/README.md`) and its tests. |
 
@@ -370,6 +373,30 @@ holding 24-bit values. Example apps (`audio::apps`): `Silence`,
 `Loopback::new(sink, source)`, `TestPattern::new(source, marker)` (pattern,
 or the [CONF-08] impulse), `Recorder::new(sink, channels, blocks)`.
 
+An app with its own audio thread (a sound card) uses `audio::bridge`:
+
+```rust
+pub struct BridgeEndpoint { pub position: usize, pub channels: u16 }
+pub fn bridge(capture: Option<BridgeEndpoint>, playback: Option<BridgeEndpoint>, frames: usize) -> (BridgeApp, BridgePort);
+impl AudioApp for BridgeApp { .. }      // the network thread's side
+pub struct BridgePort { pub capture: Option<CaptureReader>, pub playback: Option<PlaybackWriter>, pub counters: BridgeCounters }
+impl CaptureReader  { pub fn read(&self, at: MediaTime, out: &mut [i32]) -> u64; }   // frames that were not there
+impl PlaybackWriter { pub fn write(&self, at: MediaTime, samples: &[i32]); }
+```
+
+Each direction is a ring of interleaved frames indexed by media time, one
+writer and one reader: the two threads share no read or write position.
+`BridgeApp` writes the capture endpoint (a device sink) at the cycle's
+presentation times c to c + B − 1, and fills the playback endpoint (a
+device source) from the frames at the cycle's media timestamps. The app's
+thread reads and writes whatever media times its own cycle covers. A frame
+that is not in the ring reads as zero and is counted (`BridgeStats`). The
+writer starts a new run when a write does not continue the last one (a
+sequence lock on the run start), and publishes a claim before it
+overwrites, so a reader never takes a frame of an old run or a torn
+frame. The samples are `AtomicI32` with relaxed access: no lock, no
+allocation, no system call ([PROF-36]).
+
 ### 3.10 Simulated network and scheduler
 
 ```rust
@@ -413,6 +440,7 @@ impl Device {
     pub fn start(config: DeviceConfig, state_dir: &Path, app: Box<dyn AudioApp>) -> Result<Self, DeviceError>;
     pub fn id(&self) -> DeviceId; pub fn status(&self) -> DeviceStatus;
     pub fn take_product_port(&mut self) -> Option<ProductPort>;
+    pub fn ptp_clock(&self) -> PtpClock; pub fn host_clock(&self) -> Arc<dyn Clock>;   // for an app with its own audio clock ([PROF-42], [PROF-47])
     pub fn client(&mut self) -> Result<Client, DeviceError>;     // acts as the device ([CTL-12])
     pub fn shutdown(self);
 }
@@ -891,11 +919,77 @@ datagrams from 127.0.0.0/8, so the test runs itself again in a private
 user and network namespace (`unshare --user --map-root-user --net`) with
 198.18.0.1/24 and 198.18.0.2/24 on its own loopback interface;
 `TUNNEL_E2E_ADDRESSES` overrides the addresses. The test of every sample
-within L is ignored: it needs real-time priority (section 16).
+within L is ignored: it needs real-time priority (section 17).
 
 ---
 
-## 14. Vector generator
+## 14. Linux sound card (tunnel-pipewire)
+
+`tunnel run --app pipewire` (09 section 5.5) puts a `BridgeApp` on the
+network thread and starts a `SoundCard` with the other end of the bridge
+and the device's clocks. The card makes two PipeWire streams when the
+device is adopted, at the system rate, and makes them again when the rate
+changes:
+
+| Node | Class | Carries | Stream |
+| --- | --- | --- | --- |
+| `tunnel.<name>.capture` | `Audio/Source` | the first sink endpoint | output, `DRIVER` |
+| `tunnel.<name>.playback` | `Audio/Sink` | the first source endpoint | input, follower |
+
+Both are in the node group `tunnel.<name>.group`, so the capture node's
+graph runs both. They have `node.always-process`, force and lock the
+system rate and the quantum Q, and have a low `priority.session` so that
+the desktop does not move its audio to the card. The format is `S24_32`
+interleaved: Tunnel's own sample words. One channel is MONO, two are FL
+and FR, more are AUX0 onwards.
+
+**Pacing** (`pacing.rs`, sans-IO, unit tested). Cycle k covers the capture
+presentation times m to m + Q − 1 and is due when media time reaches
+m + Q: the network thread presents each sample up to B − 1 samples early,
+so the block is complete. The next cycle covers m + Q onwards. The pacer
+starts its timeline again (a resync) when the PTP clock is not valid, when
+the PTP timescale stepped, or when it wakes a whole cycle late; the new
+first block is the one that just completed.
+
+**Threads.**
+
+- The card's thread runs the PipeWire main loop: it connects, makes and
+  remakes the streams, and records state and errors.
+- The pacing thread sleeps until each cycle is due (`PtpClock::mapping`,
+  `mono_at`), asks for `SCHED_FIFO` 75 (below the network thread, above
+  the socket readers, [PROF-35]), pushes the cycle into a wait-free queue,
+  and calls `pw_stream_trigger_process` on the capture stream. PipeWire
+  permits that call from a helper thread; the graph joins the pacing
+  thread before it destroys the stream.
+- PipeWire's data thread runs both process calls. Each trigger makes one
+  capture process call, which takes one cycle from the queue, in order. It
+  writes the graph clock in the stream's `SPA_IO_Position` area, as a
+  driver must: position m, duration and target duration Q, rate and
+  target rate 1/rate, `nsec` and `next_nsec` the due times on
+  `CLOCK_MONOTONIC`, and `rate_diff` 1 + the PTP frequency correction. It
+  then fills the buffer from the capture ring. The playback process call
+  of the same cycle writes Q frames (its buffer, then zeros) to the
+  playback ring at m + O, with O = 2Q + safety: the graph completes the
+  cycle before the next one starts at m + 2Q.
+
+In a cycle that the card did not start (another driver runs the graph),
+the capture call gives nothing and counts it (`foreign`); the playback
+call sees that no new cycle ran and writes nothing ([PROF-51]).
+
+`tunnel-cli/tests/sound_card.rs` (ignored; it needs user namespaces and
+the PipeWire tools) runs two `tunnel run` processes and a private
+PipeWire daemon with no session manager in a private namespace. It plays
+a signal into the playback node with `pw-play`, loops it through the
+other device, records the capture node with `pw-record`, and checks that
+every frame comes back bit-exact and in order. A capture block is complete
+B samples before its cycle is due, so the test passes reliably only with
+real-time priority: on the development machine (no real-time priority) a
+network cycle 1.1 ms late left 91 capture frames missing in one of five
+runs.
+
+---
+
+## 15. Vector generator
 
 `tunnel-vectors` writes every set of `spec/vectors/README.md` section 3
 into `spec/vectors/<set>.json` ([VEC-01]); `--check` exits non-zero on a
@@ -917,7 +1011,7 @@ rendering is `serde_json::to_string_pretty` + final `\n`. `generator` is
 
 ---
 
-## 15. Build and checks
+## 16. Build and checks
 
 Build in the Nix dev shell:
 
@@ -926,7 +1020,13 @@ nix develop -c cargo test --workspace
 nix develop -c cargo clippy --workspace --all-targets -- -D warnings
 nix develop -c cargo build -p tunnel-core --target thumbv7em-none-eabihf
 nix develop -c cargo run -p tunnel-conformance --bin tunnel-vectors -- --check
+nix develop -c cargo test --release -p tunnel-cli --test sound_card -- --include-ignored
 ```
+
+On Linux the dev shell has libpipewire, pkg-config and libclang for the
+bindings of tunnel-pipewire. The CLI's default `pipewire` feature
+(`--app pipewire`) needs them; `--no-default-features` builds the CLI
+without it, for example for Qubit 1.
 
 The dev shell has no Windows or macOS standard library. The platform code
 of tunnel-os and tunnel-host can still be type-checked and linted for
@@ -938,14 +1038,15 @@ nix develop -c env RUSTC_BOOTSTRAP=1 cargo clippy -Zbuild-std=std,panic_abort \
     --target x86_64-pc-windows-msvc -- -D warnings      # and aarch64-apple-darwin
 ```
 
-Workspace lints: `unsafe_code = forbid` (tunnel-os has its own lint table
-with `clippy::undocumented_unsafe_blocks` instead), `missing_docs`, clippy
+Workspace lints: `unsafe_code = forbid` (tunnel-os and tunnel-pipewire
+have their own lint tables with `clippy::undocumented_unsafe_blocks`
+instead), `missing_docs`, clippy
 pedantic. Doc comments cite the requirement IDs they implement; comments
 use Simplified Technical English.
 
 ---
 
-## 16. Known gaps and decisions
+## 17. Known gaps and decisions
 
 - `mlockall` ([PROF-35], Linux) is not done. tunnel-os could make the
   call, but with `MCL_FUTURE` every later allocation fails once locked
@@ -960,7 +1061,7 @@ use Simplified Technical English.
   (tunnel-cli) is ignored where `RLIMIT_RTPRIO` is 0.
 - The Windows and macOS code (tunnel-os, the timer and promotion of
   `ThreadRuntime`, the reader error rules) is type-checked and linted for
-  those targets (section 15) but has not run on them.
+  those targets (section 16) but has not run on them.
 - The PTP path delay is the smallest of the last 32 exchange means, so it
   sits as far above the delay floor as the smallest t2 − t1 of 8 Syncs
   that `offset_f` uses (`tunnel_ptp::servo::DelayFilter`). Under 250 µs of
@@ -987,3 +1088,13 @@ use Simplified Technical English.
   scope for the v0 host.
 - Windows DPAPI and macOS Keychain storage of the system key ([PROF-25])
   are not implemented; `FileStore` uses mode 0600 files (the Linux rule).
+- The Linux sound card (section 14) has run only against a private
+  PipeWire daemon with no session manager, and without real-time priority
+  (`RLIMIT_RTPRIO` is 0 on the development machine). It has not run on a
+  desktop with WirePlumber, or with 64 or more channels per node.
+- The sound card reports its playback offset O in `tunnel run`, but does
+  not give PipeWire a latency parameter, so apps cannot compensate for it
+  on their own.
+- The sound card carries the first sink and the first source endpoint
+  only, and needs the sink: its capture node drives the graph. A change
+  of the system rate makes the nodes again, which drops their links.
