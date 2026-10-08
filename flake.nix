@@ -47,9 +47,19 @@
                 "rustfmt"
                 "rust-src"
               ];
-              # Bare-metal target: proves the sans-IO core crates build without std.
-              targets = [ "thumbv7em-none-eabihf" ];
+              # Build checks only; board drivers and hardware qualification are separate.
+              targets = [
+                "thumbv7em-none-eabihf"
+                "armv7a-none-eabi"
+                "armv7-unknown-linux-gnueabihf"
+              ];
             })
+          ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            pkgs.wireplumber
+            pkgs.python3
+            pkgs.iproute2
+            pkgs.util-linux
+            pkgs.dbus
           ];
         };
       });

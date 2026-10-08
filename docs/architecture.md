@@ -37,7 +37,7 @@ on.
 | tunnel-control | lib, no_std | Control envelope and tag, every message, the receive procedure, request tracker, duplicate cache, chunked transfer, adoption, TXT records. |
 | tunnel-routing | lib, no_std | Flow building, diff, latency budget, the device staging machine, the routing master (registry, client queue, transactions, release, queries, preflight). |
 | tunnel-product | lib, no_std | The product channel. |
-| tunnel-core | lib, no_std | Re-exports the six crates above. Builds for `thumbv7em-none-eabihf`. |
+| tunnel-core | lib, no_std | Re-exports the six crates above. Builds for `thumbv7em-none-eabihf` and `armv7a-none-eabi`. |
 | tunnel-host | lib, std | The driver model, `UdpNet` and `SimNet`, the thread runner and the simulation scheduler, the software PTP clock, storage, the PTP, media and product drivers, the app audio API and its bridge for sound cards. |
 | tunnel-os | lib, std | The OS calls that std and socket2 do not wrap: Don't Fragment ([WIRE-01]), and on Windows the high-resolution waitable timer and MMCSS "Pro Audio" ([PROF-35]). One of two crates outside `unsafe_code = forbid`; each `unsafe` block states why it is sound. |
 | tunnel-device | lib, std | The control driver (device agent and master runtime), device assembly, `Device`, `Client`, `SimSystem`, mDNS discovery. |
@@ -976,16 +976,31 @@ In a cycle that the card did not start (another driver runs the graph),
 the capture call gives nothing and counts it (`foreign`); the playback
 call sees that no new cycle ran and writes nothing ([PROF-51]).
 
-`tunnel-cli/tests/sound_card.rs` (ignored; it needs user namespaces and
-the PipeWire tools) runs two `tunnel run` processes and a private
-PipeWire daemon with no session manager in a private namespace. It plays
-a signal into the playback node with `pw-play`, loops it through the
-other device, records the capture node with `pw-record`, and checks that
-every frame comes back bit-exact and in order. A capture block is complete
-B samples before its cycle is due, so the test passes reliably only with
-real-time priority: on the development machine (no real-time priority) a
-network cycle 1.1 ms late left 91 capture frames missing in one of five
-runs.
+`tunnel-cli/tests/sound_card.rs` (ignored) runs two `tunnel run` processes
+and a private PipeWire daemon in a private namespace. It plays a signal
+into playback, loops it through the other device, records capture and
+compares every channel bit-exact and in order. By default the test makes
+manual links; `TUNNEL_TEST_WIREPLUMBER` enables policy auto-linking. The
+fixture waits for endpoint publication separately from device registration,
+and lets clients activate nodes that WirePlumber has suspended while idle.
+
+`tools/test_linux_sandbox.py` runs the release matrix in private Docker
+containers with real-time permission, a private session bus, and read-only
+source/tool mounts. It covers 2/64/128 channels and both supported rates.
+`--case soak` invokes the bounded streaming checker in
+`tools/pipewire_soak.py`, with its stdio feeder at FIFO priority 40 below
+PipeWire and Tunnel threads. A normal-priority feeder failed after 32
+seconds despite zero network late/lost counters. A subsequent real-time
+run exposed three missing capture frames despite zero packet late/lost
+counters. This is consistent with a graph/network publication race, but
+the cause has not been isolated. A candidate publication wait failed the matrix and was removed. The
+unchanged driver then also failed while unrelated host builds were running;
+the experiment is not an isolated explanation for those failures. Complete-block handoff remains an open driver issue;
+real-time priorities alone do not establish cross-CPU publication order. The private-daemon/policy checks do not include
+hardware monitors or a full desktop/DAW session. Direct namespace runs
+still need real-time permission: a capture block must be complete B samples
+before its card cycle. High-load debug builds missed capture frames on the
+development host; release builds passed.
 
 ---
 
@@ -1088,10 +1103,11 @@ use Simplified Technical English.
   scope for the v0 host.
 - Windows DPAPI and macOS Keychain storage of the system key ([PROF-25])
   are not implemented; `FileStore` uses mode 0600 files (the Linux rule).
-- The Linux sound card (section 14) has run only against a private
-  PipeWire daemon with no session manager, and without real-time priority
-  (`RLIMIT_RTPRIO` is 0 on the development machine). It has not run on a
-  desktop with WirePlumber, or with 64 or more channels per node.
+- The Linux sound card passes private-daemon release checks with real-time
+  scheduling, WirePlumber policy, up to 128 channels at both rates, and a
+  five-minute continuous stream. A full desktop/DAW session, hardware
+  monitors, eight-hour recording and physical-network timing remain open.
+  Host `RLIMIT_RTPRIO` is still 0; the sandbox supplies its own limit of 95.
 - The sound card reports its playback offset O in `tunnel run`, but does
   not give PipeWire a latency parameter, so apps cannot compensate for it
   on their own.

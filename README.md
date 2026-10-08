@@ -2,7 +2,7 @@
 
 Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system.
 
-Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests, but no FPGA implementation exists yet and the PC path has run only on Linux. The Linux sound card (a PipeWire driver) works end to end against a private PipeWire daemon, but has not yet run on a desktop session.
+Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests, but no FPGA implementation exists yet and the PC path has run only on Linux. The Linux sound card (a PipeWire driver) passes isolated release checks up to 128 channels at 48/96 kHz, with WirePlumber policy, plus a five-minute bit-exact stream. Later soak and short-matrix reruns exposed intermittent capture gaps and graph discontinuities. The host was also running unrelated builds during the later matrix reruns; the cause is not isolated. Repeatable qualification under load remains open. A full desktop/DAW session, an eight-hour recording and physical-network timing remain unverified.
 
 | Document | Contents |
 | --- | --- |
@@ -34,7 +34,7 @@ The core crates are sans-IO: they take time, random bytes and datagrams as input
 
 ## Build
 
-On NixOS, build inside the dev shell. It pins Rust 1.95 and the bare-metal target.
+On NixOS, build inside the dev shell. It pins Rust 1.95 and the Cortex-M/ARMv7-A targets.
 
 ```sh
 nix develop
@@ -48,6 +48,52 @@ cargo run -p tunnel-cli -- --help
 The production end-to-end test (`crates/tunnel-cli/tests/production.rs`) runs two devices on real UDP sockets in a private network namespace. It is ignored by default because it needs real-time thread priority (`RLIMIT_RTPRIO`). Run it with `--include-ignored` on a machine that grants it.
 
 The sound card test (`crates/tunnel-cli/tests/sound_card.rs`) loops a signal through the PipeWire nodes and another device, with a private PipeWire daemon in a private namespace, and checks that it comes back bit-exact. It is ignored by default because it needs the PipeWire tools (`pipewire`, `pw-play`, `pw-record`, `pw-link`). Like the production test, it passes reliably only with real-time priority.
+
+## Isolated Linux qualification
+
+Run the release audio matrix and the strict network-latency checks:
+
+```sh
+nix develop -c python3 tools/test_linux_sandbox.py --case all
+nix develop -c python3 tools/test_linux_sandbox.py --case soak --soak-seconds 300
+```
+
+The runner requires Docker. It builds the tests, checks real-time scheduling in
+an isolated container, and runs each case with a private network, PipeWire
+instance and (when enabled) D-Bus/WirePlumber session. It uses a read-only root
+filesystem and source/tool mounts, with only `NET_ADMIN` for the private
+loopback interface. It does not connect to the host audio server or sound
+devices. Logs and per-case results are printed under a temporary evidence
+directory; use `--output PATH` to choose one.
+
+`--case private`, `policy`, `latency`, or `soak` selects a subset. The normal
+matrix has eight sound-card cases and network-latency checks at 8 and 128
+channels. The soak streams 128 channels at 96 kHz through bounded buffers;
+its stdio feeder uses FIFO priority 40, below PipeWire and Tunnel threads;
+it does not write a long WAV file. Use release builds for high-load checks:
+expanded debug runs missed capture frames on the development host.
+
+The integration tests also support `TUNNEL_TEST_CHANNELS` (1–128); the
+sound-card test supports `TUNNEL_TEST_RATE` (48000 or 96000),
+`TUNNEL_TEST_SECONDS`, `TUNNEL_TEST_WIREPLUMBER`, and
+`TUNNEL_TEST_SOAK_SECONDS`. Set `TUNNEL_TEST_KEEP_ARTIFACTS` to retain a
+successful private fixture. Failures retain their fixture by default.
+Direct namespace runs still need real-time permission; the Docker runner
+supplies a real-time limit of 95 without changing the host setting.
+
+The 1.5 ms network presentation result is from real UDP on one machine's
+loopback. It is separate from the PipeWire app-loop offset and from physical
+NIC/switch measurements. These checks do not qualify macOS, Zynq PS or FPGA.
+
+Initial Zynq compile checks, without a board image or target C linker:
+
+```sh
+cargo check -p tunnel-cli --no-default-features --target armv7-unknown-linux-gnueabihf
+cargo build -p tunnel-core --target armv7a-none-eabi
+```
+
+Both pass. Linking and booting the Linux executable, the board ABI, PHY routing,
+DMA, timestamp accuracy and FPGA fit still need verification.
 
 ## Linux sound card
 

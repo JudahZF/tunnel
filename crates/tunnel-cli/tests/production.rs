@@ -16,6 +16,7 @@ use std::env;
 use std::net::SocketAddrV4;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -45,10 +46,13 @@ const NAMESPACE_SETUP: &str = "ip link set lo up \
     && exec \"$@\"";
 
 const RATE: SampleRate = SampleRate::Hz96000;
-const CHANNELS: u16 = 8;
-
-/// Two seconds of samples on every channel.
-const TWO_SECONDS: u64 = 2 * RATE.hz() as u64 * CHANNELS as u64;
+static CHANNELS: LazyLock<u16> = LazyLock::new(|| {
+    let channels = env::var("TUNNEL_TEST_CHANNELS").map_or(8, |value| {
+        value.parse().expect("TUNNEL_TEST_CHANNELS is an integer")
+    });
+    assert!((1..=128).contains(&channels), "channels are in 1..=128");
+    channels
+});
 
 /// The host-class one-way latency target (README).
 const HOST_TARGET: Duration = Duration::from_millis(2);
@@ -75,7 +79,7 @@ fn endpoint(id: &str, kind: EndpointKind, label: &str) -> EndpointDecl {
     EndpointDecl {
         id: EndpointId(uuid::Uuid::parse_str(id).unwrap().into_bytes()),
         kind,
-        channel_count: CHANNELS,
+        channel_count: *CHANNELS,
         label: label.into(),
         channel_labels: None,
     }
@@ -210,9 +214,10 @@ struct Routed {
     first: u64,
     /// The flow's declared latency L in samples.
     latency: u64,
-    /// The sink's RX flow in `tunnel telemetry`.
-    rx: Value,
+    /// All sink RX flows in `tunnel telemetry`.
+    rx: Vec<Value>,
     reports: Vec<Report>,
+    flow_count: usize,
 }
 
 /// The test-pattern source device `a` and the recording sink device `b`,
@@ -281,7 +286,7 @@ impl Pair {
                 let media = |node: &Node| node.status().media.expect("media telemetry");
                 let (source, sink) = (media(&self.a), media(&self.b));
                 reports.push(Report {
-                    margin_us: sink.rx.first().and_then(|rx| rx.margin_us),
+                    margin_us: sink.rx.iter().filter_map(|rx| rx.margin_us).min(),
                     source_lateness: source.max_lateness,
                     sink_lateness: sink.max_lateness,
                 });
@@ -307,7 +312,7 @@ fn route_the_pattern([interface_a, interface_b]: [Interface; 2]) -> Routed {
         EndpointKind::Sink,
         "sink",
     );
-    let (recorder, mut recording) = Recorder::new(0, CHANNELS, 8_000);
+    let (recorder, mut recording) = Recorder::new(0, *CHANNELS, 8_000);
     let a = Node::start(
         &dirs,
         "a",
@@ -352,15 +357,16 @@ fn route_the_pattern([interface_a, interface_b]: [Interface; 2]) -> Routed {
     ]);
     let at = reply["at"].as_u64().expect("a commit time");
     let flows = pair.tunnel(&["list", "flows"]);
-    let [flow] = flows.as_array().unwrap().as_slice() else {
-        panic!("one flow: {flows}");
-    };
-    assert_eq!(flow["latency_class"], "host");
-    let latency = flow["declared_latency"].as_u64().unwrap();
-    assert_eq!(
-        latency,
-        u64::from(SystemConfig::defaults(RATE).latency(LatencyClass::Host))
-    );
+    let flows = flows.as_array().unwrap();
+    assert!(!flows.is_empty(), "the route creates flows");
+    let latency = u64::from(SystemConfig::defaults(RATE).latency(LatencyClass::Host));
+    let mut routed_channels = 0;
+    for flow in flows {
+        assert_eq!(flow["latency_class"], "host");
+        assert_eq!(flow["declared_latency"].as_u64(), Some(latency));
+        routed_channels += flow["tx"]["channels"].as_array().unwrap().len();
+    }
+    assert_eq!(routed_channels, usize::from(*CHANNELS));
     let latency_time = Duration::from_secs(latency) / RATE.hz();
     assert!(latency_time <= HOST_TARGET, "L = {latency_time:?}");
 
@@ -371,8 +377,9 @@ fn route_the_pattern([interface_a, interface_b]: [Interface; 2]) -> Routed {
         blocks,
         first: at + latency,
         latency,
-        rx: telemetry[0]["status"]["rx"][0].clone(),
+        rx: telemetry[0]["status"]["rx"].as_array().unwrap().clone(),
         reports,
+        flow_count: flows.len(),
     }
 }
 
@@ -394,7 +401,7 @@ fn compare(run: &Routed) -> Presented {
         dropouts: 0,
     };
     for block in &run.blocks {
-        let frames = block.samples.len() / usize::from(CHANNELS);
+        let frames = block.samples.len() / usize::from(*CHANNELS);
         for (samples, channel) in block.samples.chunks(frames).zip(0..) {
             for (time, &sample) in (block.time.0..).zip(samples) {
                 if time < run.first {
@@ -420,7 +427,10 @@ fn print_measurements(run: &Routed, presented: &Presented) {
         presented.exact,
         presented.dropouts,
     );
-    eprintln!("  sink RX in tunnel telemetry: {}", run.rx);
+    eprintln!(
+        "  sink RX in tunnel telemetry: {}",
+        serde_json::to_string(&run.rx).unwrap()
+    );
     for (second, report) in (1..).zip(&run.reports) {
         eprintln!(
             "  report {second}: arrival margin min {} µs; cycle lateness max: source {} µs, sink {} µs",
@@ -449,9 +459,16 @@ fn the_production_path_carries_the_test_pattern() {
     let run = route_the_pattern(interfaces);
     let presented = compare(&run);
     print_measurements(&run, &presented);
-    assert!(presented.exact > TWO_SECONDS, "{} exact", presented.exact);
-    assert!(run.rx["received"].as_u64().unwrap() > 0, "{}", run.rx);
-    assert!(run.rx["margin_us"].is_i64(), "{}", run.rx);
+    assert!(
+        presented.exact > 2 * u64::from(RATE.hz()) * u64::from(*CHANNELS),
+        "{} exact",
+        presented.exact
+    );
+    assert_eq!(run.rx.len(), run.flow_count);
+    for rx in &run.rx {
+        assert!(rx["received"].as_u64().unwrap() > 0, "{rx}");
+        assert!(rx["margin_us"].is_i64(), "{rx}");
+    }
 }
 
 /// [TIME-44] to [TIME-47], [PROF-38]: no sample of the routed pattern is
@@ -472,12 +489,18 @@ fn every_sample_arrives_within_the_declared_latency() {
     let presented = compare(&run);
     print_measurements(&run, &presented);
     assert_eq!(presented.dropouts, 0, "dropped samples");
-    assert!(presented.exact > TWO_SECONDS, "{} exact", presented.exact);
-    assert_eq!(
-        (run.rx["late"].as_u64(), run.rx["lost"].as_u64()),
-        (Some(0), Some(0)),
-        "{}",
-        run.rx
+    assert!(
+        presented.exact > 2 * u64::from(RATE.hz()) * u64::from(*CHANNELS),
+        "{} exact",
+        presented.exact
     );
-    assert!(run.rx["margin_us"].as_i64().unwrap() > 0, "{}", run.rx);
+    assert_eq!(run.rx.len(), run.flow_count);
+    for rx in &run.rx {
+        assert_eq!(
+            (rx["late"].as_u64(), rx["lost"].as_u64()),
+            (Some(0), Some(0)),
+            "{rx}"
+        );
+        assert!(rx["margin_us"].as_i64().unwrap() > 0, "{rx}");
+    }
 }
