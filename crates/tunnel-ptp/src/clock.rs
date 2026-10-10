@@ -37,7 +37,7 @@ use crate::dataset::{ClockDataSet, TIME_SOURCE_INTERNAL_OSCILLATOR, accepts_prio
 use crate::message::{
     Announce, Body, Correction, Flags, Header, Message, MessageType, PortIdentity, SDO_ID,
 };
-use crate::servo::{DelayFilter, FrequencyAdjust, PPT, Servo};
+use crate::servo::{DelayFilter, FrequencyAdjust, PPT, Servo, Tuning};
 use crate::timing::{DELAY_REQ_INTERVAL_MAX, DELAY_REQ_INTERVAL_MIN, LOCK_COUNT, T_SYNC_RX};
 use crate::tlv::{AnnounceContext, AnnounceError, TunnelTlv, VerifiedAnnounce, seal_announce};
 
@@ -373,6 +373,7 @@ impl ClockMachine {
         } else {
             config.seed
         };
+        let servo = Servo::new(Tuning::of(config.latency_class));
         Self {
             config,
             stored,
@@ -382,7 +383,7 @@ impl ClockMachine {
             ports,
             foreign: ForeignMasters::default(),
             parent: None,
-            servo: Servo::default(),
+            servo,
             good_count: 0,
             bad_count: 0,
             over_count: 0,
@@ -1046,7 +1047,8 @@ impl ClockMachine {
     }
 
     fn slew(&mut self, offset: i128) {
-        if let Some(adjust) = self.servo.slew(offset, self.step_threshold()) {
+        let locked = self.state == ClockState::Locked;
+        if let Some(adjust) = self.servo.slew(offset, self.step_threshold(), locked) {
             self.push(Output::Clock(ClockAction::Frequency(adjust)));
         }
     }

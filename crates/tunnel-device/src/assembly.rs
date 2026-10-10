@@ -84,7 +84,7 @@ pub(crate) fn assemble_with<R: Runtime>(
     });
     let device = device_id(runtime, &config, &*store)?;
     let spec = |name, class| WorkerSpec { name, class };
-    let mut ptp_worker = runtime.worker(spec("tunnel-ptp", DriverClass::Normal))?;
+    let mut ptp_worker = runtime.worker(spec("tunnel-ptp", DriverClass::Timing))?;
     let mut media_worker = runtime.worker(spec("tunnel-media", DriverClass::Realtime))?;
     let mut product_worker = runtime.worker(spec("tunnel-product", DriverClass::Normal))?;
     let mut control_worker = runtime.worker(spec("tunnel-control", DriverClass::Normal))?;

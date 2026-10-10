@@ -10,6 +10,11 @@ use crate::driver::Period;
 /// On Windows, a thread that asks for it enters MMCSS "Pro Audio".
 pub const NETWORK: u8 = 80;
 
+/// The `SCHED_FIFO` priority of the PTP driver on Linux: above the network
+/// thread, so that it sends at its send timestamp. It runs for a few µs per
+/// PTP message.
+pub const PTP: u8 = 81;
+
 /// The `SCHED_FIFO` priority of the readers of precise sockets: below the
 /// network thread, so that a flood of datagrams cannot hold back the cycle
 /// ([PROF-37]).

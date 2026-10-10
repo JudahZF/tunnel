@@ -8,24 +8,93 @@
 //! Model: the offset θ = local time − master time changes at the rate
 //! ε + u, where ε is the unknown oscillator error and u is the frequency
 //! adjustment that the servo applies. The integral term I converges to −ε.
+//!
+//! Host-class (software) receive timestamps are late by a one-sided,
+//! random delay: NAPI deferral holds a received Sync until the next poll,
+//! up to ~350 µs with a 200 µs `gro_flush_timeout`. For that class three
+//! choices keep the noise out of the clock rate ([`Tuning::HOST`]):
+//!
+//! - `offset_f` is the smallest-delay ("lucky") Sync of the last
+//!   [`OFFSET_SPAN`]; only that sample sets the offset.
+//! - The older Syncs are moved to the latest one with the integral term,
+//!   the servo's own estimate of ε. The drift between the two halves of
+//!   the window, which the first estimate uses, swings by about ±100 ppm
+//!   under such delays, and moved the minimum by up to ±90 µs.
+//! - A 2 s loop, and a cap of [`RATE_STEP`] on each change of a locked
+//!   clock's rate.
+//!
+//! Hardware-class timestamps are precise: that class keeps the 1 s loop
+//! and the window drift ([`Tuning::HARDWARE`]), which meet its 0.5 µs bound.
 
 use alloc::collections::VecDeque;
 
+use tunnel_types::LatencyClass;
 use tunnel_types::constants::SYNC_INTERVAL;
 
 use crate::timing::OFFSET_WINDOW;
 
+/// Syncs that the offset filter keeps; it is full at [`OFFSET_WINDOW`].
+///
+/// A longer window finds a lower minimum: under a uniform delay of 0 to D
+/// the smallest of n Syncs sits about D / (n + 1) above the floor. But in
+/// the host class a sample of age a moves by the error of I, (I + ε) × a,
+/// and the minimum picks the sample that this moves down, so the error
+/// feeds back into I. The linearised host loop is stable up to n ≈ 32; 12
+/// keeps a factor of 2.8 to that limit. Host simulation (W23, NAPI poll
+/// 240 and 340 µs): the median |offset| fell from 30 and 46 µs to 13 and
+/// 18 µs, and Locked rose from 99.6 and 92 % to 100 %.
+const OFFSET_SPAN: usize = 12;
+
 /// Parts per trillion in one unit.
 pub(crate) const PPT: i128 = 1_000_000_000_000;
 
-/// Proportional gain: the part of the offset that one Sync interval
-/// removes.
-const KP: (i128, i128) = (1, 4);
+/// The largest change of the adjustment in one slew of a locked host-class
+/// clock: 50 ppm, what a 50 µs jump of `offset_f` asks for, half the
+/// host-class bound A. It clips the larger jumps: a burst of delayed Syncs,
+/// or a lucky Sync that leaves the window. Acquisition, steps and holdover
+/// are not limited.
+const RATE_STEP: i128 = 50_000_000;
 
-/// Integral gain, as a part of the offset per Sync interval squared. With
-/// KP = 1/4 it is KP² / 4, so the loop is critically damped with a time
-/// constant of 8 Sync intervals (1 s).
-const KI: (i128, i128) = (1, 64);
+/// The PI loop of one latency class.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Tuning {
+    /// Proportional gain: the part of the offset that one Sync interval
+    /// removes.
+    kp: (i128, i128),
+    /// Integral gain, as a part of the offset per Sync interval squared.
+    /// It is KP² / 4, so the loop is critically damped with a time
+    /// constant of 2 / KP Sync intervals.
+    ki: (i128, i128),
+    /// Software timestamps: `offset_f` moves older Syncs with the integral
+    /// term, and a locked clock's rate moves by at most [`RATE_STEP`].
+    noisy: bool,
+}
+
+impl Tuning {
+    /// Precise timestamps: a 1 s loop (8 Sync intervals).
+    pub(crate) const HARDWARE: Self = Self {
+        kp: (1, 4),
+        ki: (1, 64),
+        noisy: false,
+    };
+
+    /// Software timestamps: a 2 s loop (16 Sync intervals). A filtered
+    /// offset error of 1 µs moves the rate by 1 ppm, half as much as the
+    /// hardware loop; quartz drifts far slower than that loop follows.
+    pub(crate) const HOST: Self = Self {
+        kp: (1, 8),
+        ki: (1, 256),
+        noisy: true,
+    };
+
+    /// The tuning for the timestamps of `class` (02 section 8).
+    pub(crate) const fn of(class: LatencyClass) -> Self {
+        match class {
+            LatencyClass::Hardware => Self::HARDWARE,
+            LatencyClass::Host => Self::HOST,
+        }
+    }
+}
 
 /// A frequency adjustment of the local PTP clock, in parts per trillion
 /// (10^-12). Positive makes the clock run faster.
@@ -61,6 +130,7 @@ struct Sample {
 /// The offset filter and the PI controller.
 #[derive(Clone, Debug)]
 pub(crate) struct Servo {
+    tuning: Tuning,
     window: VecDeque<Sample>,
     /// The integral term I: the frequency estimate, in ppt.
     integral: i128,
@@ -74,10 +144,11 @@ pub(crate) struct Servo {
     estimate_pending: bool,
 }
 
-impl Default for Servo {
-    fn default() -> Self {
+impl Servo {
+    pub(crate) fn new(tuning: Tuning) -> Self {
         Self {
-            window: VecDeque::with_capacity(OFFSET_WINDOW),
+            tuning,
+            window: VecDeque::with_capacity(OFFSET_SPAN),
             integral: 0,
             applied: FrequencyAdjust::ZERO,
             phase: 0,
@@ -85,10 +156,8 @@ impl Default for Servo {
             estimate_pending: true,
         }
     }
-}
 
-impl Servo {
-    /// Returns whether the window holds [`OFFSET_WINDOW`] Syncs.
+    /// Returns whether the window holds at least [`OFFSET_WINDOW`] Syncs.
     pub(crate) fn is_full(&self) -> bool {
         self.window.len() >= OFFSET_WINDOW
     }
@@ -111,7 +180,7 @@ impl Servo {
         let elapsed = self.phase_at.map_or(0, |at| t2 - at);
         self.phase += i128::from(self.applied.0) * elapsed;
         self.phase_at = Some(t2);
-        if self.window.len() >= OFFSET_WINDOW {
+        if self.window.len() >= OFFSET_SPAN {
             self.window.pop_front();
         }
         self.window.push_back(Sample {
@@ -133,10 +202,15 @@ impl Servo {
     /// servo applied since then plus the drift of the free-running clock.
     /// So the minimum does not lag behind a moving offset. The drift comes
     /// from the window itself, or from the integral term while the window
-    /// is too short.
+    /// is too short; with noisy timestamps from the integral term once the
+    /// servo has estimated it.
     pub(crate) fn offset(&self, path_delay: i128) -> Option<i128> {
         let last = self.window.back()?;
-        let drift = self.drift().unwrap_or(-self.integral);
+        let drift = if self.tuning.noisy && !self.estimate_pending {
+            -self.integral
+        } else {
+            self.drift().unwrap_or(-self.integral)
+        };
         self.window
             .iter()
             .map(|sample| {
@@ -148,20 +222,32 @@ impl Servo {
     }
 
     /// Slews toward `offset` (`offset_f`). Returns the new adjustment when it
-    /// changed.
+    /// changed. With noisy timestamps a `locked` clock's adjustment moves by
+    /// at most [`RATE_STEP`].
     ///
     /// Beyond the step threshold the proportional term uses ±threshold and
     /// the integral term holds, so a time jump that rows 9 and 11 will step
     /// does not wind up the frequency estimate.
-    pub(crate) fn slew(&mut self, offset: i128, step_threshold: i128) -> Option<FrequencyAdjust> {
+    pub(crate) fn slew(
+        &mut self,
+        offset: i128,
+        step_threshold: i128,
+        locked: bool,
+    ) -> Option<FrequencyAdjust> {
+        let Tuning { kp, ki, noisy } = self.tuning;
         let interval = i128::try_from(SYNC_INTERVAL.as_nanos()).unwrap_or(i128::MAX);
         if offset.abs() <= step_threshold {
-            self.integral -= offset * PPT * KI.0 / (KI.1 * interval);
+            self.integral -= offset * PPT * ki.0 / (ki.1 * interval);
             self.integral = i128::from(FrequencyAdjust::clamped(self.integral).0);
         }
         let limited = offset.clamp(-step_threshold, step_threshold);
-        let proportional = -limited * PPT * KP.0 / (KP.1 * interval);
-        self.apply(FrequencyAdjust::clamped(self.integral + proportional))
+        let proportional = -limited * PPT * kp.0 / (kp.1 * interval);
+        let mut adjust = self.integral + proportional;
+        if noisy && locked {
+            let applied = i128::from(self.applied.0);
+            adjust = adjust.clamp(applied - RATE_STEP, applied + RATE_STEP);
+        }
+        self.apply(FrequencyAdjust::clamped(adjust))
     }
 
     /// Prepares a clock step: clears the window, asks for a new frequency
@@ -236,7 +322,7 @@ impl Servo {
 }
 
 /// Exchanges in the path delay window: see [`DelayFilter`].
-const DELAY_WINDOW: usize = 32;
+const DELAY_WINDOW: usize = 64;
 
 /// The mean path delay of one port: the smallest of the last
 /// [`DELAY_WINDOW`] measurements, each the mean of one `Delay_Req`
@@ -252,16 +338,16 @@ const DELAY_WINDOW: usize = 32;
 /// first one, the estimate is the median of the last [`OFFSET_WINDOW`]
 /// measurements: steady through acquisition, though biased under jitter.
 ///
-/// `offset_f` takes the smallest t2 − t1 of [`OFFSET_WINDOW`] Syncs (02
+/// `offset_f` takes the smallest t2 − t1 of [`OFFSET_SPAN`] Syncs (02
 /// section 7.2), so the delay that it subtracts must sit as far above the
 /// delay floor as that minimum, else jitter biases `offset_f`. With a
-/// density f₀ of delays just above the floor, the smallest of 8 one-way
-/// delays sits about 1 / (9 f₀) above it, and the smallest of M exchange
-/// means about √(π / 2M) / (2 f₀). These match at M = 81π / 8 ≈ 32, for
-/// any jitter that reaches near the floor. A median of 8 exchange means
-/// sits near the middle of the jitter instead: with uniform jitter J in
-/// both directions, `offset_f` read about 0.39 × J low, and the servo held
-/// the clock that far ahead of the master.
+/// density f₀ of delays just above the floor, the smallest of 12 one-way
+/// delays sits about 1 / (13 f₀) above it, and the smallest of M exchange
+/// means about √(π / 2M) / (2 f₀). These match at M = 169π / 8 ≈ 66, for
+/// any jitter that reaches near the floor; 64 exchanges take 8 to 16 s. A
+/// median of 8 exchange means sits near the middle of the jitter instead:
+/// with uniform jitter J in both directions, `offset_f` read about
+/// 0.39 × J low, and the servo held the clock that far ahead of the master.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DelayFilter {
     compensated: Ring<DELAY_WINDOW>,
@@ -356,6 +442,11 @@ mod tests {
     /// The bias of the scale test: uniform jitter of 0 to 250 µs on every
     /// message in both directions, path delay 60 µs, offset 0. `offset_f`
     /// stays near 0; it does not read a fixed part of the jitter low.
+    ///
+    /// No loop runs here, so nothing corrects the first frequency estimate,
+    /// which this jitter makes noisy. The servo gets the true one (0), as
+    /// the loop's integral term would converge to it, and the mean starts
+    /// once both windows are full.
     #[test]
     fn symmetric_jitter_does_not_bias_offset_f() {
         // A fixed pseudo-random sequence, uniform on 0 to 250 µs.
@@ -366,27 +457,47 @@ mod tests {
             x ^= x << 17;
             i128::from(x % 250_000)
         };
-        let mut servo = Servo::default();
+        let mut servo = Servo::new(Tuning::HOST);
         let mut filter = DelayFilter::default();
         let mut sum = 0;
-        let rounds = 400;
+        let (start, rounds) = (DELAY_WINDOW as i128, 464);
         for n in 0..rounds {
             let q = 60_000 + jitter();
             servo.push(n * T, q);
+            servo.integral = 0;
             filter.push(i128::midpoint(q, 60_000 + jitter()), true);
-            if n >= 16 {
+            if n >= start {
                 sum += servo.offset(filter.mean_path_delay()).unwrap();
             }
         }
-        let mean = sum / (rounds - 16);
+        let mean = sum / (rounds - start);
         // A median of 8 exchange means gives about −97 000 ns here.
         assert!(mean.abs() < 10_000, "mean offset_f {mean} ns");
+    }
+
+    /// A locked host-class clock's rate moves by at most [`RATE_STEP`] per
+    /// slew. Acquisition and the hardware class are not limited.
+    #[test]
+    fn rate_step_caps_only_a_locked_host_clock() {
+        const S: i128 = 1_000_000;
+        // offset_f 400 µs: the host loop asks for −400 ppm (P) − 12.5 ppm
+        // (I), the hardware loop for −800 ppm − 50 ppm, limited to −500.
+        let slews = |tuning, locked| {
+            let mut servo = Servo::new(tuning);
+            [0; 2].map(|_| servo.slew(400_000, S, locked).map(|adjust| adjust.0))
+        };
+        assert_eq!(
+            slews(Tuning::HOST, true),
+            [Some(-50_000_000), Some(-100_000_000)]
+        );
+        assert_eq!(slews(Tuning::HOST, false)[0], Some(-412_500_000));
+        assert_eq!(slews(Tuning::HARDWARE, true)[0], Some(-500_000_000));
     }
 
     /// 02 section 7.2: one delayed Sync does not move `offset_f`.
     #[test]
     fn offset_filter_rejects_one_delayed_sync() {
-        let mut servo = Servo::default();
+        let mut servo = Servo::new(Tuning::HARDWARE);
         for n in 0..8 {
             let delayed = if n == 5 { 50_000 } else { 0 };
             servo.push(n * T, 1_000 + 300 + delayed);
@@ -400,7 +511,7 @@ mod tests {
     #[test]
     fn frequency_estimate_of_a_drifting_clock() {
         let drift_ppt: i128 = 200_000_000;
-        let mut servo = Servo::default();
+        let mut servo = Servo::new(Tuning::HARDWARE);
         for n in 0..8 {
             let delayed = if n == 1 || n == 6 { 30_000 } else { 0 };
             servo.push(n * T, 500 + n * T * drift_ppt / PPT + delayed);

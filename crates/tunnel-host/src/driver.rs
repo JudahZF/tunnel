@@ -69,4 +69,11 @@ pub enum DriverClass {
     /// time priority ([PROF-35]) and a precise wait for the deadline. The
     /// simulation treats it like any other driver.
     Realtime,
+    /// The PTP driver. It reads the send timestamp of a Sync or `Delay_Req`
+    /// just before the send, so a preemption between the two moves t1 or
+    /// t3. On Linux it asks for `SCHED_FIFO` at
+    /// [`crate::runtime::priority::PTP`], above the network thread, and
+    /// sleeps like a normal thread: it never spins. Elsewhere, and in the
+    /// simulation, it runs as [`DriverClass::Normal`].
+    Timing,
 }

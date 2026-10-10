@@ -77,7 +77,10 @@ pub(crate) fn diagnostic_startup(
 /// constraint with the driver's cycle period on macOS (again when the period
 /// changes), MMCSS "Pro Audio" at critical priority on Windows. It reports
 /// the result in its diagnostics, runs on after a refusal, and waits for its
-/// deadline precisely: on Windows with a high-resolution waitable timer.
+/// deadline precisely: on Windows with a high-resolution waitable timer. A
+/// [`crate::driver::DriverClass::Timing`] thread asks for `SCHED_FIFO` 81 on
+/// Linux in the same way and waits like a normal thread. Under the Zybo
+/// diagnostic policy that policy sets every thread instead.
 /// Dropping the runtime stops and joins every thread.
 ///
 /// Memory is not locked (`mlockall`, [PROF-35] on Linux): with
@@ -276,9 +279,14 @@ impl Run {
             return;
         }
         let realtime = self.spec.class == DriverClass::Realtime;
-        let mut _promotion = (realtime && !diagnostic)
-            .then(|| self.promote(FIRST_PERIOD))
-            .flatten();
+        let priority = match self.spec.class {
+            DriverClass::Realtime => Some(priority::NETWORK),
+            DriverClass::Timing if cfg!(target_os = "linux") => Some(priority::PTP),
+            DriverClass::Normal | DriverClass::Timing => None,
+        };
+        let mut _promotion = priority
+            .filter(|_| !diagnostic)
+            .and_then(|priority| self.promote(priority, FIRST_PERIOD));
         let timer = Timer::new(realtime, &self.diagnostics);
         let mut period = None;
         while !self.signal.stop.load(Ordering::Acquire) {
@@ -288,18 +296,18 @@ impl Run {
             if cfg!(target_os = "macos") && realtime && self.driver.period() != period {
                 period = self.driver.period();
                 if let Some(period) = period {
-                    _promotion = self.promote(period);
+                    _promotion = self.promote(priority::NETWORK, period);
                 }
             }
             self.wait(deadline, &timer);
         }
     }
 
-    /// Asks for real-time priority ([PROF-35]). The result goes to the
+    /// Asks for real-time `priority` ([PROF-35]). The result goes to the
     /// diagnostics; after a refusal the thread runs on at normal priority.
-    fn promote(&self, period: Period) -> Option<Promotion> {
+    fn promote(&self, priority: u8, period: Period) -> Option<Promotion> {
         let name = self.spec.name;
-        let (message, promotion) = match priority::promote(priority::NETWORK, period) {
+        let (message, promotion) = match priority::promote(priority, period) {
             Ok(promotion) => (
                 format!("{name}: real-time priority: {}", promotion.granted),
                 Some(promotion),
@@ -337,7 +345,7 @@ impl Run {
             let left = deadline.saturating_since(self.clock.now());
             match self.spec.class {
                 _ if left.is_zero() => return,
-                DriverClass::Normal => {
+                DriverClass::Normal | DriverClass::Timing => {
                     thread::park_timeout(left);
                     return;
                 }
@@ -378,6 +386,49 @@ mod diagnostic_tests {
                 class: DriverClass::Realtime
             }),
             DiagnosticThreadRole::Media
+        );
+    }
+
+    /// J6: the PTP driver asks for `SCHED_FIFO` 81 on Linux, and reports
+    /// the grant or the refusal ([PROF-35]).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_ptp_driver_asks_for_real_time_priority() {
+        struct Idle;
+        impl Driver for Idle {
+            fn poll(&mut self, _: Instant, _: &mut dyn crate::net::Net) -> Option<Instant> {
+                None
+            }
+        }
+        if tunnel_os::zybo_diagnostic_thread_policy_enabled() {
+            return;
+        }
+        let mut runtime = ThreadRuntime::new(Interfaces {
+            a: tunnel_types::Interface {
+                address: std::net::Ipv4Addr::LOCALHOST,
+                prefix: 8,
+            },
+            b: None,
+        });
+        let spec = WorkerSpec {
+            name: "tunnel-ptp",
+            class: DriverClass::Timing,
+        };
+        let worker = runtime.worker(spec).unwrap();
+        runtime.start(worker, Box::new(Idle)).unwrap();
+        let reported = (0..2_000)
+            .find_map(|_| {
+                let diagnostics = runtime.diagnostics();
+                if diagnostics.is_empty() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                diagnostics.into_iter().next()
+            })
+            .expect("a promotion report");
+        assert!(
+            reported.starts_with("tunnel-ptp: real-time priority refused")
+                || reported.ends_with("(asked 81)"),
+            "{reported}"
         );
     }
 

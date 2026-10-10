@@ -4,7 +4,9 @@
 //! paths, so the hold biases the follower behind the master. With kernel
 //! receive stamps for PTP and the send stamp read before `send` (the
 //! Linux reader and `UdpNet`), a short `gro_flush_timeout` keeps the
-//! follower locked and inside the media early slack.
+//! follower locked and inside the media early slack. The host-class servo
+//! (smallest-delay Sync of 12, integral-term projection, 2 s loop, rate
+//! step cap) keeps the hold out of the clock rate.
 
 mod common;
 
@@ -49,6 +51,8 @@ struct Follower {
 struct Run {
     /// The follower's true PTP time − the master's, in ns.
     offsets: Vec<i128>,
+    /// The follower's frequency adjustment, in ppt.
+    rates: Vec<i64>,
     locked: usize,
 }
 
@@ -78,6 +82,23 @@ impl Run {
             .max()
             .unwrap_or(0)
             / 1_000
+    }
+
+    fn median_us(&self) -> i128 {
+        let mut magnitudes: Vec<i128> = self.offsets.iter().map(|offset| offset.abs()).collect();
+        magnitudes.sort_unstable();
+        magnitudes[magnitudes.len() / 2] / 1_000
+    }
+
+    /// The largest change of the rate between two samples, in ppm. A
+    /// sample interval holds at most one Sync.
+    fn rate_step_ppm(&self) -> i64 {
+        self.rates
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).abs())
+            .max()
+            .unwrap_or(0)
+            / 1_000_000
     }
 }
 
@@ -124,12 +145,14 @@ fn run(follower: Follower) -> Run {
     device.events();
     let mut run = Run {
         offsets: Vec::new(),
+        rates: Vec::new(),
         locked: 0,
     };
     for _ in 0..600 {
         scheduler.run_for(Duration::from_millis(100));
         run.offsets
             .push(device.ptp_nanos(&scheduler) - master.ptp_nanos(&scheduler));
+        run.rates.push(device.clock.mapping().rate_ppt);
         device.command(PtpCommand::TakeStatus);
         scheduler.run_for(Duration::from_millis(1));
         run.locked += device
@@ -143,20 +166,22 @@ fn run(follower: Follower) -> Run {
     run
 }
 
-/// W16 table rows "fix a+b": deferral off, `gro_flush_timeout` 100 µs and
-/// 200 µs (the `deploy/observer-rt.sh` default after B0) keep the follower
-/// locked and give no or almost no early datagrams; B0's 500 µs (poll
-/// 640 ± 60 µs) does not, even with both fixes.
+/// W16 table rows "fix a+b" with the W23 host servo: deferral off and
+/// `gro_flush_timeout` 100 µs and 200 µs (`deploy/observer-rt.sh`) keep the
+/// follower Locked on at least 99 % of the samples, with a median
+/// |offset| of at most 40 µs, no or almost no early datagrams, and a
+/// locked rate that moves by at most 50 ppm per Sync. B0's 500 µs (poll
+/// 640 ± 60 µs) still shows early datagrams: deferral stays the cause.
 #[test]
 fn short_napi_deferral_keeps_ptp_locked_inside_the_early_slack() {
     // (poll, jitter, preempt %, preempt µs), least locked samples of 600,
-    // most early.
+    // largest median |offset| in µs, most early in ppm.
     let rows = [
-        ((0, 0, 50, 70), 600, 0),
-        ((240, 40, 30, 100), 600, 1_000),
-        ((340, 40, 30, 120), 420, 10_000),
+        ((0, 0, 50, 70), 600, 1, 0),
+        ((240, 40, 30, 100), 594, 40, 100),
+        ((340, 40, 30, 120), 594, 40, 100),
     ];
-    for ((poll_us, jitter_us, preempt_pct, preempt_us), locked, early) in rows {
+    for ((poll_us, jitter_us, preempt_pct, preempt_us), locked, median_us, early) in rows {
         let follower = Follower {
             poll_us,
             jitter_us,
@@ -166,11 +191,21 @@ fn short_napi_deferral_keeps_ptp_locked_inside_the_early_slack() {
         let run = run(follower);
         let seen = run.early_ppm(follower);
         assert!(
-            run.locked >= locked && seen <= early,
-            "{follower:?}: locked {}/600, worst |offset| {} µs, early {seen} ppm",
+            run.locked >= locked && run.median_us() <= median_us && seen <= early,
+            "{follower:?}: locked {}/600, median |offset| {} µs, worst {} µs, early {seen} ppm",
             run.locked,
+            run.median_us(),
             run.worst_us(),
         );
+        // Locked at every sample: the clock never left Locked, so every
+        // slew was capped.
+        if run.locked == 600 {
+            assert!(
+                run.rate_step_ppm() <= 50,
+                "{follower:?}: rate step {} ppm",
+                run.rate_step_ppm()
+            );
+        }
     }
     let b0 = Follower {
         poll_us: 640,
@@ -179,8 +214,5 @@ fn short_napi_deferral_keeps_ptp_locked_inside_the_early_slack() {
         preempt_us: 200,
     };
     let run = run(b0);
-    assert!(
-        run.early_ppm(b0) > 10_000,
-        "B0 deferral must show early drops"
-    );
+    assert!(run.early_ppm(b0) > 0, "B0 deferral must show early drops");
 }
