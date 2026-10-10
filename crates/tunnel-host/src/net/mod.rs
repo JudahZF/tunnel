@@ -7,9 +7,10 @@
 //!
 //! - [`udp::UdpNet`]: real UDP sockets (socket2). Each socket has a reader
 //!   thread that blocks in `recv` and takes the software receive timestamp
-//!   at once ([PROF-13], [PROF-34]). `recv` takes a datagram from that
-//!   thread's lock-free ring, so it never blocks and never makes a system
-//!   call.
+//!   at once ([PROF-13], [PROF-34]), or, for a socket bound with a
+//!   [`BatchSpec`], drains the socket on a fixed grid with kernel
+//!   timestamps. `recv` takes a datagram from that thread's lock-free ring,
+//!   so it never blocks and never makes a system call.
 //! - [`sim::SimNet`]: the in-process simulated network of the simulation,
 //!   with many virtual hosts and addresses, and per-link latency, jitter,
 //!   loss, duplication, reordering and path-down impairments.
@@ -21,6 +22,9 @@ use std::fmt;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::num::NonZeroU8;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use tunnel_types::{Dscp, Instant, Interface, Path};
 
@@ -122,6 +126,101 @@ pub struct BindSpec {
     /// priority, so a flood of control, product or PTP general datagrams
     /// cannot hold back the cycle ([PROF-37]).
     pub precise: bool,
+    /// Drain the socket in batches on a fixed grid instead of one blocking
+    /// read per datagram, with kernel receive timestamps, and publish how
+    /// far it has drained ([`Net::drained_until`]). With `wake`, the reader
+    /// wakes the driver once per drain, after it publishes. `None` keeps
+    /// the per-datagram reader. Only [`udp::UdpNet`] on Linux batches;
+    /// elsewhere the socket reads as with `None`.
+    pub batch: Option<BatchSpec>,
+}
+
+/// The grid of a batched reader ([`BindSpec::batch`]).
+///
+/// The reader wakes at every multiple of `period` on the host clock
+/// (absolute, from [`Instant::ZERO`]; a late wake skips to the next one),
+/// takes every queued datagram of its socket and of its group sockets
+/// without waiting, and then publishes the drain start less `guard` as the
+/// socket's drain watermark. `guard` covers the time from the kernel's
+/// receive timestamp to the datagram's arrival in the socket queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BatchSpec {
+    /// The drain period.
+    pub period: Duration,
+    /// How far the watermark trails the drain start.
+    pub guard: Duration,
+}
+
+impl BatchSpec {
+    /// A 1 ms grid with a 200 µs guard.
+    pub const DEFAULT: Self = Self {
+        period: Duration::from_millis(1),
+        guard: Duration::from_micros(200),
+    };
+}
+
+impl Default for BatchSpec {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The drain watermark of one batched reader thread: host [`Instant`]
+/// nanoseconds, 0 before its first drain. After each drain the reader
+/// pushes the drained datagrams, stores the drain start less the guard
+/// here (`Release`), and then wakes its driver. Every datagram of the
+/// reader's socket that was stamped at or before the watermark is in the
+/// ring by then. [`Net::drained_until`] gives the minimum over the readers
+/// of a socket.
+#[derive(Clone, Debug, Default)]
+pub struct DrainWatermark(Arc<AtomicU64>);
+
+impl DrainWatermark {
+    /// The watermark: [`Instant::ZERO`] before the first drain.
+    pub fn get(&self) -> Instant {
+        Instant::from_nanos(self.0.load(Ordering::Acquire))
+    }
+
+    /// Publishes a drain. It never goes back.
+    pub(crate) fn publish(&self, until: Instant) {
+        self.0.fetch_max(until.as_nanos(), Ordering::Release);
+    }
+}
+
+/// The counters of the reader threads of one socket and its group sockets
+/// ([`Net::reader_stats`]). Every counted datagram is lost or relabelled,
+/// so each counter other than `drains` and `wide_offsets` must stay 0 in a
+/// clean run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ReaderStats {
+    /// Drains of the batched readers.
+    pub drains: u64,
+    /// Grid ticks that the batched readers woke too late for and skipped.
+    pub missed_ticks: u64,
+    /// Datagrams dropped because the reader's ring was full.
+    pub ring_full: u64,
+    /// Datagrams stamped with the drain start instead of their kernel
+    /// timestamp: the stamp was missing, `CLOCK_REALTIME` jumped against
+    /// the host clock around the drain, or the reader had no offset sample
+    /// yet.
+    pub stamp_fallback: u64,
+    /// Datagrams dropped because the PTP mapping's `steps` changed across
+    /// their drain, so their stamps could pair with the wrong mapping.
+    pub stale_steps: u64,
+    /// Datagrams longer than [`MAX_DATAGRAM`], dropped by a batched reader.
+    pub too_long: u64,
+    /// Receive calls that failed with an error other than a timeout, an
+    /// interrupt or a per-datagram error. A batched drain that fails
+    /// publishes no watermark.
+    pub recv_errors: u64,
+    /// `CLOCK_REALTIME` − host clock samples for which every bracket of
+    /// host clock reads was too wide (an interrupt between the reads): the
+    /// batched reader kept its last narrow sample. No datagram is lost or
+    /// relabelled by it.
+    pub wide_offsets: u64,
+    /// The receive buffer of the socket as the OS reports it; 0 when the
+    /// net did not set it.
+    pub receive_buffer: usize,
 }
 
 /// The multicast groups of one socket, changed from a thread other than
@@ -280,6 +379,24 @@ pub trait Net {
         buf: &mut [u8],
         until: Instant,
     ) -> Result<Option<Received>, NetError>;
+
+    /// For a socket with a batched reader ([`BindSpec::batch`]): every
+    /// datagram of the socket and of its multicast groups that was stamped
+    /// at or before the returned time can be read now. It is the minimum
+    /// [`DrainWatermark`] over the socket's readers, [`Instant::ZERO`]
+    /// before the first drain of any of them. `None` for a socket that does
+    /// not batch, or that this net does not know: no limit.
+    fn drained_until(&self, socket: SocketId) -> Option<Instant> {
+        let _ = socket;
+        None
+    }
+
+    /// The reader counters of a socket and its group sockets. `None` when
+    /// this net keeps none.
+    fn reader_stats(&self, socket: SocketId) -> Option<ReaderStats> {
+        let _ = socket;
+        None
+    }
 
     /// Joins a multicast group on the socket's interface ([TIME-12],
     /// [WIRE-21]).

@@ -170,6 +170,7 @@ impl ClientDriver {
             dont_fragment: false,
             wake: true,
             precise: false,
+            batch: None,
         };
         let sockets = Sockets {
             path_a: net.bind(&bind(BindAt::Path(Path::A)))?,

@@ -1,6 +1,6 @@
 //! The operating system calls of the Tunnel host runtime that the standard
 //! library and socket2 do not wrap: the IPv4 Don't Fragment option
-//! ([WIRE-01]) and, on Windows, the high-resolution timer and the MMCSS
+//! ([WIRE-01]), on Linux the batched media receive ([`batch`]) and, on Windows, the high-resolution timer and the MMCSS
 //! task of [PROF-35].
 //!
 //! The rest of the workspace forbids `unsafe` code. Here each foreign call
@@ -8,6 +8,8 @@
 //! for the call, and its result is checked. Each `unsafe` block says why
 //! the call is sound.
 
+#[cfg(target_os = "linux")]
+pub mod batch;
 #[cfg(target_os = "linux")]
 mod linux_policy;
 #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]

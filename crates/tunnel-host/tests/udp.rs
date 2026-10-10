@@ -34,6 +34,7 @@ fn spec(wake: bool) -> BindSpec {
         dont_fragment: true,
         wake,
         precise: false,
+        batch: None,
     }
 }
 

@@ -98,6 +98,7 @@ impl ProductDriver {
             dont_fragment: false,
             wake: true,
             precise: false,
+            batch: None,
         })?;
         Ok(Self {
             socket,

@@ -130,6 +130,7 @@ impl PtpDriver {
                     dont_fragment: false,
                     wake: true,
                     precise,
+                    batch: None,
                 })
             };
             paths.push(PathSockets {

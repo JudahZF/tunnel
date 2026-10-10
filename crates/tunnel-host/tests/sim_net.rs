@@ -38,6 +38,7 @@ fn spec(port: u16, wake: bool) -> BindSpec {
         dont_fragment: true,
         wake,
         precise: false,
+        batch: None,
     }
 }
 

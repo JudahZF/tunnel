@@ -268,6 +268,7 @@ impl MediaDriver {
                     dont_fragment: true,
                     wake: false,
                     precise: true,
+                    batch: None,
                 };
                 let socket = match backend {
                     Some(_) => net.bind_with_mapping(&spec, &clock)?,

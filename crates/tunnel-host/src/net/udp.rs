@@ -10,6 +10,7 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::num::NonZeroU8;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::task::Waker;
 use std::time::Duration;
 
@@ -18,9 +19,10 @@ use socket2::{Domain, Protocol, SockRef, Socket, Type};
 use tunnel_types::{Dscp, Instant, Path};
 
 use self::links::Link;
-use self::reader::Reader;
+use self::reader::{Counters, Options, Reader};
 use super::{
-    BindAt, BindSpec, Interfaces, MAX_DATAGRAM, Memberships, Net, NetError, Received, SocketId,
+    BatchSpec, BindAt, BindSpec, DrainWatermark, Interfaces, MAX_DATAGRAM, Memberships, Net,
+    NetError, ReaderStats, Received, SocketId,
 };
 use crate::clock::Clock;
 use crate::ptp_clock::PtpClock;
@@ -35,8 +37,21 @@ const WAKE_SLOTS: usize = 256;
 /// (media): room for a late cycle of every unicast flow.
 const CYCLE_SLOTS: usize = 1_024;
 
+/// Ring slots of a batched media socket. The media driver catches up at
+/// most 64 cycles (8 ms at 96 kHz) after its drain wake; at 16 000
+/// datagrams per second that is 128 datagrams. Each slot also holds
+/// [`MAX_DATAGRAM`] bytes, so a larger ring would outgrow the board's L2
+/// cache.
+const BATCH_SLOTS: usize = 256;
+
 /// Ring slots of a multicast group socket: one flow per group ([WIRE-18]).
 const GROUP_SLOTS: usize = 128;
+
+/// The receive buffer of a media socket. The kernel doubles it and charges
+/// each datagram's buffer size (about 2.3 KB for a 1.5 KB datagram), so it
+/// holds about 450 datagrams: 28 ms of 64 channels at 16 000 datagrams per
+/// second, against 5 ms with the board's default `rmem_max`.
+const MEDIA_RECEIVE_BUFFER: usize = 512 * 1024;
 
 /// How long a link state reading stays fresh: reading it costs file I/O.
 const LINK_REFRESH: Duration = Duration::from_millis(250);
@@ -78,6 +93,13 @@ const MSG_DONTWAIT: i32 = 0;
 /// multicast TTL, Don't Fragment when asked ([WIRE-01], through
 /// `tunnel_os`), and no multicast loop.
 ///
+/// - A media socket (bound with `wake: false` or with a batch spec) and its
+///   group sockets get a [`MEDIA_RECEIVE_BUFFER`] receive buffer, with
+///   `SO_RCVBUFFORCE` when `net.core.rmem_max` is lower and the process may.
+/// - On Linux a socket bound with [`BindSpec::batch`] and each of its group
+///   sockets have a batched reader that drains on the spec's grid with
+///   kernel timestamps ([`Net::drained_until`]); elsewhere it reads as
+///   without the spec.
 /// - Sends use `MSG_DONTWAIT`, so they never block, and the OS computes
 ///   the UDP checksum ([WIRE-06]). Unicast TTL is 64.
 /// - A socket bound to an interface address gets no multicast on Linux, so
@@ -130,6 +152,9 @@ struct Bound {
     precise: bool,
     /// The clock whose mapping the readers capture with each timestamp.
     ptp: Option<PtpClock>,
+    batch: Option<BatchSpec>,
+    /// The counters of the main and group readers.
+    counters: Arc<Counters>,
     main: Reader,
     /// The group sockets. A [`Net::memberships`] handle reserves room for
     /// its groups, so taking one over does not allocate.
@@ -208,25 +233,6 @@ impl UdpNet {
             .ok_or(NetError::UnknownSocket(socket))
     }
 
-    /// Starts a reader for `socket`.
-    fn reader(
-        &self,
-        socket: Socket,
-        slots: usize,
-        ptp: Option<PtpClock>,
-        wake: bool,
-        precise: bool,
-    ) -> io::Result<Reader> {
-        Reader::spawn(
-            UdpSocket::from(socket),
-            slots,
-            Arc::clone(&self.clock),
-            ptp,
-            wake.then(|| self.waker.clone()),
-            precise,
-        )
-    }
-
     fn bind_socket(&mut self, spec: BindSpec, ptp: Option<PtpClock>) -> Result<SocketId, NetError> {
         let (path, address) = match spec.at {
             BindAt::Path(path) => (
@@ -247,10 +253,24 @@ impl UdpNet {
             .ok()
             .and_then(|local| local.as_socket_ipv4())
             .unwrap_or(at);
-        let slots = if spec.wake { WAKE_SLOTS } else { CYCLE_SLOTS };
-        let main = self
-            .reader(socket, slots, ptp.clone(), spec.wake, spec.precise)
-            .map_err(bind_error)?;
+        let counters = Arc::new(Counters::default());
+        if is_media(spec.wake, spec.batch) {
+            let size = size_media_buffer(&socket).map_err(bind_error)?;
+            counters.receive_buffer.store(size, Ordering::Relaxed);
+        }
+        let main = Reader::spawn(
+            UdpSocket::from(socket),
+            Arc::clone(&self.clock),
+            Options {
+                slots: slots(spec.wake, spec.batch, false),
+                ptp: ptp.clone(),
+                waker: spec.wake.then(|| self.waker.clone()),
+                precise: spec.precise,
+                batch: spec.batch,
+                counters: Arc::clone(&counters),
+            },
+        )
+        .map_err(bind_error)?;
         self.next += 1;
         self.sockets.insert(
             self.next,
@@ -260,12 +280,45 @@ impl UdpNet {
                 wake: spec.wake,
                 precise: spec.precise,
                 ptp,
+                batch: spec.batch,
+                counters,
                 main,
                 groups: Vec::new(),
                 handed: None,
             },
         );
         Ok(SocketId(self.next))
+    }
+}
+
+/// The ring slots of a reader: a socket that wakes its driver per
+/// datagram is read soon; a media socket, read per cycle or per drain,
+/// holds a late cycle of every flow.
+fn slots(wake: bool, batch: Option<BatchSpec>, group: bool) -> usize {
+    match (is_media(wake, batch), group) {
+        (false, _) => WAKE_SLOTS,
+        (true, true) => GROUP_SLOTS,
+        (true, false) if batch.is_some() => BATCH_SLOTS,
+        (true, false) => CYCLE_SLOTS,
+    }
+}
+
+/// A media socket: read once per cycle, or drained in batches.
+fn is_media(wake: bool, batch: Option<BatchSpec>) -> bool {
+    !wake || batch.is_some()
+}
+
+/// Sets the [`MEDIA_RECEIVE_BUFFER`] of a media or media group socket and
+/// returns the size that the OS reports back.
+fn size_media_buffer(socket: &Socket) -> io::Result<usize> {
+    #[cfg(target_os = "linux")]
+    {
+        tunnel_os::batch::set_receive_buffer(socket, MEDIA_RECEIVE_BUFFER)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        socket.set_recv_buffer_size(MEDIA_RECEIVE_BUFFER)?;
+        socket.recv_buffer_size()
     }
 }
 
@@ -393,17 +446,46 @@ impl Net for UdpNet {
         }))
     }
 
+    /// The minimum watermark over the main and group readers. A group
+    /// that a [`Net::memberships`] handle joined counts from the next
+    /// [`Net::recv`] of the socket, which takes it over.
+    fn drained_until(&self, socket: SocketId) -> Option<Instant> {
+        let bound = self.sockets.get(&socket.0)?;
+        bound.batch?;
+        std::iter::once(&bound.main)
+            .chain(bound.groups.iter().map(|(_, reader)| reader))
+            .map(|reader| reader.drained.as_ref().map(DrainWatermark::get))
+            .min()
+            .flatten()
+    }
+
+    fn reader_stats(&self, socket: SocketId) -> Option<ReaderStats> {
+        Some(self.sockets.get(&socket.0)?.counters.snapshot())
+    }
+
     fn join(&mut self, socket: SocketId, group: Ipv4Addr) -> Result<(), NetError> {
         let bound = self.socket(socket)?;
         if bound.groups.iter().any(|(joined, _)| *joined == group) {
             return Ok(());
         }
         let (interface, port) = (*bound.local.ip(), bound.local.port());
-        let (wake, precise, ptp) = (bound.wake, bound.precise, bound.ptp.clone());
         let tos = SockRef::from(&*bound.main.socket).tos_v4()?;
         let receiver = group_socket(group, interface, port, tos)?;
-        let slots = if wake { WAKE_SLOTS } else { GROUP_SLOTS };
-        let reader = self.reader(receiver, slots, ptp, wake, precise)?;
+        if is_media(bound.wake, bound.batch) {
+            size_media_buffer(&receiver)?;
+        }
+        let reader = Reader::spawn(
+            UdpSocket::from(receiver),
+            Arc::clone(&self.clock),
+            Options {
+                slots: slots(bound.wake, bound.batch, true),
+                ptp: bound.ptp.clone(),
+                waker: bound.wake.then(|| self.waker.clone()),
+                precise: bound.precise,
+                batch: bound.batch,
+                counters: Arc::clone(&bound.counters),
+            },
+        )?;
         self.socket_mut(socket)?.groups.push((group, reader));
         Ok(())
     }
@@ -445,6 +527,8 @@ impl Net for UdpNet {
             port: bound.local.port(),
             tos,
             precise: bound.precise,
+            batch: bound.batch,
+            counters: Arc::clone(&bound.counters),
             limit: groups,
             changes,
             collected,
@@ -477,6 +561,8 @@ pub struct UdpMemberships {
     port: u16,
     tos: u32,
     precise: bool,
+    batch: Option<BatchSpec>,
+    counters: Arc<Counters>,
     limit: usize,
     changes: Producer<GroupChange>,
     collected: Consumer<Reader>,
@@ -510,18 +596,22 @@ impl Memberships for UdpMemberships {
         if self.joined.len() >= self.limit {
             return Err(io::Error::from(io::ErrorKind::OutOfMemory).into());
         }
-        let slots = if self.waker.is_some() {
-            WAKE_SLOTS
-        } else {
-            GROUP_SLOTS
-        };
+        let wake = self.waker.is_some();
+        let receiver = group_socket(group, self.interface, self.port, self.tos)?;
+        if is_media(wake, self.batch) {
+            size_media_buffer(&receiver)?;
+        }
         let reader = Reader::spawn(
-            UdpSocket::from(group_socket(group, self.interface, self.port, self.tos)?),
-            slots,
+            UdpSocket::from(receiver),
             Arc::clone(&self.clock),
-            self.ptp.clone(),
-            self.waker.clone(),
-            self.precise,
+            Options {
+                slots: slots(wake, self.batch, true),
+                ptp: self.ptp.clone(),
+                waker: self.waker.clone(),
+                precise: self.precise,
+                batch: self.batch,
+                counters: Arc::clone(&self.counters),
+            },
         )?;
         let socket = Arc::clone(&reader.socket);
         // A full ring: the net's thread has not taken the earlier changes.

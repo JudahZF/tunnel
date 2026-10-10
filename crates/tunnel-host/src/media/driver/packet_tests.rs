@@ -249,6 +249,7 @@ impl Rig {
                         dont_fragment: false,
                         wake: false,
                         precise: false,
+                        batch: None,
                     })
                     .unwrap();
                 (sender, socket)
