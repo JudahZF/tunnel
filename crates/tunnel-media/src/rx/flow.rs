@@ -490,10 +490,13 @@ impl RxFlow {
         F: FnMut(&ChannelRef, Sample),
     {
         let held = &presenting.map.held_until;
+        let frame = self.ring.frame(presenting.time);
         for (index, entry) in presenting.map.flow.map.iter().enumerate() {
             if held.get(index).is_none_or(|&until| presentation >= until) {
-                let sample = self.ring.read(presenting.time, entry.position);
-                sink(&entry.sink, sample.unwrap_or(Sample::ZERO));
+                let sample = frame
+                    .and_then(|words| words.get(usize::from(entry.position)))
+                    .map_or(Sample::ZERO, |word| Sample::from_be_bytes(*word));
+                sink(&entry.sink, sample);
             }
         }
     }

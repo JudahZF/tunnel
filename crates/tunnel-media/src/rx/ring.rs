@@ -5,8 +5,6 @@ use alloc::vec::Vec;
 
 use tunnel_types::constants::BYTES_PER_SAMPLE;
 
-use crate::sample::Sample;
-
 /// The smallest memory page of the targets: [`SampleRing::reserve`] writes
 /// one byte in each.
 const PAGE: usize = 4_096;
@@ -15,7 +13,12 @@ const PAGE: usize = 4_096;
 pub(super) fn ring_index(value: u64, len: usize) -> usize {
     let len = u64::try_from(len).unwrap_or(u64::MAX);
     // The remainder is below `len`, which came from a usize.
-    usize::try_from(value % len).unwrap_or_default()
+    let index = if len.is_power_of_two() {
+        value & (len - 1)
+    } else {
+        value % len
+    };
+    usize::try_from(index).unwrap_or_default()
 }
 
 /// Sample frames of one flow. Frame `t mod frames` holds flow sample `t`
@@ -46,7 +49,8 @@ impl SampleRing {
         if frames <= self.tags.len() && stride <= self.stride {
             return;
         }
-        let frames = frames.max(self.tags.len()).max(1);
+        // A mask replaces division on targets without a hardware divider.
+        let frames = frames.max(self.tags.len()).max(1).next_power_of_two();
         let stride = stride.max(self.stride);
         let mut grown = Self {
             stride,
@@ -96,9 +100,9 @@ impl SampleRing {
         }
     }
 
-    /// Returns flow sample `time` at flow position `position`, or `None` if
-    /// the ring does not hold it.
-    pub(super) fn read(&self, time: u64, position: u16) -> Option<Sample> {
+    /// The words of sample frame `time`, or `None` if the ring does not
+    /// hold it. One lookup serves all map entries of a presentation.
+    pub(super) fn frame(&self, time: u64) -> Option<&[[u8; BYTES_PER_SAMPLE]]> {
         if self.tags.is_empty() {
             return None;
         }
@@ -106,13 +110,85 @@ impl SampleRing {
         if *self.tags.get(index)? != Some(time) {
             return None;
         }
-        let start = index * self.stride + BYTES_PER_SAMPLE * usize::from(position);
-        let word = self.data.get(start..start + BYTES_PER_SAMPLE)?;
-        word.try_into().ok().map(Sample::from_be_bytes)
+        let start = index * self.stride;
+        let frame = self.data.get(start..start + self.stride)?;
+        Some(frame.as_chunks::<BYTES_PER_SAMPLE>().0)
     }
 
     /// Forgets every frame ([TIME-36]).
     pub(super) fn clear(&mut self) {
         self.tags.fill(None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sample::Sample;
+
+    #[test]
+    fn frame_words_keep_time_tags_and_position_bounds_across_wraps() {
+        let values = [
+            Sample::MIN,
+            Sample::MAX,
+            Sample::ZERO,
+            Sample::new(-1).unwrap(),
+            Sample::new(1).unwrap(),
+            Sample::new(12345).unwrap(),
+        ];
+        let payload: Vec<_> = values
+            .iter()
+            .flat_map(|sample| sample.to_be_bytes())
+            .collect();
+        for base in [u64::from(u32::MAX) - 1, 171_840_000_000_000] {
+            let mut ring = SampleRing::default();
+            assert!(ring.frame(base).is_none());
+            ring.reserve(3, 2);
+            assert_eq!(ring.tags.len(), 4);
+            ring.write(base, 6, &payload);
+            for offset in 0..3 {
+                let frame = ring.frame(base + offset as u64).unwrap();
+                assert_eq!(frame.len(), 2);
+                assert_eq!(
+                    frame
+                        .iter()
+                        .map(|word| Sample::from_be_bytes(*word))
+                        .collect::<Vec<_>>(),
+                    values[offset * 2..offset * 2 + 2]
+                );
+                assert!(frame.get(2).is_none());
+            }
+            ring.reserve(5, 3);
+            assert_eq!(ring.tags.len(), 8);
+            for offset in 0..3 {
+                let frame = ring.frame(base + offset as u64).unwrap();
+                assert_eq!(Sample::from_be_bytes(frame[0]), values[offset * 2]);
+                assert_eq!(Sample::from_be_bytes(frame[1]), values[offset * 2 + 1]);
+            }
+            assert!(ring.frame(base + 8).is_none());
+            ring.write(base + 8, 6, &payload[..6]);
+            assert!(ring.frame(base).is_none());
+            assert_eq!(ring.frame(base + 8).unwrap()[0], Sample::MIN.to_be_bytes());
+            ring.clear();
+            assert!(ring.frame(base + 1).is_none());
+            assert!(ring.frame(base + 8).is_none());
+        }
+    }
+
+    #[test]
+    fn indices_match_remainders_for_masked_and_general_capacities() {
+        for len in [1, 3, 4, 169, 240, 256] {
+            for time in [
+                0,
+                1,
+                239,
+                240,
+                u64::from(u32::MAX),
+                171_840_000_000_000,
+                u64::MAX,
+            ] {
+                assert_eq!(ring_index(time, len) as u64, time % len as u64);
+            }
+        }
     }
 }

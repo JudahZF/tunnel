@@ -98,9 +98,11 @@ impl AudioLayout {
     /// or a source channel of a TX flow. `None` when the device declares no
     /// such endpoint channel of `kind`. Never allocates.
     pub fn index(&self, channel: &ChannelRef, kind: EndpointKind) -> Option<usize> {
+        // Scalar equality avoids a libc byte comparison for each sample on ARM.
+        let endpoint = u128::from_ne_bytes(channel.endpoint.0);
         self.endpoints
             .iter()
-            .find(|placed| placed.id == channel.endpoint && placed.kind == kind)
+            .find(|placed| u128::from_ne_bytes(placed.id.0) == endpoint && placed.kind == kind)
             .filter(|placed| channel.channel < placed.channels)
             .map(|placed| placed.first + usize::from(channel.channel))
     }
@@ -298,6 +300,23 @@ mod tests {
         assert!(block.sink(1, 0).is_none());
         block.source(1, 2).unwrap()[0] = 9;
         assert_eq!(buffers.source(2).unwrap()[0], 9);
+    }
+
+    #[test]
+    fn layout_lookup_compares_every_endpoint_byte() {
+        let layout = AudioLayout::new(&[decl(1, EndpointKind::Sink, 2)]);
+        let mut channel = ChannelRef {
+            endpoint: EndpointId([1; 16]),
+            channel: 1,
+        };
+        assert_eq!(layout.index(&channel, EndpointKind::Sink), Some(1));
+        for byte in 0..16 {
+            channel.endpoint.0[byte] = 2;
+            assert_eq!(layout.index(&channel, EndpointKind::Sink), None);
+            channel.endpoint.0[byte] = 1;
+        }
+        channel.channel = 2;
+        assert_eq!(layout.index(&channel, EndpointKind::Sink), None);
     }
 
     /// Full scale, clipping and rounding of the conversions.
