@@ -158,6 +158,8 @@ impl AudioBuffers {
 
     /// The app's view of the cycle at media time `time` with `frames`
     /// samples per channel (B, at most [`MAX_FRAMES`]).
+    /// Its [`Block::clock`] is `None` until the media driver supplies the
+    /// mapping used for the cycle.
     pub fn block<'a>(
         &'a mut self,
         layout: &'a AudioLayout,
@@ -165,6 +167,7 @@ impl AudioBuffers {
         frames: usize,
     ) -> Block<'a> {
         Block {
+            clock: None,
             time,
             frames: frames.min(MAX_FRAMES),
             layout,
@@ -177,6 +180,13 @@ impl AudioBuffers {
 /// One cycle as the app sees it.
 #[derive(Debug)]
 pub struct Block<'a> {
+    /// The exact clock mapping used to timestamp and present this cycle.
+    /// The media driver supplies it even while time is not valid. Its
+    /// `steps` and `valid` describe this block, which can still belong to
+    /// an older mapping if the live clock changes during a catch-up batch.
+    /// `None` for blocks constructed directly with [`AudioBuffers::block`].
+    /// This is app metadata; it is not part of the wire protocol.
+    pub clock: Option<crate::ptp_clock::ClockMapping>,
     time: MediaTime,
     frames: usize,
     layout: &'a AudioLayout,
@@ -282,6 +292,7 @@ mod tests {
         let mut buffers = AudioBuffers::new(&layout);
         buffers.sink_mut(3).unwrap()[..2].copy_from_slice(&[5, 6]);
         let mut block = buffers.block(&layout, MediaTime(48), 12);
+        assert_eq!(block.clock, None);
         assert_eq!(&block.sink(2, 1).unwrap()[..2], &[5, 6]);
         assert_eq!(block.sink(2, 1).unwrap().len(), 12);
         assert!(block.sink(1, 0).is_none());

@@ -324,7 +324,9 @@ impl Media {
 
         // Step 4: the app takes the sinks and gives the sources, with
         // media timestamps c to c + B − 1 ([TIME-38]).
-        app.process(&mut buffers.block(layout, c, usize::from(frames)));
+        let mut block = buffers.block(layout, c, usize::from(frames));
+        block.clock = Some(*mapping);
+        app.process(&mut block);
 
         // Step 5: every packet whose samples are now complete
         // ([TIME-39], [PROF-16]).
@@ -511,4 +513,132 @@ impl Io {
 /// A sample from the app: 24-bit, clipped ([WIRE-12]).
 fn to_sample(value: i32) -> Sample {
     Sample::new(value.clamp(Sample::MIN.get(), Sample::MAX.get())).unwrap_or(Sample::ZERO)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use tunnel_types::{EndpointDecl, EndpointId, Interface, PtpTimestamp, SampleRate};
+
+    use super::*;
+    use crate::audio::Block;
+    use crate::net::Interfaces;
+    use crate::net::sim::{HostClock, HostSpec, SimNet};
+    use crate::ptp_clock::PtpClockWriter;
+
+    #[derive(Debug)]
+    struct RecordedClock {
+        time: MediaTime,
+        frames: usize,
+        clock: ClockMapping,
+        live: ClockMapping,
+    }
+
+    struct ClockProbe {
+        writer: PtpClockWriter,
+        changes: Consumer<(Instant, bool)>,
+        blocks: Producer<RecordedClock>,
+    }
+
+    impl AudioApp for ClockProbe {
+        fn process(&mut self, block: &mut Block<'_>) {
+            if let Ok((now, valid)) = self.changes.pop() {
+                self.writer.step(now, 1_000_000_000);
+                self.writer.set_valid(valid);
+            }
+            self.blocks
+                .push(RecordedClock {
+                    time: block.time(),
+                    frames: block.frames(),
+                    clock: block.clock.expect("the media cycle supplies its mapping"),
+                    live: self.writer.reader().mapping(),
+                })
+                .unwrap();
+        }
+    }
+
+    /// A clock step during the first catch-up callback must not relabel
+    /// that callback or the later callbacks of the old batch. Validity
+    /// also comes from the batch snapshot; the next batch uses live time.
+    #[test]
+    fn catch_up_blocks_keep_the_cycle_clock_mapping() {
+        const RATE: SampleRate = SampleRate::Hz48000;
+        const FRAMES: usize = 12;
+
+        for new_valid in [true, false] {
+            let net = SimNet::new(3);
+            let host = net.add_host(HostSpec {
+                name: String::from("clock provenance"),
+                interfaces: Interfaces {
+                    a: Interface {
+                        address: Ipv4Addr::new(10, 0, 0, 1),
+                        prefix: 24,
+                    },
+                    b: None,
+                },
+                clock: HostClock::default(),
+            });
+            let mut view = net.view(host, Waker::noop().clone());
+            let mut writer = PtpClockWriter::new();
+            writer.set_time(Instant::ZERO, PtpTimestamp::new(1, 0).unwrap());
+            writer.set_valid(true);
+            let clock = writer.reader();
+            let old = clock.mapping();
+            let first = old.media(Instant::ZERO, RATE).unwrap();
+            let (mut changes, change_reader) = RingBuffer::new(1);
+            let (blocks, mut recorded) = RingBuffer::new(MAX_CATCH_UP + 1);
+            let (mut driver, mut handle) = MediaDriver::new(
+                &mut view,
+                Waker::noop().clone(),
+                MediaConfig {
+                    port: 0,
+                    endpoints: vec![EndpointDecl {
+                        id: EndpointId([1; 16]),
+                        kind: EndpointKind::Sink,
+                        channel_count: 1,
+                        label: String::from("sink"),
+                        channel_labels: None,
+                    }],
+                    max_tx_flows: 0,
+                    max_rx_flows: 0,
+                },
+                clock.clone(),
+                Box::new(ClockProbe {
+                    writer,
+                    changes: change_reader,
+                    blocks,
+                }),
+            )
+            .unwrap();
+            handle.start(RATE).unwrap();
+            driver.poll(Instant::ZERO, &mut view);
+            assert_eq!(recorded.pop().unwrap().clock, old);
+            assert!(recorded.pop().is_err());
+
+            // Eight missed 12-frame cycles. The first callback steps the
+            // live writer; all callbacks still use run_cycles' old map.
+            let now = Instant::from_nanos(2_000_000);
+            changes.push((now, new_valid)).unwrap();
+            driver.run_cycles(now, &mut view);
+            let new = clock.mapping();
+            assert_eq!(new.steps, old.steps + 1);
+            assert_eq!(new.valid, new_valid);
+            for cycle in 1..=8 {
+                let block = recorded.pop().expect("each missed cycle ran");
+                assert_eq!(block.time, MediaTime(first.0 + cycle * 12));
+                assert_eq!(block.frames, FRAMES);
+                assert_eq!(block.clock, old);
+                assert_eq!(block.live, new);
+            }
+            assert!(recorded.pop().is_err());
+
+            driver.run_cycles(now, &mut view);
+            let block = recorded.pop().expect("the new timeline starts a cycle");
+            assert_eq!(block.time, new.media(now, RATE).unwrap());
+            assert_eq!(block.clock, new);
+            assert_eq!(block.live, new);
+            assert!(recorded.pop().is_err());
+        }
+    }
 }
