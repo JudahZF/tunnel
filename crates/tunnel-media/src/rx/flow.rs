@@ -87,6 +87,46 @@ impl HeldMap {
     }
 }
 
+/// The held map that the receiver selects for a flow sample time: the map
+/// that judged a datagram with that timestamp ([WIRE-25], [WIRE-26]).
+///
+/// Flow sample t of an accepted packet presents at t + L, but not before
+/// [`Self::presentation_start`] ([TIME-41]), and map entry i not before
+/// [`Self::entry_start`] ([WIRE-27]). The receiver's presentation follows
+/// the same rules.
+#[derive(Clone, Copy, Debug)]
+pub struct SelectedMap<'a> {
+    map: &'a HeldMap,
+}
+
+impl<'a> SelectedMap<'a> {
+    /// T: the commit time from which the map applies to flow samples.
+    pub const fn activation(&self) -> MediaTime {
+        MediaTime(self.map.activation)
+    }
+
+    /// The RX half committed at T: generation, packet time, channel count,
+    /// declared latency L and the map entries.
+    pub const fn flow(&self) -> &'a FlowRx {
+        &self.map.flow
+    }
+
+    /// The first presentation time of the map: T + L, or later after a
+    /// latency change ([TIME-41]).
+    pub const fn presentation_start(&self) -> MediaTime {
+        MediaTime(self.map.presentation_start)
+    }
+
+    /// The first presentation time at which entry `index` of
+    /// `flow().map` presents: the map's presentation start, or later while
+    /// the sink's previous holder, a flow with a larger L, still presents
+    /// to it ([WIRE-27]).
+    pub fn entry_start(&self, index: usize) -> MediaTime {
+        let held = self.map.held_until.get(index).copied().unwrap_or(0);
+        MediaTime(self.map.presentation_start.max(held))
+    }
+}
+
 /// The samples that one flow presents at one presentation time: a held
 /// map and the flow sample time.
 #[derive(Clone, Copy, Debug)]
@@ -458,6 +498,12 @@ impl RxFlow {
             return None;
         }
         self.maps.iter().rposition(|map| map.activation <= time)
+    }
+
+    /// Returns the held map that applies to flow sample `time`.
+    pub(super) fn selected(&self, time: u64) -> Option<SelectedMap<'_>> {
+        let map = self.maps.get(self.map_index(time)?)?;
+        Some(SelectedMap { map })
     }
 
     /// Returns where the samples of map `index` end.

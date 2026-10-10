@@ -14,7 +14,7 @@ use tunnel_types::{
     SampleRate, TimeError,
 };
 
-pub use self::flow::{BlockSamples, FlowCounters, RxFlow};
+pub use self::flow::{BlockSamples, FlowCounters, RxFlow, SelectedMap};
 pub(crate) use self::flow::{HeldMap, RxBuffers};
 use crate::header::{HeaderError, MediaHeader};
 use crate::layout::{FlowError, check_commit_time, check_rx};
@@ -591,6 +591,13 @@ impl Receiver {
     /// Returns the RX flow with this ID.
     pub fn flow(&self, id: FlowId) -> Option<&RxFlow> {
         self.flows.get(self.find(id).ok()?)
+    }
+
+    /// Returns the held map of flow `id` that applies to `timestamp`: the
+    /// map by which [`Self::receive`] judges a datagram with that flow ID
+    /// and timestamp. `None` when no map applies.
+    pub fn selected_map(&self, id: FlowId, timestamp: MediaTime) -> Option<SelectedMap<'_>> {
+        self.flow(id)?.selected(timestamp.0)
     }
 
     /// Returns every RX flow in flow ID order, for Status ([ROUTE-63]).

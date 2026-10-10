@@ -131,10 +131,11 @@ impl MediaHandle {
     }
 
     /// As [`Self::commit`], and `backend` owns the table's RX flows from
-    /// `at`: datagrams with a timestamp at or after `at` go to it, and it
-    /// presents from the first cycle at or after `at`. The CPU receiver
-    /// gets the table's flows also when it does not own them, so a later
-    /// change of owner needs no new layout.
+    /// `at`: the datagrams with a timestamp at or after `at` that the CPU
+    /// receiver accepts go to it, and it presents from the first cycle at
+    /// or after `at`. The CPU receiver gets the table's flows also when it
+    /// does not own them: it judges their datagrams, and a later change of
+    /// owner needs no new layout.
     ///
     /// With no packet backend in the driver, the CPU owns every table.
     ///
@@ -229,7 +230,9 @@ impl MediaHandle {
     /// Gives the table committed at `at` another owner, from `at` or at
     /// once when `at` has passed. The control driver uses it when the
     /// packet backend could not arm a table: the CPU owns it instead. The
-    /// switch is cold: the new owner has none of the old one's samples.
+    /// CPU receiver judged the table's datagrams all along, so it presents
+    /// their samples at once; a backend that takes over has none of the
+    /// earlier samples.
     ///
     /// # Errors
     ///

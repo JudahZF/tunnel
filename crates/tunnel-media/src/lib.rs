@@ -64,7 +64,7 @@ pub use payload::{PayloadError, PayloadShape, pack, pack_test_pattern, test_patt
 pub use retired::Retired;
 pub use rx::{
     Arrival, BlockSamples, Disposition, FlowCounters, InternalTime, Invalid, PreparedRx, Receiver,
-    ReceiverFull, RxFlow, arrival_margin,
+    ReceiverFull, RxFlow, SelectedMap, arrival_margin,
 };
 pub use sample::Sample;
 pub use tx::{PreparedTx, TxFlow, TxPacket};

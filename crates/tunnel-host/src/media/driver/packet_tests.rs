@@ -32,7 +32,8 @@ const FIRST: u64 = 96_000;
 /// The packet backend's counters, which the report adds.
 const BACKEND_INVALID: u64 = 5;
 
-/// A datagram as the backend copied it.
+/// A datagram as the backend copied it, with the T and the RX half of
+/// the held map that judged it.
 #[derive(Debug)]
 struct Copied {
     bytes: Vec<u8>,
@@ -40,6 +41,7 @@ struct Copied {
     received: Instant,
     mapping: ClockMapping,
     arrival: Arrival,
+    map: (MediaTime, FlowRx),
 }
 
 #[derive(Debug, Default)]
@@ -70,6 +72,7 @@ impl PacketRx for Backend {
                 received: packet.received,
                 mapping: packet.mapping,
                 arrival: packet.arrival,
+                map: (packet.map.activation(), packet.map.flow().clone()),
             });
         }
         self.admit
@@ -311,23 +314,28 @@ impl Rig {
     }
 }
 
-/// The seam before `Receiver::receive`: a datagram of a flow that the
-/// backend owns reaches it byte for byte, with its original receive
-/// timestamp, the mapping captured with it and the arrival from that
-/// mapping, whatever the sender. A datagram of another flow from the same
-/// sender goes to the CPU receiver. While the backend owns the table the
-/// app never runs, and Status takes the backend's values.
+/// The seam after `Receiver::receive`: a datagram of a flow that the
+/// backend owns and that the receiver accepts reaches it byte for byte,
+/// with its original receive timestamp, the mapping captured with it, the
+/// arrival from that mapping and the held map that judged it, whatever the
+/// sender. The receiver keeps a duplicate and an early copy from it and
+/// counts them. A datagram of another flow goes to the CPU receiver only.
+/// While the backend owns the table the app never runs, and Status takes
+/// the backend's values.
 #[test]
-fn owned_flows_reach_the_backend_unchanged_and_bypass_the_cpu() {
+fn accepted_owned_datagrams_reach_the_backend_unchanged_with_their_map() {
     let mut rig = Rig::new(Admit::Queued);
     rig.handle
         .commit_with(&first_table(), MediaTime(0), RxBackend::Packet)
         .unwrap();
     rig.run_to(0);
     let sent = [
-        rig.send(0, 7, PacketTime::N12, 2, FIRST + 12),
-        rig.send(1, 7, PacketTime::N12, 2, FIRST + 24),
+        rig.send(0, 7, PacketTime::N12, 2, FIRST),
+        rig.send(1, 7, PacketTime::N12, 2, FIRST + 12),
     ];
+    // A duplicate, and a copy before instant(t0 − N) ([TIME-45]).
+    rig.send(1, 7, PacketTime::N12, 2, FIRST);
+    rig.send(0, 7, PacketTime::N12, 2, FIRST + 24);
     rig.send(0, 9, PacketTime::N12, 2, FIRST + 12);
     rig.run_to(1_000_000);
 
@@ -340,6 +348,7 @@ fn owned_flows_reach_the_backend_unchanged_and_bypass_the_cpu() {
         assert_eq!(copy.mapping, rig.writer.mapping());
         assert_eq!(Some(copy.arrival.time), copy.mapping.ptp(copy.received));
         assert_eq!(copy.arrival.interface, Path::A);
+        assert_eq!(copy.map, (MediaTime(0), first_table().rx[0].clone()));
     }
     assert!(seen.blocks.is_empty(), "the app does not run");
     assert_eq!(seen.cycles.len(), 9);
@@ -359,14 +368,22 @@ fn owned_flows_reach_the_backend_unchanged_and_bypass_the_cpu() {
     );
     assert_eq!(packet.switches, 1);
     assert_eq!(stats.rx, [backend_stats(FlowId::new(7).unwrap())]);
-    // The CPU receiver counted the unknown flow; the backend adds its own.
+    // The CPU receiver counted the unknown flow and the early copy; the
+    // backend adds its own.
     assert_eq!(stats.counters.unknown_flow, 1);
-    assert_eq!(stats.counters.invalid, BACKEND_INVALID);
+    assert_eq!(stats.counters.invalid, 1 + BACKEND_INVALID);
+    let media = rig.driver.media.as_deref().unwrap();
+    let counters = media
+        .receiver
+        .flow(FlowId::new(7).unwrap())
+        .unwrap()
+        .counters();
+    assert_eq!((counters.received, counters.duplicate), (2, 1));
     assert!(lock(&rig.seen).blocks.is_empty());
 }
 
-/// A backend with no room loses the datagram to the bridge: it is counted,
-/// and the CPU receiver never gets it.
+/// A backend with no room loses the accepted datagram to the bridge: it
+/// is counted, and the CPU does not present it.
 #[test]
 fn a_full_backend_counts_a_bridge_loss_without_cpu_fallback() {
     let mut rig = Rig::new(Admit::Full);
@@ -379,20 +396,20 @@ fn a_full_backend_counts_a_bridge_loss_without_cpu_fallback() {
     let stats = rig.report();
     let packet = stats.packet.unwrap();
     assert_eq!((packet.forwarded, packet.full), (0, 1));
-    // The CPU receiver's own values: it received nothing.
+    // The CPU receiver's own values: it judged and accepted the datagram.
     let [rx] = stats.rx.as_slice() else {
         panic!("one flow: {:?}", stats.rx);
     };
-    assert_eq!((rx.received, rx.late, rx.duplicate), (0, 0, 0));
+    assert_eq!((rx.received, rx.late, rx.duplicate), (1, 0, 0));
     assert_eq!(stats.counters.unknown_flow, 0);
     assert!(lock(&rig.seen).blocks.is_empty());
 }
 
-/// [TIME-36], [TIME-42]: a datagram keeps the mapping that its receiver
+/// [TIME-36], [TIME-42]: a datagram keeps the mapping that its reader
 /// captured, also when a rate change and a clock step come before the
-/// cycle takes it. The backend gets the original conversion; the CPU
-/// receiver drops it as a datagram of the old timeline, and takes one of
-/// the new.
+/// cycle takes it. Whoever owns the flow, it is dropped and counted as a
+/// datagram of the old timeline, before the receiver; one of the new
+/// timeline is judged with its own mapping and reaches the owner.
 #[test]
 fn queued_datagrams_keep_their_receive_mapping_across_rate_and_step() {
     for backend in [RxBackend::Packet, RxBackend::Cpu] {
@@ -419,16 +436,12 @@ fn queued_datagrams_keep_their_receive_mapping_across_rate_and_step() {
 
         let seen = lock(&rig.seen);
         if backend == RxBackend::Packet {
-            let [first, second] = seen.packets.as_slice() else {
-                panic!("two datagrams: {:?}", seen.packets);
+            let [packet] = seen.packets.as_slice() else {
+                panic!("one datagram: {:?}", seen.packets);
             };
-            assert_eq!(first.received, Instant::from_nanos(20_000));
-            assert_eq!(first.mapping, old);
-            assert_eq!(Some(first.arrival.time), old.ptp(first.received));
-            assert_ne!(Some(first.arrival.time), new.ptp(first.received));
-            assert_eq!(second.received, at);
-            assert_eq!(second.mapping, new);
-            assert_eq!(Some(second.arrival.time), new.ptp(at));
+            assert_eq!(packet.received, at);
+            assert_eq!(packet.mapping, new);
+            assert_eq!(Some(packet.arrival.time), new.ptp(at));
         } else {
             assert!(seen.packets.is_empty());
         }
@@ -440,7 +453,7 @@ fn queued_datagrams_keep_their_receive_mapping_across_rate_and_step() {
             panic!("one flow: {:?}", stats.rx);
         };
         if backend == RxBackend::Packet {
-            assert_eq!((packet.forwarded, packet.stale), (2, 0));
+            assert_eq!((packet.forwarded, packet.stale), (1, 1));
             assert_eq!(*rx, backend_stats(rx.flow));
         } else {
             assert_eq!((packet.forwarded, packet.stale), (0, 1));
@@ -453,8 +466,9 @@ fn queued_datagrams_keep_their_receive_mapping_across_rate_and_step() {
 /// table; the next table (an N24 flow and an N12 flow, so not a backend
 /// layout) goes to the CPU from T, either as committed or by the fallback
 /// after a failed arming. Datagrams before T go to the backend, those from
-/// T to the CPU receiver, which presents them L later. The switch is cold:
-/// zeros from T until T + L, and it is counted.
+/// T to the CPU receiver, which presents them L later. The receiver judged
+/// the backend's flow too, so from T the CPU presents its last samples
+/// until the new table's samples start at T + L. The switch is counted.
 #[test]
 fn the_owner_switches_by_timestamp_at_t_and_the_cpu_takes_unsupported_layouts() {
     let t = FIRST + 480;
@@ -517,16 +531,13 @@ fn the_owner_switches_by_timestamp_at_t_and_the_cpu_takes_unsupported_layouts() 
             for offset in 0..12 {
                 let p = c.0 + offset as u64;
                 let got = samples.map(|channel| channel[offset]);
-                let expected = match p.checked_sub(u64::from(LATENCY)) {
-                    Some(sample) if sample >= t => {
-                        let time = MediaTime(sample);
-                        [
-                            test_pattern(0, time).get(),
-                            test_pattern(1, time).get(),
-                            test_pattern(0, time).get(),
-                        ]
-                    }
-                    _ => [0; 3],
+                let time = MediaTime(p - u64::from(LATENCY));
+                let pair = [test_pattern(0, time).get(), test_pattern(1, time).get()];
+                // Flow 9 has only sink channel 2, from T.
+                let expected = if time.0 >= t {
+                    [pair[0], pair[1], test_pattern(0, time).get()]
+                } else {
+                    [pair[0], pair[1], 0]
                 };
                 assert_eq!(got, expected, "presentation time {p}");
                 checked += usize::from(p >= t + u64::from(LATENCY));

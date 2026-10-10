@@ -17,7 +17,7 @@ use tunnel_types::{DeviceCounters, EndpointKind, Instant, MediaTime, Path, Sampl
 
 use self::handoff::{Capacity, Command, Commit, Garbage, Media, REPORTS};
 use super::handle::MediaHandle;
-use super::packet::{Admit, Health, PacketRx, PacketStats, RxBackend, RxCycle, RxPacket};
+use super::packet::{Admit, Cadence, Health, PacketRx, PacketStats, RxBackend, RxCycle, RxPacket};
 use super::types::{MediaConfig, MediaStats};
 use crate::audio::{AudioApp, AudioBuffers, AudioLayout};
 use crate::driver::{Driver, Period};
@@ -25,10 +25,10 @@ use crate::net::{BindAt, BindSpec, MAX_DATAGRAM, Memberships, Net, NetError, Soc
 use crate::ptp_clock::{ClockMapping, PtpClock};
 
 /// Stable order of process-lifetime, diagnostic-only receive counters: the
-/// CPU receiver's disposition of each datagram that it judges. The final
-/// counter counts drops before the receiver because the mapping is invalid
-/// or cannot convert the stored monotonic timestamp to PTP time. Datagrams
-/// that a packet backend owns are not judged here; see
+/// CPU receiver's disposition of each datagram that it judges, also of the
+/// flows that a packet backend owns. The final counter counts drops before
+/// the receiver because the mapping is invalid or cannot convert the stored
+/// monotonic timestamp to PTP time. Stale datagrams are in
 /// [`MediaStats::packet`].
 pub const RX_DISPOSITION_NAMES: [&str; 12] = [
     "accepted",
@@ -83,6 +83,10 @@ fn count_invalid_mapping() {
 /// Further behind, the cycle grid starts again at the current time.
 const MAX_CATCH_UP: usize = 64;
 
+/// The most cycles per timer wake ([`Cadence::wake_cycles`]): half of
+/// [`MAX_CATCH_UP`], so a late wake still catches up.
+const MAX_WAKE_CYCLES: NonZeroU8 = NonZeroU8::new(32).unwrap();
+
 /// When the PTP clock gives no time for the next cycle (outside its
 /// range), the driver looks again after this long.
 const RETRY: Duration = Duration::from_millis(1);
@@ -97,7 +101,7 @@ const RETRY: Duration = Duration::from_millis(1);
 /// ([`Net::recv_until`]): so the receive ring never overwrites samples that
 /// a missed cycle has not presented yet. It never allocates, takes a lock
 /// or blocks inside a cycle ([PROF-36]); it binds its media sockets with
-/// `wake: false`.
+/// `wake: false`, unless their readers drain in batches.
 ///
 /// Changes from the [`MediaHandle`] come through a wait-free ring and are
 /// applied after the cycle; the objects that the cycle stops using go back
@@ -116,12 +120,25 @@ const RETRY: Duration = Duration::from_millis(1);
 /// of a table ([`MediaHandle::commit_with`]). Its media sockets capture
 /// the PTP mapping with each receive timestamp ([`Net::bind_with_mapping`]),
 /// and every datagram is converted with its own captured mapping, never
-/// with the cycle's. A datagram that the backend owns, by flow ID and
-/// timestamp, goes to it unchanged before the CPU receiver; every other
-/// datagram goes to the CPU receiver. While the backend owns the current
-/// table, the cycle skips the CPU receiver's time and presentation, the
-/// audio buffers and the app, and TX flows send silence. Every cycle still
-/// runs, receives, sends, takes commands and reports.
+/// with the cycle's; one of another timeline than the receiver's samples
+/// is dropped and counted as stale. The CPU receiver judges every other
+/// datagram and moves its time on in every cycle, so its counters and lost
+/// decisions do not depend on the owner. A datagram that it accepts for a
+/// flow that the backend owns, by flow ID and timestamp, then goes to the
+/// backend with the held map that judged it. While the backend owns the
+/// current table, the cycle skips the CPU presentation, the audio buffers
+/// and the app, and TX flows send silence. Every cycle still runs,
+/// receives, sends, takes commands and reports.
+///
+/// # Batched readers
+///
+/// With a [`Cadence::batch`], the media readers drain their sockets in
+/// batches and wake the driver after each drain. A cycle runs only when
+/// every datagram stamped by its start is drained ([`Net::drained_until`]):
+/// so a datagram never comes after the cycle that it was due in, and each
+/// cycle takes the same datagrams as with one read per datagram. Cycles
+/// then run up to a drain period plus the guard late, and the reported
+/// lateness shows it.
 pub struct MediaDriver {
     clock: PtpClock,
     audio: Audio,
@@ -130,6 +147,8 @@ pub struct MediaDriver {
     /// The media state; `None` before the first start.
     media: Option<Box<Media>>,
     deadline_cache: CycleDeadlineCache,
+    /// The packet backend's cadence, with at most [`MAX_WAKE_CYCLES`].
+    cadence: Cadence,
 }
 
 /// Reuses an exact inverse only for the same mapping, rate and cycle time.
@@ -248,6 +267,10 @@ impl MediaDriver {
             max_rx_flows,
         } = config;
         let interfaces = net.interfaces();
+        let mut cadence = backend
+            .as_deref()
+            .map_or_else(Cadence::default, PacketRx::cadence);
+        cadence.wake_cycles = cadence.wake_cycles.min(MAX_WAKE_CYCLES);
         let capacity = Capacity {
             rx: usize::from(max_rx_flows),
             tx: usize::from(max_tx_flows),
@@ -266,9 +289,10 @@ impl MediaDriver {
                     dscp: DSCP_MEDIA_DEFAULT,
                     multicast_ttl: NonZeroU8::MIN,
                     dont_fragment: true,
-                    wake: false,
+                    // A batched reader wakes the driver once per drain.
+                    wake: cadence.batch.is_some(),
                     precise: true,
-                    batch: None,
+                    batch: cadence.batch,
                 };
                 let socket = match backend {
                     Some(_) => net.bind_with_mapping(&spec, &clock)?,
@@ -308,6 +332,7 @@ impl MediaDriver {
             commands: command_reader,
             media: None,
             deadline_cache: CycleDeadlineCache::default(),
+            cadence,
         };
         let handle = MediaHandle::new(
             commands,
@@ -321,8 +346,24 @@ impl MediaDriver {
         Ok((driver, handle))
     }
 
-    /// Runs every cycle that is due at `now` ([PROF-38]).
+    /// `now`, held back to where the batched media readers have drained
+    /// every datagram ([`Cadence::batch`]); `now` without them.
+    fn drained(&self, now: Instant, net: &dyn Net) -> Instant {
+        if self.cadence.batch.is_none() {
+            return now;
+        }
+        self.io
+            .sockets
+            .iter()
+            .flatten()
+            .filter_map(|&socket| net.drained_until(socket))
+            .fold(now, Instant::min)
+    }
+
+    /// Runs every cycle that is due at `now` and drained ([PROF-38],
+    /// [`Self::drained`]).
     fn run_cycles(&mut self, now: Instant, net: &mut dyn Net) {
+        let drained = self.drained(now, net);
         let Some(media) = self.media.as_deref_mut() else {
             return;
         };
@@ -339,7 +380,7 @@ impl MediaDriver {
                 return;
             };
             let start = self.deadline_cache.get(&mapping, c, media.rate);
-            if start.is_none_or(|start| start > now) {
+            if start.is_none_or(|start| start > drained) {
                 media.next = Some(c);
                 return;
             }
@@ -389,15 +430,21 @@ impl Driver for MediaDriver {
         self.take_commands();
         // A start can make a cycle due at once.
         self.run_cycles(now, net);
+        let drained = self.drained(now, net);
         let media = self.media.as_deref_mut()?;
         let mapping = self.clock.mapping();
         let cycle_start = media.next.or_else(|| media.grid_start(&mapping, now));
         media.next = cycle_start;
-        Some(
-            cycle_start
-                .and_then(|c| self.deadline_cache.get(&mapping, c, media.rate))
-                .unwrap_or_else(|| now.saturating_add(RETRY)),
-        )
+        let wake = cycle_start
+            .map(|c| media.wake_cycle(c, self.cadence.wake_cycles))
+            .and_then(|c| self.deadline_cache.get(&mapping, c, media.rate));
+        Some(match wake {
+            // Due, but the batched readers have not drained up to it: their
+            // wake comes first, and this one is the fallback.
+            Some(start) if start > drained && start <= now => now.saturating_add(RETRY),
+            Some(start) => start,
+            None => now.saturating_add(RETRY),
+        })
     }
 
     fn period(&self) -> Option<Period> {
@@ -413,6 +460,18 @@ impl Media {
     /// multiple of B (09 section 4.6).
     fn grid_start(&self, mapping: &ClockMapping, now: Instant) -> Option<MediaTime> {
         mapping.media(now, self.rate)?.packet_ceil(self.cycle)
+    }
+
+    /// The cycle at whose start the timer wakes the driver: `c`, or, while
+    /// the backend presents and no TX flow sends, the first cycle start at
+    /// or after `c` that is a multiple of `wake_cycles` cycles. The cycles
+    /// before it run at that wake, each with its own datagrams.
+    fn wake_cycle(&self, c: MediaTime, wake_cycles: NonZeroU8) -> MediaTime {
+        if self.owner != RxBackend::Packet || !self.tx.is_empty() {
+            return c;
+        }
+        let span = u64::from(self.cycle.samples()) * u64::from(wake_cycles.get());
+        c.0.checked_next_multiple_of(span).map_or(c, MediaTime)
     }
 
     /// One host cycle that starts at media time `c` ([PROF-38]). Allocates
@@ -448,10 +507,12 @@ impl Media {
         // Step 2: every datagram that arrived by the cycle start, then lost
         // decisions up to it. The deadline is the start of the cycle that
         // hands off the packet's first sample ([PROF-15]), so a datagram
-        // that came later is late here or due in a later cycle.
+        // that came later is late here or due in a later cycle. The
+        // receiver's time moves on whoever presents: lost decisions and
+        // map releases do not depend on the owner.
         let until = start.filter(|_| valid).unwrap_or(Instant::MAX);
         self.receive(net, mapping, valid, until, io);
-        if cpu && let Ok(start) = c.instant(self.rate) {
+        if let Ok(start) = c.instant(self.rate) {
             self.receiver
                 .advance_retiring(start, &mut |item| io.retire(Garbage::Retired(item)));
         }
@@ -549,10 +610,11 @@ impl Media {
     /// While time is not valid they are dropped ([TIME-37]).
     ///
     /// With a packet backend, each datagram's arrival comes from the
-    /// mapping that its reader captured with the timestamp. The backend
-    /// gets the datagrams that it owns, also while the cycle's time is not
-    /// valid: their own mapping decides. The CPU receiver drops a datagram
-    /// whose mapping belongs to another timeline than its samples.
+    /// mapping that its reader captured with the timestamp, and a datagram
+    /// whose mapping belongs to another timeline than the receiver's
+    /// samples is dropped as stale. The receiver judges every other
+    /// datagram; the backend gets those that the receiver accepts for the
+    /// flows that it owns, with the held map that judged them.
     fn receive(
         &mut self,
         net: &mut dyn Net,
@@ -588,41 +650,15 @@ impl Media {
                     count_disposition(self.receiver.receive(datagram, &arrival));
                     continue;
                 };
-                let captured = received
-                    .mapping
-                    .filter(|captured| captured.valid)
-                    .and_then(|captured| Some((captured, captured.ptp(received.at)?)));
-                let owned = MediaHeader::decode(datagram).ok().filter(|header| {
-                    !self.fault && self.owners.packet_owns(header.flow, header.timestamp)
-                });
-                if let Some(header) = owned {
-                    let Some((captured, time)) = captured else {
-                        stats.unmapped += 1;
-                        count_invalid_mapping();
-                        continue;
-                    };
-                    let packet = RxPacket {
-                        datagram,
-                        header,
-                        received: received.at,
-                        mapping: captured,
-                        arrival: Arrival {
-                            time,
-                            interface,
-                            dscp: received.dscp,
-                        },
-                    };
-                    match backend.receive(&packet) {
-                        Admit::Queued => stats.forwarded += 1,
-                        Admit::Full => stats.full += 1,
-                    }
-                    continue;
-                }
                 if !valid {
                     count_invalid_mapping();
                     continue;
                 }
-                let Some((captured, time)) = captured else {
+                let Some((captured, time)) = received
+                    .mapping
+                    .filter(|captured| captured.valid)
+                    .and_then(|captured| Some((captured, captured.ptp(received.at)?)))
+                else {
                     stats.unmapped += 1;
                     count_invalid_mapping();
                     continue;
@@ -636,7 +672,33 @@ impl Media {
                     interface,
                     dscp: received.dscp,
                 };
-                count_disposition(self.receiver.receive(datagram, &arrival));
+                let disposition = self.receiver.receive(datagram, &arrival);
+                count_disposition(disposition);
+                if disposition != Disposition::Accepted || self.fault {
+                    continue;
+                }
+                let Some(header) = MediaHeader::decode(datagram)
+                    .ok()
+                    .filter(|header| self.owners.packet_owns(header.flow, header.timestamp))
+                else {
+                    continue;
+                };
+                // Accepted: a held map applies to the timestamp.
+                let Some(map) = self.receiver.selected_map(header.flow, header.timestamp) else {
+                    continue;
+                };
+                let packet = RxPacket {
+                    datagram,
+                    header,
+                    received: received.at,
+                    mapping: captured,
+                    arrival,
+                    map,
+                };
+                match backend.receive(&packet) {
+                    Admit::Queued => stats.forwarded += 1,
+                    Admit::Full => stats.full += 1,
+                }
             }
         }
     }
@@ -652,13 +714,12 @@ impl Media {
             _ => RxBackend::Cpu,
         };
         if owner != self.owner {
-            // A cold switch: the new owner has none of the old one's
-            // samples, and the CPU receiver never presents what it held
-            // before the backend took over. TX flows send silence while
-            // the app does not run.
+            // The backend has none of the samples from before it took
+            // over. The receiver keeps judging, so its samples, slot
+            // records and lost decisions stay current for a switch back.
+            // TX flows send silence while the app does not run.
             io.packet_stats.switches += 1;
             if owner == RxBackend::Packet {
-                self.receiver.clock_step();
                 buffers.clear();
             }
             self.owner = owner;
@@ -696,7 +757,8 @@ impl Media {
             if stats.rx.len() == stats.rx.capacity() {
                 break;
             }
-            // One owner per counter: the backend's values for its flows.
+            // The receiver judged every datagram; a backend that judges
+            // more gives its own values for its flows.
             let owned = io
                 .backend
                 .as_deref_mut()
@@ -728,15 +790,6 @@ impl Media {
             .commit(std::mem::take(&mut commit.owner), &mut |table| {
                 retire(Garbage::Segment(table));
             });
-        if self.owner == RxBackend::Packet
-            && let Some(start) = self.next.and_then(|c| c.instant(self.rate).ok())
-        {
-            // The cycle does not move the CPU receiver's time while the
-            // backend owns the flows: free the removed flows that are done
-            // before new ones take their room.
-            self.receiver
-                .advance_retiring(start, &mut |item| retire(Garbage::Retired(item)));
-        }
         for prepared in commit.rx.drain(..) {
             // Full only when removed flows still drain and the new table
             // adds more than the capabilities allow: the flow is lost, the

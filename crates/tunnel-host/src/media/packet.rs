@@ -2,11 +2,16 @@
 //! a table, beside the CPU receiver of tunnel-media.
 //!
 //! The backend has two halves. [`PacketRx`] runs on the network thread: it
-//! takes the unchanged datagrams of the flows that it owns at the seam
-//! before `Receiver::receive`, sees every host cycle, and gives the Status
-//! values of its flows. [`RxControl`] runs on the control thread: it
-//! chooses the owner of each complete table at Stage, before the final
-//! `StageAck`, and arms it when the device accepts the Commit.
+//! takes each datagram of the flows that it owns after `Receiver::receive`
+//! accepted it, with the held map that the receiver selected, and sees
+//! every host cycle. [`RxControl`] runs on the control thread: it chooses
+//! the owner of each complete table at Stage, before the final `StageAck`,
+//! and arms it when the device accepts the Commit.
+//!
+//! The CPU receiver judges every datagram, also of the flows that the
+//! backend owns: the drop rules, the A/B merge, the lost decisions, the
+//! counters and the held maps have one implementation and one state. The
+//! backend only presents.
 //!
 //! Ownership is per complete table, never per datagram. The media driver
 //! keeps the owner of the retained previous table, the current table and
@@ -14,17 +19,20 @@
 //! timestamp: a datagram with a timestamp at or after T of the next table
 //! uses that table's owner. The sender's address is never used.
 //!
-//! A change of owner is a cold switch: the new owner has no samples of the
-//! old one. It is counted, and it is not a seamless fallback.
+//! A change of owner is counted. The backend has no samples from before it
+//! took over. The CPU receiver keeps every sample that it accepted, so
+//! after a switch back it presents them.
 
 use std::fmt;
+use std::num::NonZeroU8;
 
-use tunnel_media::{Arrival, MediaHeader};
+use tunnel_media::{Arrival, MediaHeader, SelectedMap};
 use tunnel_types::{
     DeviceCounters, DeviceTable, FlowId, Instant, MediaTime, PacketTime, RxStats, SampleRate,
     TableVersion,
 };
 
+use crate::net::BatchSpec;
 use crate::ptp_clock::ClockMapping;
 
 /// The owner of the RX flows of one complete table.
@@ -34,32 +42,70 @@ pub enum RxBackend {
     /// and calls `AudioApp::process` as without a backend.
     #[default]
     Cpu,
-    /// The packet backend: [`PacketRx::receive`] takes the datagrams of the
-    /// table's RX flows, and the CPU receiver, the presentation, the audio
-    /// buffers and the app are skipped.
+    /// The packet backend: [`PacketRx::receive`] takes the accepted
+    /// datagrams of the table's RX flows, and the CPU presentation, the
+    /// audio buffers and the app are skipped. The CPU receiver still
+    /// judges every datagram.
     Packet,
 }
 
-/// One datagram of a flow that the packet backend owns, at the seam before
-/// `Receiver::receive`.
+/// One datagram of a flow that the packet backend owns, which
+/// `Receiver::receive` accepted ([WIRE-28] steps 1 to 10). Each slot of a
+/// flow comes at most once: the receiver merged the A/B copies.
 #[derive(Clone, Copy, Debug)]
 pub struct RxPacket<'a> {
     /// The UDP payload, unchanged. It borrows the media driver's receive
     /// buffer, which the datagram was copied into from the socket's ring,
     /// for this call only: copy what you keep.
     pub datagram: &'a [u8],
-    /// The common header: version 0, type 0, a nonzero flow ID. Nothing
-    /// after it is checked.
+    /// The common header. Generation, alignment, length and arrival time
+    /// passed the drop rules of `map`.
     pub header: MediaHeader,
     /// The receive timestamp of the reader (`Received::at`) on the
     /// device's host clock.
     pub received: Instant,
     /// The PTP mapping that the reader captured with `received`. It is
-    /// valid; its `steps` is the timeline of the datagram.
+    /// valid, and its `steps` is the timeline of the cycle and of the
+    /// receiver's samples ([TIME-36]).
     pub mapping: ClockMapping,
     /// The arrival of [TIME-42]: `mapping.ptp(received)`, the path of the
     /// receiving interface and the DSCP.
     pub arrival: Arrival,
+    /// The held map that judged the datagram: the one that applies to
+    /// `header.timestamp`. It gives T, the layout and where each position
+    /// presents. It borrows the receiver for this call only.
+    pub map: SelectedMap<'a>,
+}
+
+/// How often the network thread wakes for a packet backend, and how its
+/// media sockets are read. [`PacketRx::cadence`] gives it once, when the
+/// media driver binds its media sockets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Cadence {
+    /// While the backend presents and no TX flow runs, the driver's timer
+    /// wakes it only at cycle starts that are a multiple of this many
+    /// cycles; each wake runs every due cycle in turn, each with the
+    /// datagrams that arrived by its own start. Values above 32, half the
+    /// catch-up limit, act as 32.
+    pub wake_cycles: NonZeroU8,
+    /// Read the media sockets in batches: they are bound with this and
+    /// `wake: true`, and a cycle runs only when the readers have drained
+    /// every datagram stamped by its start (`Net::drained_until`). The
+    /// readers' wakes then drive the cycles, and the cycle lateness in
+    /// [`super::types::MediaStats::max_lateness`] reads up to the drain
+    /// period plus the guard (about 1.2 ms) by design. `None`: one read per
+    /// datagram, as without a backend.
+    pub batch: Option<BatchSpec>,
+}
+
+impl Default for Cadence {
+    /// A wake per cycle, one read per datagram.
+    fn default() -> Self {
+        Self {
+            wake_cycles: NonZeroU8::MIN,
+            batch: None,
+        }
+    }
 }
 
 /// What the packet backend did with a datagram.
@@ -68,7 +114,8 @@ pub enum Admit {
     /// It took a copy.
     Queued,
     /// It has no room. The media driver counts the datagram as lost to the
-    /// bridge ([`PacketStats::full`]); the CPU receiver never gets it.
+    /// bridge ([`PacketStats::full`]). The CPU receiver counted it as
+    /// received, and nothing presents it.
     Full,
 }
 
@@ -101,7 +148,7 @@ pub enum Health {
 /// Every method runs inside the host cycle: it must not block, lock,
 /// allocate, free or make a system call ([PROF-36]).
 pub trait PacketRx: Send {
-    /// Takes one datagram of a flow that the backend owns at its
+    /// Takes one accepted datagram of a flow that the backend owns at its
     /// timestamp.
     fn receive(&mut self, packet: &RxPacket<'_>) -> Admit;
 
@@ -112,12 +159,18 @@ pub trait PacketRx: Send {
 
     /// The Status values of a flow that the backend owns (`status` key 4,
     /// [ROUTE-62]), in the cycle that crosses a second of media time.
-    /// `None` gives the CPU receiver's values.
+    /// `None` gives the CPU receiver's values, which count every datagram
+    /// of the flow: return `None` unless the backend judges more.
     fn flow_stats(&mut self, flow: FlowId) -> Option<RxStats>;
 
-    /// The device counters of the datagrams that the backend took
-    /// (`status` key 6); the media driver adds them to the CPU receiver's.
+    /// Device counters of the backend's own (`status` key 6); the media
+    /// driver adds them to the CPU receiver's, which count every datagram.
     fn counters(&mut self) -> DeviceCounters;
+
+    /// How the network thread feeds the backend.
+    fn cadence(&self) -> Cadence {
+        Cadence::default()
+    }
 }
 
 /// A complete table at Stage, before the final `StageAck`.
@@ -249,15 +302,17 @@ impl fmt::Debug for PacketBackend {
 pub struct PacketStats {
     /// The owner of the last cycle.
     pub owner: RxBackend,
-    /// Datagrams that the packet backend took.
+    /// Accepted datagrams of packet-owned flows that the backend took.
     pub forwarded: u64,
-    /// Datagrams of packet-owned flows that the backend had no room for.
+    /// Accepted datagrams of packet-owned flows that the backend had no
+    /// room for. Each one is a slot that nothing presents.
     pub full: u64,
     /// Datagrams with no valid captured mapping, or an arrival outside
-    /// the PTP range: dropped before either owner.
+    /// the PTP range: dropped before the receiver.
     pub unmapped: u64,
-    /// Datagrams for the CPU receiver whose captured mapping belongs to
-    /// another clock timeline than the receiver's samples ([TIME-36]).
+    /// Datagrams whose captured mapping belongs to another clock timeline
+    /// than the receiver's samples ([TIME-36]): dropped before the
+    /// receiver, also those of packet-owned flows.
     pub stale: u64,
     /// Changes of the presenting owner.
     pub switches: u64,
