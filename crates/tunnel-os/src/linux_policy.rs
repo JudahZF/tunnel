@@ -37,7 +37,7 @@ const fn policy(placement: ZyboPlacement, role: DiagnosticThreadRole) -> Policy 
         (ZyboPlacement::Frame, DiagnosticThreadRole::Control) => fifo(1, 40),
         (ZyboPlacement::Frame, DiagnosticThreadRole::PreciseReader) => fifo(2, 72),
         (ZyboPlacement::Frame, DiagnosticThreadRole::Media) => fifo(2, 70),
-        (ZyboPlacement::Frame, DiagnosticThreadRole::Output) => fifo(2, 68),
+        (ZyboPlacement::Frame, DiagnosticThreadRole::Output) => fifo(1, 68),
     }
 }
 
@@ -143,8 +143,9 @@ mod tests {
         }
     }
 
-    /// Plan H S5: NAPI 85 (outside) > PTP readers 80 > control group 40 on
-    /// CPU0; reader 72 > media 70 > output 68 on CPU1.
+    /// Plan H S5 after B0: NAPI 85 (outside) > PTP readers 80 > output 68 >
+    /// control group 40 on CPU0; reader 72 > media 70 on CPU1. The output
+    /// shares no channel with the control group, so no `sched_yield` pair.
     #[test]
     fn frame_placement_moves_the_media_chain_to_cpu1_below_ptp() {
         let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
@@ -153,7 +154,7 @@ mod tests {
             (DiagnosticThreadRole::Control, 1, fifo, 40),
             (DiagnosticThreadRole::PreciseReader, 2, fifo, 72),
             (DiagnosticThreadRole::Media, 2, fifo, 70),
-            (DiagnosticThreadRole::Output, 2, fifo, 68),
+            (DiagnosticThreadRole::Output, 1, fifo, 68),
             (DiagnosticThreadRole::Ordinary, 3, libc::SCHED_OTHER, 0),
         ];
         for (role, mask, scheduler, priority) in table {

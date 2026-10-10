@@ -3,6 +3,9 @@
 //!
 //! - Blocking: it blocks in `recv` and takes the software receive timestamp
 //!   at once, with the PTP mapping current at it when asked.
+//! - Stamped (a `precise` reader that wakes per datagram and has no batch,
+//!   which is the PTP event socket; Linux): as blocking, but it waits with
+//!   `poll`, reads with `recvmmsg` and takes the kernel's receive stamp.
 //! - Batched ([`BatchSpec`], Linux): it wakes on an absolute grid, drains
 //!   the socket with `recvmmsg` without waiting, converts the kernel's
 //!   `CLOCK_REALTIME` stamps to the host clock, and publishes a
@@ -267,6 +270,16 @@ impl Reader {
         };
         #[cfg(not(target_os = "linux"))]
         let batch: Option<(BatchSpec, DrainWatermark)> = batch.and(None);
+        // A precise reader that wakes per datagram reads PTP event
+        // messages: it takes the kernel's software receive stamp
+        // ([PROF-13]). Without the option it reads the clock after `recv`.
+        #[cfg(target_os = "linux")]
+        let stamped = precise
+            && waker.is_some()
+            && batch.is_none()
+            && tunnel_os::batch::enable_timestamps(&socket).is_ok();
+        #[cfg(not(target_os = "linux"))]
+        let stamped = false;
         let drained = batch.as_ref().map(|(_, drained)| drained.clone());
         socket.set_read_timeout(Some(READ_TIMEOUT))?;
         let socket = Arc::new(socket);
@@ -291,6 +304,7 @@ impl Reader {
             port,
             started,
             batch,
+            stamped,
             counters,
         };
         let thread = thread::Builder::new()
@@ -366,6 +380,8 @@ struct Read {
     port: u16,
     started: Option<mpsc::SyncSender<io::Result<()>>>,
     batch: Option<(BatchSpec, DrainWatermark)>,
+    /// Kernel receive stamps on a per-datagram reader.
+    stamped: bool,
     counters: Arc<Counters>,
 }
 
@@ -403,7 +419,81 @@ impl Read {
         }
         #[cfg(not(target_os = "linux"))]
         let _ = batch;
+        #[cfg(target_os = "linux")]
+        if self.stamped {
+            self.run_stamped();
+            return;
+        }
         self.run_blocking();
+    }
+
+    /// The per-datagram loop with kernel receive stamps: wait until
+    /// readable, take what is queued, convert each stamp to the host clock
+    /// and hand it over at once. A datagram without a kernel stamp, or
+    /// read when no narrow clock offset could be read, keeps the late
+    /// clock read after the receive: for PTP a late t2 only lengthens the
+    /// measured delay, which the servo's minimum filters reject.
+    #[cfg(target_os = "linux")]
+    fn run_stamped(mut self) {
+        use tunnel_os::batch::{BATCH, Message, recv_batch, wait_readable};
+        let mut staged = vec![[0; MAX_DATAGRAM]; BATCH].into_boxed_slice();
+        let mut messages = [Message::default(); BATCH];
+        let mut errors = 0;
+        while !self.stop.load(Ordering::Acquire) {
+            match wait_readable(&*self.socket, READ_TIMEOUT) {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(_) => {
+                    self.counters.add(|c| &c.recv_errors, 1);
+                    thread::sleep(READ_TIMEOUT);
+                    continue;
+                }
+            }
+            let taken = match recv_batch(
+                &*self.socket,
+                staged.iter_mut().map(|data| &mut data[..]),
+                &mut messages,
+            ) {
+                Ok(taken) => taken,
+                Err(error) if is_per_datagram(&error) || is_transient(&error) => continue,
+                Err(_) => {
+                    self.counters.add(|c| &c.recv_errors, 1);
+                    errors += 1;
+                    if errors >= ERRORS_BEFORE_REST {
+                        errors = 0;
+                        thread::sleep(READ_TIMEOUT);
+                    }
+                    continue;
+                }
+            };
+            errors = 0;
+            let (now, mapping) = capture(&*self.clock, self.ptp.as_ref());
+            let offset = realtime_offset(&*self.clock, self.clock.now(), realtime_nanos);
+            if offset.is_none() {
+                self.counters.add(|c| &c.wide_offsets, 1);
+            }
+            for (message, data) in messages[..taken].iter().zip(&staged) {
+                if message.truncated {
+                    self.counters.add(|c| &c.too_long, 1);
+                    continue;
+                }
+                let Some(from) = message.from else {
+                    continue;
+                };
+                let at = message.stamp.zip(offset).map_or_else(
+                    || {
+                        self.counters.add(|c| &c.stamp_fallback, 1);
+                        now
+                    },
+                    |(stamp, offset)| host_time(stamp, offset).min(now),
+                );
+                if !self.queue.push(from, at, mapping, &data[..message.len]) {
+                    self.counters.add(|c| &c.ring_full, 1);
+                } else if let Some(waker) = &self.waker {
+                    waker.wake_by_ref();
+                }
+            }
+        }
     }
 
     fn run_blocking(mut self) {
@@ -861,6 +951,60 @@ mod tests {
         assert_eq!(offset.drain(None), Some((500 + REALTIME_JUMP, false)));
         assert_eq!(offset.drain(Some(5_000_000)), Some((5_000_000, true)));
         assert_eq!(offset.drain(Some(5_000_000)), Some((5_000_000, false)));
+    }
+
+    /// A precise per-datagram reader (PTP event messages) hands over the
+    /// kernel stamp: datagrams queued before the reader starts keep the
+    /// time they arrived, not the time the reader read them ([PROF-13]).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn precise_wake_reader_keeps_kernel_receive_stamps() {
+        let clock = Arc::new(SystemClock::new());
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        tunnel_os::batch::enable_timestamps(&socket).unwrap();
+        // Linux turns receive stamping on from a work item; a datagram
+        // before that gets the stamp of the read instead.
+        thread::sleep(Duration::from_millis(20));
+        let sender = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let before = clock.now();
+        sender
+            .send_to(&[7; 64], socket.local_addr().unwrap())
+            .unwrap();
+        let sent = clock.now();
+        thread::sleep(Duration::from_millis(20));
+        let counters = Arc::new(Counters::default());
+        let mut reader = Reader::spawn(
+            socket,
+            Arc::clone(&clock) as Arc<dyn Clock>,
+            Options {
+                slots: 4,
+                ptp: None,
+                waker: Some(std::task::Waker::noop().clone()),
+                precise: true,
+                batch: None,
+                counters: Arc::clone(&counters),
+            },
+        )
+        .unwrap();
+        let mut buf = [0; MAX_DATAGRAM];
+        let popped = (0..2_000).find_map(|_| {
+            reader.pop_into(&mut buf).or_else(|| {
+                thread::sleep(Duration::from_micros(500));
+                None
+            })
+        });
+        let (len, _, at, _) = popped.expect("the queued datagram");
+        assert_eq!(len, 64);
+        let slack = Duration::from_micros(50);
+        assert!(
+            at.saturating_add(slack) >= before,
+            "{at:?} before {before:?}"
+        );
+        assert!(
+            at <= sent.saturating_add(slack),
+            "{at:?} after the send at {sent:?}"
+        );
+        assert_eq!(counters.snapshot().stamp_fallback, 0);
     }
 
     #[test]

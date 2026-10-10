@@ -419,6 +419,7 @@ impl ControlDriver {
         self.member = None;
         self.grandmaster = None;
         self.clock_state = None;
+        self.clock_offset = None;
         self.last_master = None;
     }
 
@@ -717,9 +718,11 @@ impl ControlDriver {
     fn on_ptp_status(&mut self, now: Instant, status: Option<PtpStatus>) {
         let Some(status) = status else {
             self.clock_state = None;
+            self.clock_offset = None;
             return;
         };
         self.clock_state = Some(status.state);
+        self.clock_offset = Some(status.offset_ns);
         let own = self
             .master
             .as_mut()

@@ -201,6 +201,8 @@ pub struct ControlDriver {
     /// G of the clock state machine ([ROUTE-09]).
     grandmaster: Option<Grandmaster>,
     clock_state: Option<ClockState>,
+    /// [`DeviceStatus::clock_offset_ns`].
+    clock_offset: Option<i32>,
     links: LinkState,
     media_stats: Option<MediaStats>,
     /// The config version: random at boot ([DISC-31]).
@@ -305,6 +307,7 @@ impl ControlDriver {
                 device: device_id,
                 adoption: Adoption::Unadopted,
                 clock: None,
+                clock_offset_ns: None,
                 grandmaster: None,
                 master: false,
                 accepted_epoch: Epoch(0),
@@ -335,6 +338,7 @@ impl ControlDriver {
             master: None,
             grandmaster: None,
             clock_state: None,
+            clock_offset: None,
             links,
             media_stats: None,
             config_version,
@@ -693,6 +697,7 @@ impl ControlDriver {
                 }
             }),
             clock: self.clock_state,
+            clock_offset_ns: self.clock_offset,
             grandmaster: self.grandmaster,
             master: self.master.is_some(),
             accepted_epoch: self

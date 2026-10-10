@@ -13,12 +13,14 @@ use std::time::Duration;
 use rtrb::{Consumer, Producer, RingBuffer};
 use tunnel_media::{Arrival, Disposition, InternalTime, Invalid, MediaHeader, Sample, TxFlow};
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
-use tunnel_types::{DeviceCounters, EndpointKind, Instant, MediaTime, Path, SampleRate};
+use tunnel_types::{
+    DeviceCounters, EndpointKind, Instant, MediaTime, Path, PtpTimestamp, SampleRate,
+};
 
 use self::handoff::{Capacity, Command, Commit, Garbage, Media, REPORTS};
 use super::handle::MediaHandle;
 use super::packet::{Admit, Cadence, Health, PacketRx, PacketStats, RxBackend, RxCycle, RxPacket};
-use super::types::{MediaConfig, MediaStats};
+use super::types::{ArrivalOffset, MediaConfig, MediaStats};
 use crate::audio::{AudioApp, AudioBuffers, AudioLayout};
 use crate::driver::{Driver, Period};
 use crate::net::{BindAt, BindSpec, MAX_DATAGRAM, Memberships, Net, NetError, SocketId};
@@ -201,6 +203,8 @@ struct Io {
     backend: Option<Box<dyn PacketRx>>,
     /// [`MediaStats::packet`].
     packet_stats: PacketStats,
+    /// [`MediaStats::arrival_offset`] since the last report.
+    arrival_offset: Option<ArrivalOffset>,
 }
 
 impl fmt::Debug for MediaDriver {
@@ -328,6 +332,7 @@ impl MediaDriver {
                 garbage_overruns: 0,
                 backend,
                 packet_stats: PacketStats::default(),
+                arrival_offset: None,
             },
             commands: command_reader,
             media: None,
@@ -628,8 +633,19 @@ impl Media {
             packet: buffer,
             backend,
             packet_stats: stats,
+            arrival_offset,
             ..
         } = io;
+        let rate = self.rate;
+        // Every datagram with a media header: `arrival − instant(t0)`.
+        let mut note = |header: Option<MediaHeader>, time: PtpTimestamp| {
+            if let Some(t0) = header.and_then(|header| header.timestamp.instant(rate).ok()) {
+                let offset = time.nanos_since(t0);
+                let offset =
+                    i64::try_from(offset).unwrap_or(if offset < 0 { i64::MIN } else { i64::MAX });
+                *arrival_offset = Some(ArrivalOffset::widen(*arrival_offset, offset));
+            }
+        };
         for (socket, path) in sockets.iter().copied().zip([Path::A, Path::B]) {
             let Some(socket) = socket else {
                 continue;
@@ -642,6 +658,7 @@ impl Media {
                         count_invalid_mapping();
                         continue;
                     };
+                    note(MediaHeader::decode(datagram).ok(), time);
                     let arrival = Arrival {
                         time,
                         interface,
@@ -667,6 +684,8 @@ impl Media {
                     stats.stale += 1;
                     continue;
                 }
+                let header = MediaHeader::decode(datagram).ok();
+                note(header, time);
                 let arrival = Arrival {
                     time,
                     interface,
@@ -677,9 +696,8 @@ impl Media {
                 if disposition != Disposition::Accepted || self.fault {
                     continue;
                 }
-                let Some(header) = MediaHeader::decode(datagram)
-                    .ok()
-                    .filter(|header| self.owners.packet_owns(header.flow, header.timestamp))
+                let Some(header) =
+                    header.filter(|header| self.owners.packet_owns(header.flow, header.timestamp))
                 else {
                     continue;
                 };
@@ -774,6 +792,7 @@ impl Media {
         }
         stats.cycle = Some(self.cycle);
         stats.max_lateness = std::mem::take(&mut self.max_lateness);
+        stats.arrival_offset = io.arrival_offset.take();
         stats.send_errors = io.send_errors;
         stats.garbage_overruns = io.garbage_overruns;
         // The ring has room for every buffer.

@@ -278,6 +278,32 @@ fn timestamp(header: &libc::msghdr) -> Option<Duration> {
     None
 }
 
+/// Waits up to `timeout` until `socket` has a datagram to read. True when
+/// it has one; false on timeout or a signal.
+///
+/// # Errors
+///
+/// The OS error of `poll`.
+pub fn wait_readable(socket: &impl AsRawFd, timeout: Duration) -> io::Result<bool> {
+    let mut fd = libc::pollfd {
+        fd: socket.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+    // SAFETY: one initialized `pollfd` on the stack, live for the call.
+    let ready = unsafe { libc::poll(&raw mut fd, 1, millis) };
+    if ready < 0 {
+        let error = io::Error::last_os_error();
+        return if error.kind() == io::ErrorKind::Interrupted {
+            Ok(false)
+        } else {
+            Err(error)
+        };
+    }
+    Ok(ready > 0)
+}
+
 /// `CLOCK_MONOTONIC` in nanoseconds: the clock of [`std::time::Instant`]
 /// on Linux.
 pub fn monotonic_nanos() -> u64 {

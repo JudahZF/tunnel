@@ -408,12 +408,18 @@ impl Net for UdpNet {
             return Err(NetError::TooLong(datagram.len()));
         }
         let bound = self.socket(socket)?;
+        // The datagram leaves inside the call. A clock read after it also
+        // carries any preemption after the send, and the PTP servo's
+        // minimum filters pick exactly those samples (a late t3 or t1
+        // shortens the measured delay); a read before carries preemption
+        // that the minimum filters reject.
+        let at = self.clock.now();
         SockRef::from(&*bound.main.socket).send_to_with_flags(
             datagram,
             &SocketAddr::V4(to).into(),
             MSG_DONTWAIT,
         )?;
-        Ok(self.clock.now())
+        Ok(at)
     }
 
     fn recv_until(

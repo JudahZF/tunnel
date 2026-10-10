@@ -49,6 +49,9 @@ pub struct DeviceStatus {
     pub adoption: Adoption,
     /// The clock state; `None` while no clock state machine runs.
     pub clock: Option<ClockState>,
+    /// The offset of the last PTP Status interval, local time minus master
+    /// time in ns ([TIME-30]); `None` before the first one.
+    pub clock_offset_ns: Option<i32>,
     /// The current grandmaster G ([ROUTE-09]).
     pub grandmaster: Option<Grandmaster>,
     /// True while the device has authority: it is the master ([ROUTE-14]).
@@ -280,6 +283,7 @@ mod tests {
                 ptp_domain: 3,
             },
             clock: Some(ClockState::Locked),
+            clock_offset_ns: Some(-1_500),
             grandmaster: None,
             master: true,
             accepted_epoch: Epoch(4),
@@ -308,6 +312,7 @@ mod tests {
                 send_errors: 8,
                 garbage_overruns: 9,
                 packet: None,
+                arrival_offset: None,
             }),
         };
         let cell = Arc::new(Mutex::new(Published {

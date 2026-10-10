@@ -18,7 +18,7 @@ use tunnel_host::media::handle::MediaHandle;
 use tunnel_host::media::packet::{
     Admit, Cadence, Health, PacketRx, PacketStats, RxBackend, RxCycle, RxPacket,
 };
-use tunnel_host::media::types::{MediaConfig, MediaStats};
+use tunnel_host::media::types::{ArrivalOffset, MediaConfig, MediaStats};
 use tunnel_host::net::{
     BatchSpec, BindSpec, Interfaces, Memberships, Net, NetError, Received, SocketId,
 };
@@ -789,4 +789,129 @@ fn the_drain_watermark_keeps_batched_cycles_identical_to_per_datagram_reads() {
         "{} polls in 102 ms",
         watermark.polls
     );
+}
+
+/// One early-drop run (W16): flow 7 slots sent by the sender at
+/// instant(t0), on the wire 100 µs later. The receiver's PTP time is
+/// `behind` the sender's, so the wire time reads `100 µs − behind` after
+/// the receiver's instant(t0). The reader stamp is that plus
+/// `stamp_delay`; the datagram is readable 0–150 µs after its stamp.
+#[derive(Debug, PartialEq, Eq)]
+struct EarlyRun {
+    /// `invalid` counter: here only `Invalid::Early`.
+    early: u64,
+    lost: u64,
+    received: u64,
+    offset: Option<ArrivalOffset>,
+}
+
+fn early_run(
+    batched: bool,
+    behind_us: u64,
+    stamp_delay: &mut dyn FnMut() -> Duration,
+    drain_late_us: u64,
+) -> EarlyRun {
+    let transit = Duration::from_micros(100);
+    let (mut rig, owner) = if batched {
+        let cadence = Cadence {
+            wake_cycles: NonZeroU8::new(8).unwrap(),
+            batch: Some(BATCH),
+        };
+        (Rig::new(Some(cadence)), RxBackend::Packet)
+    } else {
+        (Rig::new(None), RxBackend::Cpu)
+    };
+    rig.handle
+        .commit_with(&table(vec![first_flow()]), MediaTime(0), owner)
+        .unwrap();
+    let mut ready = Noise(0x5eed);
+    let script = (0..SLOTS)
+        .map(|k| {
+            let t = FIRST + SLOT * k;
+            let wire = before(
+                rig.at(t).saturating_add(transit),
+                Duration::from_micros(behind_us),
+            );
+            let stamp = wire.saturating_add(stamp_delay());
+            (stamp, ready.micros(150), bytes(7, 0, Path::A, t, 0))
+        })
+        .collect();
+    rig.script(script, rig.mapping);
+    if batched {
+        let mut late = Noise(0xfeed);
+        rig.run_batched(
+            REPORT_AT.saturating_add(Duration::from_millis(2)),
+            true,
+            || late.micros(drain_late_us.max(1)),
+        );
+    } else {
+        rig.run(REPORT_AT);
+    }
+    let stats = rig.report();
+    let (lost, received) = stats.rx.first().map_or((0, 0), |rx| (rx.lost, rx.received));
+    EarlyRun {
+        early: stats.counters.invalid,
+        lost,
+        received,
+        offset: stats.arrival_offset,
+    }
+}
+
+/// Stamp delays after the wire time: a kernel stamp without NAPI
+/// deferral (0–50 µs), a kernel stamp with `gro_flush_timeout` 500 µs
+/// (0–640 µs), and a user-space stamp after the wake and a drain (CPU path
+/// on a loaded board: the deferral wait and 0–1.5 ms).
+#[derive(Clone, Copy, Debug)]
+enum Stamp {
+    Kernel,
+    Deferred,
+    User,
+}
+
+fn delays(model: Stamp) -> impl FnMut() -> Duration {
+    let mut noise = Noise(0xabc);
+    move || match model {
+        Stamp::Kernel => noise.micros(50),
+        Stamp::Deferred => noise.micros(640),
+        Stamp::User => noise.micros(640) + noise.micros(1_500),
+    }
+}
+
+/// B0 (W16 reproduction A): a receiver PTP time behind the sender's by
+/// more than the early slack N marks normal datagrams early ([TIME-45]),
+/// and earlier (better) stamps give more of them. The seam's drain lag
+/// changes no disposition, a receiver clock within the slack gives none
+/// with any stamp, and `arrival_offset` reads the bias directly.
+#[test]
+fn early_drops_follow_the_receiver_clock_not_the_seam() {
+    for behind in [0_u64, 150, 250, 400] {
+        let short = early_run(true, behind, &mut delays(Stamp::Kernel), 50);
+        let long = early_run(true, behind, &mut delays(Stamp::Kernel), 350);
+        let deferred = early_run(true, behind, &mut delays(Stamp::Deferred), 350);
+        let user = early_run(false, behind, &mut delays(Stamp::User), 0);
+        assert_eq!(short, long, "early must not depend on the drain lag");
+        if behind <= 150 {
+            assert_eq!(
+                (long.early, deferred.early, user.early),
+                (0, 0, 0),
+                "no early drops with a clock in the slack ({behind} µs behind)"
+            );
+        } else {
+            assert!(
+                long.early > deferred.early && deferred.early > user.early,
+                "earlier stamps, more early: {long:?} {deferred:?} {user:?}"
+            );
+            assert!(long.lost > 0 && long.lost <= long.early, "{long:?}");
+        }
+        // Kernel stamps: arrival − instant(t0) = 100 µs − behind + 0..50 µs
+        // (the first slots start at host time 0, so only the minimum is
+        // exact).
+        let offset = long.offset.expect("datagrams with a media header");
+        let base = 100_000 - i64::try_from(behind).unwrap() * 1_000;
+        assert!(
+            (base - 1_000..base + 50_000).contains(&offset.min_ns),
+            "{behind} µs behind: {offset:?}"
+        );
+        assert!(user.offset.is_some_and(|user| user.max_ns > offset.max_ns));
+    }
 }

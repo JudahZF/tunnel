@@ -340,8 +340,9 @@ pub trait Net {
     fn close(&mut self, socket: SocketId);
 
     /// Sends one datagram. Returns the software transmit timestamp: the
-    /// host's monotonic time just after the datagram left the socket
-    /// ([PROF-34], two-step Sync and `Delay_Req` t3).
+    /// host's monotonic time just before the send call, so a preemption
+    /// around the call makes it early, never late ([PROF-34], two-step
+    /// Sync and `Delay_Req` t3).
     ///
     /// # Errors
     ///

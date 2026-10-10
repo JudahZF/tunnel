@@ -183,6 +183,10 @@ fn create_system_and_adopt_a_device() {
     assert_eq!((master.adoption, device.adoption), (adopted, adopted));
     assert_eq!(device.accepted_epoch, Epoch(1));
     assert_eq!(device.grandmaster.map(|g| g.device), Some(master.device));
+    // TIME-30: the follower publishes the offset of its last PTP Status.
+    assert!(sim.run_until(Duration::from_secs(10), |sim| {
+        sim.status(b).clock_offset_ns.is_some()
+    }));
     // DISC-23: the system key is the same on both devices.
     assert_eq!(key(sim.store(a)).as_bytes(), key(sim.store(b)).as_bytes());
 

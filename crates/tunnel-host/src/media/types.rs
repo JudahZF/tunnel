@@ -49,6 +49,37 @@ pub struct MediaStats {
     /// values of the flows that it owns come from the backend
     /// (`PacketRx::flow_stats`), and `counters` adds its counters.
     pub packet: Option<PacketStats>,
+    /// `arrival − instant(t0)` over the datagrams with a media header since
+    /// the previous report, before the receiver judges them; `None` with
+    /// none. It reads the receiver's PTP time against the sender's directly,
+    /// early datagrams included ([TIME-45]).
+    pub arrival_offset: Option<ArrivalOffset>,
+}
+
+/// The smallest and largest of a set of arrival offsets, in ns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArrivalOffset {
+    /// The smallest offset: negative is before instant(t0).
+    pub min_ns: i64,
+    /// The largest offset.
+    pub max_ns: i64,
+}
+
+impl ArrivalOffset {
+    /// The extremes of `offset` and, when there are some, `seen`.
+    #[must_use]
+    pub fn widen(seen: Option<Self>, offset: i64) -> Self {
+        seen.map_or(
+            Self {
+                min_ns: offset,
+                max_ns: offset,
+            },
+            |seen| Self {
+                min_ns: seen.min_ns.min(offset),
+                max_ns: seen.max_ns.max(offset),
+            },
+        )
+    }
 }
 
 /// Why the media handle did not take a change.
