@@ -795,6 +795,160 @@ fn host_follower_acquires_a_new_path_delay_after_holdover() {
     );
 }
 
+/// The extra delay of a `Delay_Req` sent at `now`: 0 to `jitter` ns.
+fn delay_req_jitter(message: &Message, now: u64, jitter: u64) -> u64 {
+    if message.message_type() == MessageType::DelayReq {
+        now.wrapping_mul(6_364_136_223_846_793_005) % jitter
+    } else {
+        0
+    }
+}
+
+/// R4: a hardware-class master and a host-class follower on the 5 µs link.
+/// Each datagram waits what `impairment` returns for its message and send
+/// time, or is lost. Runs to `end` and returns the follower's offset and
+/// state every 100 ms from 200 s on, its states from 200 s, and its steps.
+fn host_follower_from_200_s(
+    impairment: impl FnMut(&Message, u64) -> Option<u64> + 'static,
+    end: u64,
+) -> (Vec<(i128, ClockState)>, Vec<ClockState>, usize) {
+    let mut sim = Sim::new();
+    sim.impairment = Some(Box::new(impairment));
+    let master = sim.create_system(&config(1, true, false));
+    let follower = sim.start(&host_config(2, false), stored(255, 0), 0, 0);
+    sim.run_until(200 * SECOND);
+    let samples = sim.trace(follower, master, end - 200 * SECOND);
+    let node = &sim.nodes[follower];
+    let states = node.states_since(200 * SECOND);
+    (
+        samples,
+        states.into_iter().map(|(_, state)| state).collect(),
+        node.steps_since(200 * SECOND).len(),
+    )
+}
+
+/// [TIME-54], R4-1: from 200 s the path delay rises by 10 µs in both
+/// directions every 10 s, to 300 µs at 500 s; `Delay_Req` messages wait 0
+/// to 300 µs. Each step is far below the measurements' spread, so a check
+/// against the running median of the blocks missed it: the follower stayed
+/// Locked and 190 µs off (−174 µs at 400 s). Here no confirmation of the
+/// old floor comes for 30 s, the window restarts on the risen measurements
+/// and the follower acquires again; it never reports Locked beyond bound A.
+/// 50 s after the rise ends it is Locked within half of bound A: a floor
+/// that measurements still confirm can be up to 60 µs low.
+#[test]
+fn host_follower_does_not_stay_locked_on_a_slowly_rising_path_delay() {
+    let ramp = |now: u64| 10_000 * (now.saturating_sub(200 * SECOND) / (10 * SECOND)).min(30);
+    let (samples, states, steps) = host_follower_from_200_s(
+        move |message, now| Some(ramp(now) + delay_req_jitter(message, now, 300_000)),
+        600 * SECOND,
+    );
+    let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+    let (end, _) = worst_and_false_lock(&samples[3_500..], HOST_BOUND_A);
+    assert!(
+        false_lock == 0
+            && steps == 0
+            && states.contains(&ClockState::Acquiring)
+            && samples[3_500..]
+                .iter()
+                .all(|(_, state)| *state == ClockState::Locked)
+            && end <= HOST_BOUND_A / 2,
+        "{false_lock} samples Locked beyond bound A, worst offset {worst} ns, {steps} steps, \
+         from 550 s {end} ns, states {states:?}"
+    );
+}
+
+/// [TIME-54], R4-1: a rise of 150 µs in both directions at 200 s, inside a
+/// `Delay_Req` jitter of 0 to 600 µs. The rise is smaller than the gap
+/// between the block medians and the floor, so the running median missed
+/// it, and the follower stayed Locked and 150 µs off for minutes. Here 48
+/// measurements in a row more than 100 µs above the floor restart the
+/// window, and the follower locks again near the master once 128 set the
+/// new floor.
+#[test]
+fn host_follower_relocks_after_a_path_delay_rise_inside_the_jitter() {
+    let (samples, states, steps) = host_follower_from_200_s(
+        |message, now| {
+            let rise = if now >= 200 * SECOND { 150_000 } else { 0 };
+            Some(rise + delay_req_jitter(message, now, 600_000))
+        },
+        300 * SECOND,
+    );
+    let (_, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+    let (settled, _) = worst_and_false_lock(&samples[300..], HOST_BOUND_A);
+    assert!(
+        false_lock <= 90
+            && steps == 0
+            && states.first() == Some(&ClockState::Acquiring)
+            && samples[300..]
+                .iter()
+                .all(|(_, state)| *state == ClockState::Locked)
+            && settled <= HOST_BOUND_A / 4,
+        "{false_lock} samples Locked beyond bound A, {steps} steps, states {states:?}, worst \
+         offset from 30 s {settled} ns"
+    );
+}
+
+/// [TIME-54], R4-2: only one `Delay_Resp` in `n` arrives, from the start;
+/// `Delay_Req` messages wait 0 to 300 µs, and the path delay rises by
+/// 300 µs in both directions at 200 s. Before, the delay window aged only
+/// with arriving exchanges: one in 100 kept the old floor for minutes, and
+/// the follower stayed Locked 290 µs off. With fewer than 8 exchanges in
+/// 3 s the offset comes from the Sync direction alone, which does not
+/// qualify timing: the follower does not report Locked at all.
+#[test]
+fn host_follower_with_sparse_delay_responses_is_not_locked() {
+    for n in [4, 20, 100] {
+        let (samples, states, steps) = host_follower_from_200_s(
+            move |message, now| {
+                let lost = message.message_type() == MessageType::DelayResp
+                    && !message.header.sequence_id.is_multiple_of(n);
+                let rise = if now >= 200 * SECOND { 300_000 } else { 0 };
+                (!lost).then(|| rise + delay_req_jitter(message, now, 300_000))
+            },
+            600 * SECOND,
+        );
+        let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+        assert!(
+            false_lock == 0 && steps == 0,
+            "one in {n}: {false_lock} samples Locked beyond bound A, worst offset {worst} ns, \
+             {steps} steps, states {states:?}"
+        );
+    }
+}
+
+/// [TIME-54], R4-2: every `Delay_Resp` is lost from 200 s to 300 s while
+/// the path delay rises by 300 µs in both directions; Sync goes on. The
+/// follower leaves Locked when its `Delay_Req` window goes stale, and the
+/// old floor, without a confirmation for 30 s, does not qualify timing
+/// when the exchanges return. The new exchanges restart the window, and the
+/// follower locks again near the master.
+#[test]
+fn host_follower_relocks_on_fresh_delay_evidence_after_lost_responses() {
+    let (samples, states, steps) = host_follower_from_200_s(
+        |message, now| {
+            let lost = message.message_type() == MessageType::DelayResp
+                && (200 * SECOND..300 * SECOND).contains(&now);
+            let rise = if now >= 200 * SECOND { 300_000 } else { 0 };
+            (!lost).then(|| rise + delay_req_jitter(message, now, 300_000))
+        },
+        400 * SECOND,
+    );
+    let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+    let (end, _) = worst_and_false_lock(&samples[1_500..], HOST_BOUND_A);
+    assert!(
+        false_lock == 0
+            && steps == 0
+            && states.first() == Some(&ClockState::Acquiring)
+            && samples[1_500..]
+                .iter()
+                .all(|(_, state)| *state == ClockState::Locked)
+            && end <= HOST_BOUND_A / 4,
+        "{false_lock} samples Locked beyond bound A, worst offset {worst} ns, {steps} steps, \
+         from 350 s {end} ns, states {states:?}"
+    );
+}
+
 /// CT-TIME-05 (b), [TIME-26], rows 6, 14 and 15, 05 section 5.4: with no
 /// master, two master-capable devices listen for `T_listen`, claim with `E_s`
 /// and priority1 128, BMCA keeps the lower device ID, and after `T_settle`

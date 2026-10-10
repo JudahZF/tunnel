@@ -47,6 +47,12 @@ use crate::tlv::{AnnounceContext, AnnounceError, TunnelTlv, VerifiedAnnounce, se
 /// 1 to 8 Announce messages per second each.
 const FOREIGN_REPORTS_PER_SECOND: u8 = 32;
 
+/// Host class: after a change of the parent port ([AB-19]) the servo
+/// windows fill again on the new port, and the lock holds this long on the
+/// Sync estimate alone ([TIME-54]). 8 Syncs take 1 s, and 8 `Delay_Req`
+/// exchanges at most 2 s.
+const PORT_CHANGE_FILL: Duration = Duration::from_secs(3);
+
 /// The settings of a clock state machine. They are fixed for its life,
 /// except `transparent_clocks` ([`ClockMachine::set_system_config`]).
 #[derive(Clone, Debug)]
@@ -366,6 +372,8 @@ pub struct ClockMachine {
     reported: Option<Grandmaster>,
     /// `offset_f` with the largest magnitude since the last Status.
     status_offset: Option<i128>,
+    /// When the parent port last changed ([AB-19]).
+    port_changed: Option<Instant>,
     /// The start of the current second of foreign Announce reports, and the
     /// reports in it.
     foreign_reports: (Instant, u8),
@@ -405,6 +413,7 @@ impl ClockMachine {
             outputs: VecDeque::new(),
             reported: None,
             status_offset: None,
+            port_changed: None,
             foreign_reports: (Instant::ZERO, 0),
         }
     }
@@ -727,7 +736,7 @@ impl ClockMachine {
             Body::DelayResp {
                 receive_timestamp,
                 requesting_port,
-            } => self.on_delay_resp(received, &header, receive_timestamp, requesting_port),
+            } => self.on_delay_resp(now, received, &header, receive_timestamp, requesting_port),
         }
     }
 
@@ -911,6 +920,7 @@ impl ClockMachine {
 
     fn on_delay_resp(
         &mut self,
+        now: Instant,
         received: Received<'_>,
         header: &Header,
         t4: PtpTimestamp,
@@ -922,10 +932,10 @@ impl ClockMachine {
             return;
         }
         // The offset rate is known only while the servo tracks the parent:
-        // not during acquisition, and not while a time jump fills the
-        // window.
-        let rate = (self.state == ClockState::Locked && self.over_count == 0)
-            .then(|| self.servo.offset_rate());
+        // locked, or in the host class locked since the last clear of the
+        // servo windows; and not while a time jump fills the window.
+        let tracks = self.state == ClockState::Locked || self.servo.tracks();
+        let rate = (tracks && self.over_count == 0).then(|| self.servo.offset_rate());
         let parent_port = self
             .parent
             .is_some_and(|parent| parent.path == received.path);
@@ -951,13 +961,16 @@ impl ClockMachine {
                 i128::midpoint(master_to_follower, follower_to_master + change),
                 rate.is_some(),
                 self.servo.noisy(),
+                now,
             );
-            // TIME-54: the lock rested on the old delay floor. Acquire again
-            // on the new one.
-            if floor_rose && parent_port && self.state == ClockState::Locked {
+            // TIME-54, row 11a: the delay floor rose, so a lock rested on
+            // the old one. Count good Syncs again on the new floor.
+            if floor_rose && parent_port {
                 self.good_count = 0;
-                self.bad_count = 0;
-                self.set_state(ClockState::Acquiring);
+                if self.state == ClockState::Locked {
+                    self.bad_count = 0;
+                    self.set_state(ClockState::Acquiring);
+                }
             }
         }
     }
@@ -992,18 +1005,36 @@ impl ClockMachine {
                 return;
             }
         }
-        self.servo_sample(path, times);
+        self.servo_sample(now, path, times);
     }
 
-    /// Rows 9, 10 and 11 for one Sync from the parent on the parent port.
-    fn servo_sample(&mut self, path: Path, times: SyncTimes) {
+    /// Rows 9, 10, 11 and 11b for one Sync from the parent on the parent
+    /// port.
+    fn servo_sample(&mut self, now: Instant, path: Path, times: SyncTimes) {
         let t2 = nanos(times.t2);
         self.servo
             .push(t2, t2 - nanos(times.t1) - i128::from(times.correction));
-        let path_delay = self.ports[index(path)].delay.mean_path_delay();
+        let noisy = self.servo.noisy();
+        let delay = &mut self.ports[index(path)].delay;
+        let floor_current = !noisy || delay.refresh(now);
+        let path_delay = delay.mean_path_delay();
         let Some(offset) = self.servo.offset(path_delay) else {
             return;
         };
+        // TIME-54: a host-class offset qualifies only from both directions
+        // on a current delay floor. The Sync estimate alone still slews,
+        // and keeps the lock while the windows fill after a change of the
+        // parent port ([AB-19]).
+        let both = !noisy || self.servo.weighs_both();
+        let qualified = floor_current && both;
+        let filling = self
+            .port_changed
+            .is_some_and(|at| now < at.saturating_add(PORT_CHANGE_FILL));
+        if self.state == ClockState::Locked && !(floor_current && (both || filling)) {
+            // Row 11b.
+            self.good_count = 0;
+            self.set_state(ClockState::Acquiring);
+        }
         if self
             .status_offset
             .is_none_or(|largest| offset.abs() > largest.abs())
@@ -1028,9 +1059,10 @@ impl ClockMachine {
                     } else {
                         0
                     };
-                    if self.good_count >= LOCK_COUNT {
+                    if self.good_count >= LOCK_COUNT && qualified {
                         self.bad_count = 0;
                         self.over_count = 0;
+                        self.servo.track();
                         self.set_state(ClockState::Locked);
                     } else {
                         self.set_state(ClockState::Acquiring);
@@ -1325,6 +1357,7 @@ impl ClockMachine {
             parent.since = now;
         }
         self.servo.clear_window();
+        self.port_changed = Some(now);
     }
 
     fn forget_parent(&mut self) {

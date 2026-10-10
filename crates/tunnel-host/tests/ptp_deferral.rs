@@ -25,6 +25,8 @@ use tunnel_types::{ClockRole, ClockState};
 
 /// The early slack of an N12 flow at 96 kHz ([TIME-45]).
 const N_NS: i128 = 125_000;
+/// Bound A of a host-class device.
+const BOUND_A_NS: i128 = 100_000;
 /// The master's oscillator error, in ppb.
 const MASTER_PPB: i32 = 50_000;
 /// Lock-in before the samples.
@@ -153,6 +155,40 @@ struct Follower {
     /// master: the follower is the clean side (a publisher that follows
     /// the board).
     swapped: bool,
+    fault: Option<Fault>,
+}
+
+/// A change of the network from true time 200 s (R4).
+#[derive(Clone, Copy, Debug)]
+enum Fault {
+    /// Only the `Delay_Resp` messages whose sequenceId is a multiple of
+    /// `n` arrive, until `until_s`.
+    SparseResponses { n: u16, until_s: u64 },
+    /// Every datagram waits 10 µs more every 10 s, up to 300 µs.
+    DelayRamp,
+}
+
+impl Fault {
+    /// Returns the extra delay of a datagram sent at `sent` ns, or `None`
+    /// when it is lost.
+    fn extra_ns(self, sent: u64, bytes: &[u8]) -> Option<u64> {
+        let Some(after) = sent.checked_sub(200_000_000_000) else {
+            return Some(0);
+        };
+        match self {
+            Self::DelayRamp => Some(10_000 * (after / 10_000_000_000).min(30)),
+            Self::SparseResponses { n, until_s } => {
+                let response = bytes
+                    .first()
+                    .map(|byte| MessageType::from_code(byte & 0x0f))
+                    == Some(Some(MessageType::DelayResp));
+                let sequence_id = u16::from_be_bytes([bytes[30], bytes[31]]);
+                let lost =
+                    response && sent < until_s * 1_000_000_000 && !sequence_id.is_multiple_of(n);
+                (!lost).then_some(0)
+            }
+        }
+    }
 }
 
 impl Follower {
@@ -165,6 +201,7 @@ impl Follower {
         link_us: 50,
         episodes: None,
         swapped: false,
+        fault: None,
     };
 
     /// The board of B4b (W35), gro 200 µs: the W32 poll grid, a master send
@@ -194,6 +231,7 @@ impl Follower {
             high_us: 120,
         }),
         swapped: false,
+        fault: None,
     };
 
     /// B4b with `gro_flush_timeout` 100 µs or 300 µs: W32's poll grid for
@@ -223,9 +261,30 @@ struct Run {
     /// The follower's frequency adjustment, in ppt.
     rates: Vec<i64>,
     locked: usize,
+    /// Per sample: Locked.
+    locks: Vec<bool>,
 }
 
 impl Run {
+    /// The samples Locked with an offset beyond bound A.
+    fn false_lock(&self) -> usize {
+        self.offsets
+            .iter()
+            .zip(&self.locks)
+            .filter(|(offset, locked)| **locked && offset.abs() > BOUND_A_NS)
+            .count()
+    }
+
+    /// The samples from `start` on.
+    fn from(&self, start: usize) -> Self {
+        Self {
+            offsets: self.offsets[start..].to_vec(),
+            rates: self.rates[start..].to_vec(),
+            locked: self.locks[start..].iter().filter(|locked| **locked).count(),
+            locks: self.locks[start..].to_vec(),
+        }
+    }
+
     /// The share in ppm, rounded up, of N12 datagrams that the follower
     /// marks early with kernel stamps at the NAPI poll. The master sends
     /// them at instant(t0) + its send jitter; the poll holds them
@@ -298,6 +357,12 @@ fn run(follower: Follower, seed: u64, secs: usize) -> Run {
     let mut episode = (0, 0);
     scheduler.net().set_filter(Some(Box::new(move |packet| {
         let sent = packet.sent.as_nanos();
+        let Some(fault) = follower
+            .fault
+            .map_or(Some(0), |fault| fault.extra_ns(sent, &packet.bytes))
+        else {
+            return Verdict::Drop;
+        };
         if (*packet.from.ip() == follower_ip) != follower.swapped {
             let hit = noise.below(100) < follower.preempt_pct;
             let preempted = if hit {
@@ -305,7 +370,7 @@ fn run(follower: Follower, seed: u64, secs: usize) -> Run {
             } else {
                 0
             };
-            return Verdict::Delay(Duration::from_nanos(preempted));
+            return Verdict::Delay(Duration::from_nanos(preempted + fault));
         }
         let mut tx: u64 = follower
             .tx_us
@@ -338,7 +403,7 @@ fn run(follower: Follower, seed: u64, secs: usize) -> Run {
         let poll = follower
             .poll
             .at_or_after(arrival, &mut next_poll, &mut noise, salt);
-        Verdict::Delay(Duration::from_nanos(tx + poll - arrival))
+        Verdict::Delay(Duration::from_nanos(tx + poll - arrival + fault))
     })));
     let config = |n| ClockConfig {
         seed: hash(salt ^ u64::from(n)),
@@ -360,6 +425,7 @@ fn run(follower: Follower, seed: u64, secs: usize) -> Run {
         offsets: Vec::new(),
         rates: Vec::new(),
         locked: 0,
+        locks: Vec::new(),
     };
     for _ in 0..secs * 10 {
         scheduler.run_for(Duration::from_millis(100));
@@ -368,13 +434,11 @@ fn run(follower: Follower, seed: u64, secs: usize) -> Run {
         run.rates.push(device.clock.mapping().rate_ppt);
         device.command(PtpCommand::TakeStatus);
         scheduler.run_for(Duration::from_millis(1));
-        run.locked += device
-            .events()
-            .into_iter()
-            .filter(|event| {
-                matches!(event, PtpEvent::Status(Some(status)) if status.state == ClockState::Locked)
-            })
-            .count();
+        let locked = device.events().into_iter().any(|event| {
+            matches!(event, PtpEvent::Status(Some(status)) if status.state == ClockState::Locked)
+        });
+        run.locked += usize::from(locked);
+        run.locks.push(locked);
     }
     run
 }
@@ -479,6 +543,7 @@ fn sync_dither_keeps_a_phase_locked_napi_grid_inside_the_early_slack() {
             offsets: vec![-200_000; 10],
             rates: Vec::new(),
             locked: 0,
+            locks: Vec::new(),
         };
         assert!(
             behind.early_ppm(follower) > 0,
@@ -555,4 +620,65 @@ fn b4b_follower_has_no_offset_bias_or_excursion() {
 #[ignore = "W35 gate run: 4 rows × 10 seeds × 1800 s"]
 fn b4b_gates_over_ten_seeds() {
     b4b_gates(10, 1_800, 15);
+}
+
+/// R4-3: the B4b model, seed 1, keeps only one `Delay_Resp` in 3 or in 20
+/// from 200 s to 500 s. The `Delay_Req` window then goes stale or holds
+/// fewer than 8 exchanges, and `offset_f` is the lucky Sync of 12 alone,
+/// 60–90 µs above the floor here. Before, the follower stayed Locked on
+/// that estimate with up to 192 µs offset (about 1000 samples beyond bound
+/// A). It now leaves Locked, and once all responses arrive again it locks
+/// within 40 s, with no early datagram and no offset beyond 80 µs.
+#[test]
+fn b4b_follower_is_not_locked_on_the_sync_estimate_alone() {
+    for n in [3, 20] {
+        let follower = Follower {
+            fault: Some(Fault::SparseResponses { n, until_s: 500 }),
+            ..Follower::B4B
+        };
+        let run = run(follower, 1, 700);
+        // Sample k is at 30.1 s + k × 100 ms: 540 s is sample 5100.
+        let back = run.from(5_100);
+        let seen = back.early_ppm(follower);
+        assert!(
+            run.false_lock() == 0
+                && back.locked == back.offsets.len()
+                && seen == 0
+                && back.worst_us() <= 80,
+            "one in {n}: {} samples Locked beyond bound A, worst offset {} µs; from 540 s locked \
+             {}/{}, worst {} µs, early {seen} ppm",
+            run.false_lock(),
+            run.worst_us(),
+            back.locked,
+            back.offsets.len(),
+            back.worst_us(),
+        );
+    }
+}
+
+/// R4-1: the B4b model, seed 1, with a path delay that rises by 10 µs in
+/// both directions every 10 s from 200 s to 500 s, in both orientations.
+/// Before, the floor check followed the rise, and the follower stayed
+/// Locked up to 178 µs off (about 2500 samples beyond bound A). It now
+/// restarts the delay window when no measurement confirms the old floor
+/// for 30 s or 48 in a row are 100 µs above it, and acquires again until
+/// 128 measurements set the new floor.
+#[test]
+fn b4b_follower_is_not_locked_on_a_rising_path_delay() {
+    for swapped in [false, true] {
+        let follower = Follower {
+            swapped,
+            fault: Some(Fault::DelayRamp),
+            ..Follower::B4B
+        };
+        let run = run(follower, 1, 700);
+        assert!(
+            run.false_lock() == 0 && run.locked * 10 >= run.offsets.len() * 9,
+            "swapped {swapped}: {} samples Locked beyond bound A, locked {}/{}, worst offset {} µs",
+            run.false_lock(),
+            run.locked,
+            run.offsets.len(),
+            run.worst_us(),
+        );
+    }
 }

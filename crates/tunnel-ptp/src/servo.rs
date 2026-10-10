@@ -35,19 +35,25 @@
 //!   held the follower that far behind the master (W35, board B4b).
 //! - A path delay window of [`DELAY_WINDOW`] × [`HOST_DELAY_BLOCK`]
 //!   exchanges, so that the path delay too sits close to its floor.
-//! - Guards for what those long windows keep (R3): `Delay_Req` exchanges
-//!   expire ([`REVERSE_AGE`], [`REVERSE_TIMEOUT`]), and the path delay
-//!   window drops impossible measurements and finds a risen floor
+//! - Guards for what those long windows keep (R3, R4): `Delay_Req`
+//!   exchanges expire ([`REVERSE_AGE`], [`REVERSE_TIMEOUT`]), and the path
+//!   delay window drops impossible and old measurements, and finds a floor
+//!   that rose or that recent measurements no longer confirm
 //!   ([`DelayFilter`]).
+//! - Timing qualifies only while `offset_f` weighs both directions
+//!   ([`Servo::weighs_both`]) on a current delay floor
+//!   ([`DelayFilter::refresh`]). The Sync estimate alone still tracks the
+//!   frequency, but in the B4b model it sat up to 192 µs off (R4-3).
 //!
 //! Hardware-class timestamps are precise: that class keeps the 1 s loop,
 //! the window drift, the Sync offset alone and 64 exchanges
 //! ([`Tuning::HARDWARE`]).
 
 use alloc::collections::VecDeque;
+use core::time::Duration;
 
-use tunnel_types::LatencyClass;
 use tunnel_types::constants::SYNC_INTERVAL;
+use tunnel_types::{Instant, LatencyClass};
 
 use crate::timing::OFFSET_WINDOW;
 
@@ -200,6 +206,10 @@ pub(crate) struct Servo {
     /// True after a clock step: estimate the frequency when the window is
     /// next full.
     estimate_pending: bool,
+    /// Host class: the clock locked since the windows were last cleared.
+    /// The integral term then holds −ε, so [`Servo::offset_rate`] is the
+    /// rate of the offset also after the clock leaves the locked state.
+    tracking: bool,
 }
 
 impl Servo {
@@ -214,12 +224,31 @@ impl Servo {
             phase: 0,
             phase_at: None,
             estimate_pending: true,
+            tracking: false,
         }
     }
 
     /// Returns whether the window holds at least [`OFFSET_WINDOW`] Syncs.
     pub(crate) fn is_full(&self) -> bool {
         self.window.len() >= OFFSET_WINDOW
+    }
+
+    /// Host class: returns whether `offset_f` weighs both directions: both
+    /// windows are full and the `Delay_Req` window is fresh. The Sync
+    /// estimate alone does not qualify timing ([TIME-54], R4-3).
+    pub(crate) const fn weighs_both(&self) -> bool {
+        self.spreads.is_some()
+    }
+
+    /// Notes that the clock locked: see [`Servo::tracks`].
+    pub(crate) fn track(&mut self) {
+        self.tracking = self.tuning.noisy;
+    }
+
+    /// Host class: returns whether the clock locked since the windows were
+    /// last cleared, so that [`Servo::offset_rate`] holds.
+    pub(crate) const fn tracks(&self) -> bool {
+        self.tracking
     }
 
     /// Clears the windows: the parent or its port changed, or the device
@@ -230,6 +259,7 @@ impl Servo {
         self.spreads = None;
         self.phase = 0;
         self.phase_at = None;
+        self.tracking = false;
     }
 
     /// Adds a Sync with local receive time `t2` and `q` = t2 − t1 −
@@ -515,23 +545,36 @@ fn spread(delays: impl Iterator<Item = i128>) -> Option<i128> {
 /// Blocks in the path delay window: see [`DelayFilter`].
 const DELAY_WINDOW: usize = 64;
 
-/// Host class: blocks in a row whose smallest compensated measurement is
-/// [`FLOOR_MARGIN`] above the running median of the blocks: the delay
-/// floor rose, and the window restarts from these blocks. Under a steady delay the smallest of
-/// 16 measurements is above their median with a chance of 2^-16, so two
-/// blocks in a row (6 to 9 s) do not come by chance. A rise of a few
-/// seconds, such as the 3 s Sync episodes of the B4b model (W35), does not
-/// fill two blocks.
-const FLOOR_BLOCKS: usize = 2;
+/// Host class: a trusted measurement at most this far above the floor of
+/// the window confirms the floor. In the B4b-calibrated host simulation
+/// (10 seeds × 1800 s, `gro_flush_timeout` 100 to 300 µs) one came at least
+/// every 17 s; 50 µs needed up to 29 s.
+const FLOOR_SLACK: i128 = 60_000;
 
-/// Host class: the blocks over which the floor check averages the block
-/// medians.
-const FLOOR_SPAN: i128 = 8;
+/// Host class: a floor without a confirmation for this long no longer
+/// qualifies timing. The first trusted measurement after it restarts the
+/// window, if at least [`OFFSET_WINDOW`] came since the confirmation.
+const FLOOR_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Host class: the floor check ignores a rise of less than this, a tenth
-/// of bound A. On a clean path every measurement sits within nanoseconds
-/// of the median, and the compensation of t4 − t3 moves them by as much.
-const FLOOR_MARGIN: i128 = 10_000;
+/// Host class: [`RISE_RUN`] trusted measurements in a row more than this
+/// above the floor show that it rose: bound A of the class.
+const FLOOR_RISE: i128 = 100_000;
+
+/// Host class: the trusted measurements in a row that show a rise of the
+/// floor, about 9 s. In the B4b model the smallest of 48 in a row was at
+/// most 80 µs above the floor (112 µs for 32), and a Sync episode of 3 s
+/// does not fill the run.
+const RISE_RUN: usize = 48;
+
+/// Host class: the trusted measurements, counting the run that showed it,
+/// after which a restarted floor qualifies timing again (about 24 s). In
+/// the B4b model the smallest of 48 in a row was up to 80 µs above the
+/// floor of the full window, of 128 up to 54 µs.
+const FLOOR_SETTLE: usize = 128;
+
+/// Host class: the longest that the window keeps a measurement, also when
+/// few exchanges arrive. 1024 exchanges take 192 s on average.
+const DELAY_AGE: Duration = Duration::from_secs(200);
 
 /// The mean path delay of one port: the smallest of the last
 /// [`DELAY_WINDOW`] blocks of measurements, each the mean of one `Delay_Req`
@@ -542,13 +585,16 @@ const FLOOR_MARGIN: i128 = 10_000;
 /// window, and one delayed `Delay_Req` or `Delay_Resp` never moves the
 /// minimum.
 ///
-/// The offset cancels only if it is the same at t2 and t3. While the
-/// follower is locked and no time jump is in the servo window, the caller
-/// moves t4 − t3 back to the time of t2 with [`Servo::offset_rate`] and
-/// marks the measurement compensated. Only those enter the window: an error
-/// on either side would stay in the minimum for the whole window. Until the
-/// first one, the estimate is the median of the last [`OFFSET_WINDOW`]
-/// measurements: steady through acquisition, though biased under jitter.
+/// The offset cancels only if it is the same at t2 and t3. While the servo
+/// knows the rate of the offset and no time jump is in the servo window,
+/// the caller moves t4 − t3 back to the time of t2 with
+/// [`Servo::offset_rate`] and marks the measurement trusted: while the
+/// follower is locked, and in the host class also after it left the locked
+/// state without a clear of the servo windows ([`Servo::tracks`]). Only
+/// those enter the window: an error on either side would stay in the
+/// minimum for the whole window. Until the first one, the estimate is the
+/// median of the last [`OFFSET_WINDOW`] measurements: steady through
+/// acquisition, though biased under jitter.
 ///
 /// `offset_f` takes the smallest t2 − t1 of [`OFFSET_SPAN`] Syncs (02
 /// section 7.2), so the delay that it subtracts must sit as far above the
@@ -574,88 +620,147 @@ const FLOOR_MARGIN: i128 = 10_000;
 /// 25 ppm off, and the minimum then kept a projection error for minutes.
 ///
 /// A window that long must not keep a floor that no longer holds
-/// ([TIME-54]). So in the host class:
+/// ([TIME-54]). With a clean Sync direction and an old floor, the servo
+/// moves the follower behind the master by the whole rise while it reports
+/// locked (R3-4). So in the host class:
 ///
 /// - A negative measurement is impossible on a real path. It comes from an
 ///   exchange whose Sync and `Delay_Resp` belong to two master timelines
 ///   (the master's time jumped back between t1 and t4), and it is dropped.
 ///   Kept, it was the minimum, and the follower stepped every 1 to 2 s for
 ///   minutes (R3-2).
-/// - Every exchange counts toward its block, compensated or not, so an old
-///   minimum leaves after 1024 exchanges also while the follower is not
-///   locked. Before, acquisition kept it for as long as it lasted.
-/// - The floor check: when [`FLOOR_BLOCKS`] blocks in a row have their
-///   smallest measurement [`FLOOR_MARGIN`] above the running median of the
-///   blocks, the delay floor rose, and the window restarts from those blocks; the clock
-///   machine then leaves the locked state. With a clean Sync direction and
-///   the old floor, the servo moved the follower behind the master by the
-///   whole increase and stayed locked for 3 minutes (R3-4). A floor that
-///   falls is the new minimum at once.
+/// - Every exchange counts toward its block, trusted or not, so an old
+///   minimum leaves after 1024 exchanges also while none is trusted. A
+///   block also leaves [`DELAY_AGE`] after its first exchange, however few
+///   exchanges arrive (R4-2).
+/// - The floor holds while trusted measurements confirm it: one within
+///   [`FLOOR_SLACK`] of it at least every [`FLOOR_TIMEOUT`]. The reference
+///   is the floor itself, so a slow rise does not move it along (R4-1: a
+///   running mean of the block medians followed a rise of 1 µs/s, and the
+///   follower sat 190 µs off while locked). A floor without a confirmation
+///   no longer qualifies timing ([`DelayFilter::refresh`]): after a loss of
+///   the exchanges the follower locks again only on fresh evidence.
+/// - The floor rose when [`RISE_RUN`] trusted measurements in a row are
+///   more than [`FLOOR_RISE`] above it, or when [`FLOOR_TIMEOUT`] passed
+///   with at least [`OFFSET_WINDOW`] of them and no confirmation. The
+///   window then restarts from the smallest measurement of that run, and
+///   the clock machine leaves the locked state. The new floor qualifies
+///   timing once [`FLOOR_SETTLE`] trusted measurements set it. One
+///   delayed exchange, or a Sync episode of a few seconds, does neither. A
+///   floor that falls is the new minimum at once.
 /// - The clock machine clears the filter when the clock steps and when the
 ///   follower enters holdover.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DelayFilter {
-    /// The smallest compensated measurement of each closed block; `None`
-    /// for a host-class block without one.
-    compensated: Ring<DELAY_WINDOW, Option<i128>>,
+    /// The closed blocks.
+    blocks: Ring<DELAY_WINDOW, Block>,
     open: Block,
+    /// The exchanges of the open block: the trusted ones, and in the host
+    /// class all.
+    exchanges: usize,
     recent: Ring<OFFSET_WINDOW, i128>,
     /// Host class: the floor check.
     floor: Floor,
 }
 
-/// The open block of a [`DelayFilter`].
+/// A block of a [`DelayFilter`].
 #[derive(Clone, Copy, Debug, Default)]
 struct Block {
-    /// Its compensated measurements.
-    values: [i128; HOST_DELAY_BLOCK],
-    len: usize,
-    /// Its exchanges: the compensated ones, and in the host class all.
-    exchanges: usize,
+    /// Its smallest trusted measurement; `None` for a host-class block
+    /// without one.
+    smallest: Option<i128>,
+    /// When its first exchange arrived.
+    since: Instant,
 }
 
 /// The host-class floor check of a [`DelayFilter`].
 #[derive(Clone, Copy, Debug, Default)]
 struct Floor {
-    /// The running mean of the block medians.
-    typical: Option<i128>,
-    /// Blocks in a row whose smallest measurement is above `typical`.
-    above: usize,
+    /// When a trusted measurement last confirmed the floor, or the window
+    /// restarted.
+    confirmed: Instant,
+    /// The trusted measurements since then.
+    since: Run,
+    /// Of those, the last ones in a row more than [`FLOOR_RISE`] above
+    /// the floor.
+    rise: Run,
+    /// The trusted measurements that a restarted floor still needs
+    /// ([`FLOOR_SETTLE`]).
+    unsettled: usize,
+}
+
+/// Trusted measurements that do not confirm the floor.
+#[derive(Clone, Copy, Debug, Default)]
+struct Run {
+    count: usize,
+    /// The smallest, and when it arrived.
+    smallest: Option<(i128, Instant)>,
+}
+
+impl Run {
+    fn add(&mut self, delay: i128, now: Instant) {
+        self.count += 1;
+        if self.smallest.is_none_or(|(smallest, _)| delay < smallest) {
+            self.smallest = Some((delay, now));
+        }
+    }
 }
 
 impl DelayFilter {
-    /// Adds one measurement. `compensated` is true when the change of the
-    /// offset during the exchange was taken out. `noisy` is
+    /// Adds one measurement at `now`. `trusted` is true when the change of
+    /// the offset during the exchange was taken out. `noisy` is
     /// [`Servo::noisy`]. Returns true when the host-class floor check found
     /// that the delay floor rose, and restarted the window.
-    pub(crate) fn push(&mut self, delay: i128, compensated: bool, noisy: bool) -> bool {
+    pub(crate) fn push(&mut self, delay: i128, trusted: bool, noisy: bool, now: Instant) -> bool {
         if noisy && delay < 0 {
             return false;
         }
         self.recent.push(delay);
-        if compensated {
-            self.open.values[self.open.len] = delay;
-            self.open.len += 1;
+        if noisy && trusted && self.floor_rose(delay, now) {
+            return true;
         }
-        if compensated || noisy {
-            self.open.exchanges += 1;
+        if self.exchanges == 0 {
+            self.open.since = now;
+        }
+        if trusted {
+            self.open.smallest = Some(
+                self.open
+                    .smallest
+                    .map_or(delay, |smallest| smallest.min(delay)),
+            );
+        }
+        if trusted || noisy {
+            self.exchanges += 1;
         }
         let block = if noisy { HOST_DELAY_BLOCK } else { 1 };
-        if self.open.exchanges < block {
-            return false;
+        if self.exchanges >= block {
+            self.blocks.push(core::mem::take(&mut self.open));
+            self.exchanges = 0;
         }
-        let mut closed = core::mem::take(&mut self.open);
-        let sorted = &mut closed.values[..closed.len];
-        sorted.sort_unstable();
-        self.compensated.push(sorted.first().copied());
-        noisy && self.floor_rose(sorted)
+        false
+    }
+
+    /// Host class, at a Sync at `now`: drops the blocks older than
+    /// [`DELAY_AGE`], and returns whether the floor is current: settled and
+    /// confirmed within [`FLOOR_TIMEOUT`], or not yet set by a trusted
+    /// measurement.
+    pub(crate) fn refresh(&mut self, now: Instant) -> bool {
+        let old = |since: Instant| now >= since.saturating_add(DELAY_AGE);
+        self.blocks.retain(|block| !old(block.since));
+        if self.exchanges > 0 && old(self.open.since) {
+            self.open = Block::default();
+            self.exchanges = 0;
+        }
+        if self.smallest().is_none() {
+            self.floor = Floor::default();
+            return true;
+        }
+        self.floor.unsettled == 0 && now < self.floor.confirmed.saturating_add(FLOOR_TIMEOUT)
     }
 
     /// Returns the mean path delay, or 0 before the first measurement.
     pub(crate) fn mean_path_delay(&self) -> i128 {
-        let open = self.open.values[..self.open.len].iter().copied().min();
-        let compensated = self.compensated.values().iter().flatten().copied();
-        if let Some(smallest) = compensated.chain(open).min() {
+        if let Some(smallest) = self.smallest() {
             return smallest;
         }
         let mut sorted = self.recent.values;
@@ -668,31 +773,55 @@ impl DelayFilter {
         }
     }
 
-    /// The floor check of a closed host-class block, with its compensated
-    /// measurements sorted. Returns true when the floor rose; the window
-    /// then keeps only the last [`FLOOR_BLOCKS`] blocks. A block with fewer
-    /// than [`OFFSET_WINDOW`] measurements (the lock state changed in it)
-    /// ends a run.
-    fn floor_rose(&mut self, sorted: &[i128]) -> bool {
-        if sorted.len() < OFFSET_WINDOW {
-            self.floor.above = 0;
+    /// Returns the smallest trusted measurement of the window.
+    fn smallest(&self) -> Option<i128> {
+        let blocks = self.blocks.values().iter().chain([&self.open]);
+        blocks.filter_map(|block| block.smallest).min()
+    }
+
+    /// The floor check of a trusted host-class measurement at `now`.
+    /// Returns true when the floor rose; the window then holds only the
+    /// smallest measurement of the run that showed it.
+    fn floor_rose(&mut self, delay: i128, now: Instant) -> bool {
+        self.floor.unsettled = self.floor.unsettled.saturating_sub(1);
+        let Some(floor) = self.smallest().filter(|floor| delay > floor + FLOOR_SLACK) else {
+            self.floor = Floor {
+                confirmed: now,
+                unsettled: self.floor.unsettled,
+                ..Floor::default()
+            };
             return false;
-        }
-        let (smallest, median) = (sorted[0], sorted[sorted.len() / 2]);
-        let typical = self.floor.typical.unwrap_or(median);
-        self.floor.above = if smallest > typical + FLOOR_MARGIN {
-            self.floor.above + 1
-        } else {
-            0
         };
-        self.floor.typical = Some(typical + (median - typical) / FLOOR_SPAN);
-        if self.floor.above < FLOOR_BLOCKS {
-            return false;
+        let check = &mut self.floor;
+        check.since.add(delay, now);
+        if delay > floor + FLOOR_RISE {
+            check.rise.add(delay, now);
+        } else {
+            check.rise = Run::default();
         }
-        self.compensated.keep_last(FLOOR_BLOCKS);
+        let run = if check.rise.count >= RISE_RUN {
+            check.rise
+        } else if now >= check.confirmed.saturating_add(FLOOR_TIMEOUT)
+            && check.since.count >= OFFSET_WINDOW
+        {
+            check.since
+        } else {
+            return false;
+        };
+        let Some((smallest, since)) = run.smallest else {
+            return false;
+        };
+        self.blocks = Ring::default();
+        self.blocks.push(Block {
+            smallest: Some(smallest),
+            since,
+        });
+        self.open = Block::default();
+        self.exchanges = 0;
         self.floor = Floor {
-            typical: Some(median),
-            above: 0,
+            confirmed: now,
+            unsettled: FLOOR_SETTLE.saturating_sub(run.count),
+            ..Floor::default()
         };
         true
     }
@@ -723,15 +852,22 @@ impl<const N: usize, T: Copy + Default> Ring<N, T> {
         self.len = (self.len + 1).min(N);
     }
 
+    /// Returns the values, in no particular order.
     fn values(&self) -> &[T] {
         &self.values[..self.len]
     }
 
-    /// Keeps only the last `n` values.
-    fn keep_last(&mut self, n: usize) {
+    /// Keeps the values for which `keep` holds, in their order.
+    fn retain(&mut self, keep: impl Fn(&T) -> bool) {
+        if self.values().iter().all(&keep) {
+            return;
+        }
         let mut kept = Self::default();
-        for age in (1..=n.min(self.len)).rev() {
-            kept.push(self.values[(self.next + N - age) % N]);
+        for age in (1..=self.len).rev() {
+            let value = self.values[(self.next + N - age) % N];
+            if keep(&value) {
+                kept.push(value);
+            }
         }
         *self = kept;
     }
@@ -745,37 +881,43 @@ mod tests {
 
     const T: i128 = 125_000_000;
 
-    /// The delay filter keeps the smallest compensated measurement of its
+    /// The delay filter keeps the smallest trusted measurement of its
     /// window: one delayed exchange does not move it, and an old minimum
-    /// leaves after [`DELAY_WINDOW`] blocks: 64 compensated exchanges in
-    /// the hardware class, 1024 to 1039 exchanges of any kind in the host
+    /// leaves after [`DELAY_WINDOW`] blocks: 64 trusted exchanges in the
+    /// hardware class, 1024 to 1039 exchanges of any kind in the host
     /// class, so acquisition does not keep it (R3-2).
     #[test]
     fn delay_filter_is_a_window_minimum() {
+        let now = Instant::ZERO;
         for noisy in [false, true] {
             let block = if noisy { HOST_DELAY_BLOCK } else { 1 };
             let mut filter = DelayFilter::default();
             assert_eq!(filter.mean_path_delay(), 0);
-            // Before a compensated measurement: the median.
-            filter.push(90, false, noisy);
-            filter.push(50_000, false, noisy);
-            filter.push(70, false, noisy);
+            // Before a trusted measurement: the median.
+            filter.push(90, false, noisy, now);
+            filter.push(50_000, false, noisy, now);
+            filter.push(70, false, noisy, now);
             assert_eq!(filter.mean_path_delay(), 90);
-            filter.push(100, true, noisy);
-            filter.push(50_000, true, noisy);
-            filter.push(80, false, noisy);
+            filter.push(100, true, noisy, now);
+            filter.push(50_000, true, noisy, now);
+            filter.push(80, false, noisy, now);
             assert_eq!(filter.mean_path_delay(), 100);
             // The 100 is in the first block. It leaves when the block that
             // DELAY_WINDOW blocks later holds closes: at exchange 65 × block.
             // So far the hardware class counted 2 exchanges, the host class 6.
             let counted = if noisy { 6 } else { 2 };
             for _ in 0..(DELAY_WINDOW + 1) * block - counted - 1 {
-                filter.push(120, true, noisy);
+                filter.push(120, true, noisy, now);
             }
             assert_eq!(filter.mean_path_delay(), 100, "noisy {noisy}");
-            filter.push(120, true, noisy);
+            filter.push(120, true, noisy, now);
             assert_eq!(filter.mean_path_delay(), 120, "noisy {noisy}");
         }
+    }
+
+    /// The instant of round `n`: n × [`T`].
+    fn at(n: i128) -> Instant {
+        Instant::from_nanos(u64::try_from(n * T).unwrap())
     }
 
     /// A fixed pseudo-random sequence (xorshift64), uniform below `limit`.
@@ -810,7 +952,7 @@ mod tests {
             servo.integral = 0;
             let r = 60_000 + delay_req();
             servo.push_reverse(n * T + 60_000_000, r);
-            filter.push(i128::midpoint(q, r), true, servo.noisy());
+            filter.push(i128::midpoint(q, r), true, servo.noisy(), at(n));
             if n >= start {
                 let path_delay = filter.mean_path_delay();
                 both += servo.offset(path_delay).unwrap();
@@ -946,41 +1088,81 @@ mod tests {
         assert!(forward - offset > 10_000, "{offset} vs {forward} ns");
     }
 
-    /// R3-2 and R3-4: the host-class delay filter drops a negative
-    /// measurement (an exchange across a master time jump). It finds a
-    /// delay floor that rose by 300 µs at the end of the second block after
-    /// the rise, and then keeps only those blocks. One high block does not
-    /// move it. The hardware class keeps both as before.
+    /// R3-2, R3-4, R4-1 and R4-2: the host-class delay filter drops a
+    /// negative measurement (an exchange across a master time jump), and
+    /// a burst of high measurements shorter than [`RISE_RUN`] does not
+    /// move it. It finds a floor that rose by 300 µs at the [`RISE_RUN`]th
+    /// measurement after the rise, and one that rose by 80 µs (above
+    /// [`FLOOR_SLACK`], below [`FLOOR_RISE`]) at the first measurement
+    /// [`FLOOR_TIMEOUT`] after the last confirmation; then it keeps the
+    /// smallest measurement of the run that showed the rise. A restarted
+    /// floor is current once [`FLOOR_SETTLE`] measurements set it, and
+    /// until it has no confirmation for [`FLOOR_TIMEOUT`]. A block leaves
+    /// [`DELAY_AGE`] after its first exchange. The hardware class keeps the
+    /// negative and the old floor as before.
     #[test]
-    fn host_delay_filter_drops_impossible_delays_and_finds_a_risen_floor() {
+    fn host_delay_filter_drops_impossible_and_old_delays_and_finds_a_risen_floor() {
+        // One exchange per 200 ms.
+        let clock = core::cell::Cell::new(Instant::ZERO);
         let mut noise = Noise(0x9e37_79b9_7f4a_7c15);
-        let mut means = |floor| floor + noise.below(150_000);
+        // Pushes `n` trusted measurements of `floor` + U(0, `jitter`).
+        // Returns the 1-based count at which the window restarted.
+        let mut push = |filter: &mut DelayFilter, n: usize, floor: i128, jitter: u64| {
+            (1..=n).find(|_| {
+                clock.set(clock.get().saturating_add(Duration::from_millis(200)));
+                filter.push(floor + noise.below(jitter), true, true, clock.get())
+            })
+        };
         let mut filter = DelayFilter::default();
-        for _ in 0..DELAY_WINDOW * HOST_DELAY_BLOCK {
-            assert!(!filter.push(means(60_000), true, true));
-        }
+        assert_eq!(push(&mut filter, 1_100, 60_000, 150_000), None);
         let floor = filter.mean_path_delay();
         assert!(floor < 61_000, "{floor} ns");
-        assert!(!filter.push(-5_000_000, true, true));
+        assert!(!filter.push(-5_000_000, true, true, clock.get()));
         assert_eq!(filter.mean_path_delay(), floor);
-        for high in [true, false] {
-            for _ in 0..HOST_DELAY_BLOCK {
-                let floor = if high { 360_000 } else { 60_000 };
-                assert!(!filter.push(means(floor), true, true));
-            }
-        }
-        assert!(filter.mean_path_delay() < 61_000);
-        let rose = (1..=3 * HOST_DELAY_BLOCK).find(|_| filter.push(means(360_000), true, true));
-        assert_eq!(rose, Some(2 * HOST_DELAY_BLOCK));
+        assert_eq!(push(&mut filter, RISE_RUN - 1, 360_000, 1), None);
+        assert_eq!(push(&mut filter, 1, floor, 1), None);
+        assert_eq!(push(&mut filter, 20, floor, 150_000), None);
+        assert_eq!(filter.mean_path_delay(), floor);
+        assert_eq!(
+            push(&mut filter, 2 * RISE_RUN, 360_000, 150_000),
+            Some(RISE_RUN)
+        );
         assert!(filter.mean_path_delay() >= 360_000);
+        assert!(!filter.refresh(clock.get()));
+        assert_eq!(
+            push(&mut filter, FLOOR_SETTLE - RISE_RUN - 1, 360_000, 150_000),
+            None
+        );
+        assert!(!filter.refresh(clock.get()));
+        assert_eq!(push(&mut filter, 1, 360_000, 150_000), None);
+        assert!(filter.refresh(clock.get()));
+
+        let mut filter = DelayFilter::default();
+        assert_eq!(push(&mut filter, 100, 60_000, 1), None);
+        let timeout = usize::try_from(FLOOR_TIMEOUT.as_millis() / 200).unwrap();
+        assert_eq!(push(&mut filter, 2 * timeout, 140_000, 1), Some(timeout));
+        assert_eq!(filter.mean_path_delay(), 140_000);
+        let confirmed = clock.get();
+        assert!(filter.refresh(confirmed));
+        assert!(filter.refresh(
+            confirmed.saturating_add(FLOOR_TIMEOUT.saturating_sub(Duration::from_millis(1)))
+        ));
+        assert!(!filter.refresh(confirmed.saturating_add(FLOOR_TIMEOUT)));
+        assert_eq!(filter.mean_path_delay(), 140_000);
+        assert!(filter.refresh(confirmed.saturating_add(DELAY_AGE)));
+        assert_eq!(
+            filter.mean_path_delay(),
+            140_000,
+            "the median of the last 8"
+        );
 
         let mut hardware = DelayFilter::default();
         for _ in 0..DELAY_WINDOW {
-            assert!(!hardware.push(means(60_000), true, false));
+            assert!(!hardware.push(60_000 + noise.below(150_000), true, false, Instant::ZERO));
         }
-        assert!(!hardware.push(-5_000_000, true, false));
+        assert!(!hardware.push(-5_000_000, true, false, Instant::ZERO));
         for _ in 0..DELAY_WINDOW - 1 {
-            assert!(!hardware.push(means(360_000), true, false));
+            assert!(!hardware.push(360_000 + noise.below(150_000), true, false, Instant::ZERO));
         }
         assert_eq!(hardware.mean_path_delay(), -5_000_000);
     }
@@ -1015,7 +1197,7 @@ mod tests {
             servo.integral = 0;
             let r = 60_000 + jitter();
             servo.push_reverse(n * T + 60_000_000, r);
-            filter.push(i128::midpoint(q, r), true, false);
+            filter.push(i128::midpoint(q, r), true, false, at(n));
             if n >= start {
                 sum += servo.offset(filter.mean_path_delay()).unwrap();
             }
