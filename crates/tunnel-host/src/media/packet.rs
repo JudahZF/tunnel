@@ -21,7 +21,9 @@
 //!
 //! A change of owner is counted. The backend has no samples from before it
 //! took over. The CPU receiver keeps every sample that it accepted, so
-//! after a switch back it presents them.
+//! after a switch back it presents them; with a backend that keeps its
+//! flows ([`PacketRx::keeps_ownership`]) it keeps only those that a CPU
+//! cycle can present.
 
 use std::fmt;
 use std::num::NonZeroU8;
@@ -54,9 +56,9 @@ pub enum RxBackend {
 /// flow comes at most once: the receiver merged the A/B copies.
 #[derive(Clone, Copy, Debug)]
 pub struct RxPacket<'a> {
-    /// The UDP payload, unchanged. It borrows the media driver's receive
-    /// buffer, which the datagram was copied into from the socket's ring,
-    /// for this call only: copy what you keep.
+    /// The UDP payload, unchanged. It borrows the socket reader's ring (the
+    /// media driver's receive buffer for a datagram that wraps the ring's
+    /// end) for this call only: copy what you keep.
     pub datagram: &'a [u8],
     /// The common header. Generation, alignment, length and arrival time
     /// passed the drop rules of `map`.
@@ -170,6 +172,21 @@ pub trait PacketRx: Send {
     /// How the network thread feeds the backend.
     fn cadence(&self) -> Cadence {
         Cadence::default()
+    }
+
+    /// True when the backend presents the datagrams that it owns until a
+    /// committed table gives them back: [`Self::cycle`] never reports
+    /// [`Health::Fault`] and [`RxControl::commit`] arms every table that it
+    /// owns. The CPU receiver then judges those datagrams without storing
+    /// their samples ([`tunnel_media::Receiver::judge`]) while no CPU cycle
+    /// can present them: the current table is the backend's and no
+    /// committed next table is the CPU's. A switch back that breaks the
+    /// promise (a fault, a failed arming) or a CPU table committed less
+    /// than L + N samples before its T presents zeros where nothing was
+    /// stored, as a switch to the backend does. Read once, when the media
+    /// driver binds its media sockets.
+    fn keeps_ownership(&self) -> bool {
+        false
     }
 }
 

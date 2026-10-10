@@ -61,6 +61,7 @@ fn lock(seen: &Mutex<Seen>) -> MutexGuard<'_, Seen> {
 struct Backend {
     seen: Arc<Mutex<Seen>>,
     admit: Admit,
+    keeps: bool,
 }
 
 impl PacketRx for Backend {
@@ -93,6 +94,10 @@ impl PacketRx for Backend {
             invalid: BACKEND_INVALID,
             ..DeviceCounters::default()
         }
+    }
+
+    fn keeps_ownership(&self) -> bool {
+        self.keeps
     }
 }
 
@@ -208,6 +213,11 @@ struct Rig {
 
 impl Rig {
     fn new(admit: Admit) -> Self {
+        Self::with(admit, false)
+    }
+
+    /// With a backend that keeps its flows when `keeps`.
+    fn with(admit: Admit, keeps: bool) -> Self {
         let net = SimNet::new(5);
         let host = add_host(&net, 1);
         let mut view = net.view(host, Waker::noop().clone());
@@ -235,6 +245,7 @@ impl Rig {
             Box::new(Backend {
                 seen: Arc::clone(&seen),
                 admit,
+                keeps,
             }),
         )
         .unwrap();
@@ -469,11 +480,13 @@ fn queued_datagrams_keep_their_receive_mapping_across_rate_and_step() {
 /// T to the CPU receiver, which presents them L later. The receiver judged
 /// the backend's flow too, so from T the CPU presents its last samples
 /// until the new table's samples start at T + L. The switch is counted.
+/// A backend that keeps its flows changes none of it: with a CPU table
+/// committed before T the receiver stores the backend's samples too.
 #[test]
 fn the_owner_switches_by_timestamp_at_t_and_the_cpu_takes_unsupported_layouts() {
     let t = FIRST + 480;
-    for fallback in [false, true] {
-        let mut rig = Rig::new(Admit::Queued);
+    for (fallback, keeps) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut rig = Rig::with(Admit::Queued, keeps);
         rig.handle
             .commit_with(&first_table(), MediaTime(0), RxBackend::Packet)
             .unwrap();

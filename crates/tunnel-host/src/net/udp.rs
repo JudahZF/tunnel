@@ -19,7 +19,7 @@ use tunnel_types::{Dscp, Instant, Path};
 
 use self::links::Link;
 pub use self::reader::reader_diagnostics;
-use self::reader::{Counters, Options, Reader};
+use self::reader::{Counters, Options, Popped, Reader};
 use super::{
     BatchSpec, BindAt, BindSpec, DrainWatermark, Interfaces, MAX_DATAGRAM, Memberships, Net,
     NetError, ReaderStats, Received, SocketId,
@@ -233,6 +233,29 @@ impl UdpNet {
             .ok_or(NetError::UnknownSocket(socket))
     }
 
+    /// The reader of `socket` whose next datagram arrived by `until`, the
+    /// main one before the groups', and the socket's path. Takes over the
+    /// groups that [`Net::memberships`] joined.
+    fn due_reader(
+        &mut self,
+        socket: SocketId,
+        until: Instant,
+    ) -> Result<(Option<Path>, Option<&mut Reader>), NetError> {
+        let bound = self.socket_mut(socket)?;
+        bound.take_group_changes();
+        let due = |reader: &Reader| reader.next_arrival().is_some_and(|at| at <= until);
+        let reader = if due(&bound.main) {
+            Some(&mut bound.main)
+        } else {
+            bound
+                .groups
+                .iter_mut()
+                .map(|(_, reader)| reader)
+                .find(|reader| due(reader))
+        };
+        Ok((bound.path, reader))
+    }
+
     fn bind_socket(&mut self, spec: BindSpec, ptp: Option<PtpClock>) -> Result<SocketId, NetError> {
         let (path, address) = match spec.at {
             BindAt::Path(path) => (
@@ -294,6 +317,18 @@ impl UdpNet {
 /// The ring slots of a reader: a socket that wakes its driver per
 /// datagram is read soon; a media socket, read per cycle or per drain,
 /// holds a late cycle of every flow.
+/// A datagram that a reader of a socket on `path` popped.
+fn received_on(path: Option<Path>, (len, from, at, mapping): Popped) -> Received {
+    Received {
+        len,
+        from,
+        at,
+        path,
+        dscp: None,
+        mapping,
+    }
+}
+
 fn slots(wake: bool, batch: Option<BatchSpec>, group: bool) -> usize {
     match (is_media(wake, batch), group) {
         (false, _) => WAKE_SLOTS,
@@ -428,27 +463,23 @@ impl Net for UdpNet {
         buf: &mut [u8],
         until: Instant,
     ) -> Result<Option<Received>, NetError> {
-        let bound = self.socket_mut(socket)?;
-        bound.take_group_changes();
-        let path = bound.path;
-        let due = |reader: &Reader| reader.next_arrival().is_some_and(|at| at <= until);
-        let reader = if due(&bound.main) {
-            Some(&mut bound.main)
-        } else {
-            bound
-                .groups
-                .iter_mut()
-                .map(|(_, reader)| reader)
-                .find(|reader| due(reader))
-        };
+        let (path, reader) = self.due_reader(socket, until)?;
         let received = reader.and_then(|reader| reader.pop_into(buf));
-        Ok(received.map(|(len, from, at, mapping)| Received {
-            len,
-            from,
-            at,
-            path,
-            dscp: None,
-            mapping,
+        Ok(received.map(|popped| received_on(path, popped)))
+    }
+
+    /// Lends a datagram that lies whole in its reader's ring; copies only
+    /// one that wraps the ring's end.
+    fn recv_until_with(
+        &mut self,
+        socket: SocketId,
+        buf: &mut [u8],
+        until: Instant,
+        take: &mut dyn FnMut(&Received, &[u8]),
+    ) -> Result<bool, NetError> {
+        let (path, reader) = self.due_reader(socket, until)?;
+        Ok(reader.is_some_and(|reader| {
+            reader.pop_with(buf, |popped, bytes| take(&received_on(path, popped), bytes))
         }))
     }
 

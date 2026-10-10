@@ -189,6 +189,7 @@ enum Event {
     Cycle(RxCycle),
 }
 
+/// A backend that records what it sees.
 struct Recorder {
     events: Arc<Mutex<Vec<Event>>>,
     cadence: Cadence,
@@ -230,6 +231,12 @@ impl PacketRx for Recorder {
 
     fn cadence(&self) -> Cadence {
         self.cadence
+    }
+
+    /// It never faults and the tests give it no CPU table: the receiver
+    /// judges its flows without storing their samples.
+    fn keeps_ownership(&self) -> bool {
+        true
     }
 }
 

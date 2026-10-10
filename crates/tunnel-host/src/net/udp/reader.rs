@@ -356,6 +356,33 @@ impl Reader {
         Some((len, slot.from, slot.at, slot.mapping))
     }
 
+    /// Lends the next queued datagram to `take`, then releases its slot:
+    /// straight from the ring when its bytes lie whole there, else copied
+    /// into `buf` (one that wraps the ring's end). False when none is
+    /// queued. Never blocks and makes no system call.
+    pub(super) fn pop_with(&mut self, buf: &mut [u8], take: impl FnOnce(Popped, &[u8])) -> bool {
+        let Ok(&slot) = self.ring.peek() else {
+            return false;
+        };
+        let Ok(bytes) = self.bytes.read_chunk(slot.len) else {
+            return false;
+        };
+        let len = slot.len.min(buf.len());
+        let popped = (len, slot.from, slot.at, slot.mapping);
+        match bytes.as_slices() {
+            (whole, []) => take(popped, &whole[..len]),
+            (first, second) => {
+                let head = len.min(first.len());
+                buf[..head].copy_from_slice(&first[..head]);
+                buf[head..len].copy_from_slice(&second[..len - head]);
+                take(popped, &buf[..len]);
+            }
+        }
+        bytes.commit_all();
+        let _ = self.ring.pop();
+        true
+    }
+
     /// The receive timestamp of the next queued datagram.
     pub(super) fn next_arrival(&self) -> Option<Instant> {
         self.ring.peek().ok().map(|slot| slot.at)
@@ -837,6 +864,7 @@ mod tests {
             drained: None,
         };
         let mut ordinal = 0_u8;
+        let (mut lent, mut copies) = (0, 0);
         assert_eq!(reader.pop_into(&mut []), None);
         // The byte ring holds 3 × MAX_DATAGRAM: these lengths wrap it at
         // many offsets.
@@ -865,9 +893,25 @@ mod tests {
                 assert_eq!(queue.slots.slots(), 3);
                 assert_eq!(queue.bytes.slots(), 3 * MAX_DATAGRAM);
                 assert_eq!(reader.pop_into(&mut buffer), None);
+                // The same datagram again, lent: from the ring unless it
+                // wraps the ring's end, then from the buffer.
+                assert!(queue.push(from, at, mapping, &data[..payload_len]));
+                let range = buffer.as_ptr_range();
+                assert!(reader.pop_with(&mut buffer, |popped, bytes| {
+                    assert_eq!(popped, (len, from, at, mapping));
+                    assert_eq!(bytes, &data[..len]);
+                    if len > 0 {
+                        let in_buffer = range.contains(&bytes.as_ptr());
+                        *if in_buffer { &mut copies } else { &mut lent } += 1;
+                    }
+                }));
+                assert_eq!(queue.slots.slots(), 3);
+                assert_eq!(queue.bytes.slots(), 3 * MAX_DATAGRAM);
+                assert!(!reader.pop_with(&mut buffer, |_, _| panic!("nothing queued")));
                 ordinal += 1;
             }
         }
+        assert!(lent > 0 && copies > 0, "lent {lent}, copied {copies}");
     }
 
     /// A full ring refuses a datagram without touching the queued ones.

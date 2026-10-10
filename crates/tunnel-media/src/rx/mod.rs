@@ -447,6 +447,21 @@ impl Receiver {
     ///
     /// Never allocates and never panics.
     pub fn receive(&mut self, datagram: &[u8], arrival: &Arrival) -> Disposition {
+        self.receive_storing(datagram, arrival, true)
+    }
+
+    /// Judges and counts one datagram exactly as [`Self::receive`] does,
+    /// with the same disposition, counters, margins, slot records and lost
+    /// decisions, but stores no sample: what this receiver presents of the
+    /// slot reads as missing. For a host whose presentation of the slot
+    /// comes from elsewhere (a packet backend).
+    ///
+    /// Never allocates and never panics.
+    pub fn judge(&mut self, datagram: &[u8], arrival: &Arrival) -> Disposition {
+        self.receive_storing(datagram, arrival, false)
+    }
+
+    fn receive_storing(&mut self, datagram: &[u8], arrival: &Arrival, store: bool) -> Disposition {
         let disposition = match MediaHeader::decode(datagram) {
             Ok(header) => {
                 if header.path != arrival.interface {
@@ -454,7 +469,7 @@ impl Receiver {
                 }
                 let timing = self.timing;
                 match self.get_mut(header.flow) {
-                    Some(flow) => flow.receive(&header, datagram, arrival, timing),
+                    Some(flow) => flow.receive(&header, datagram, arrival, timing, store),
                     None => Disposition::UnknownFlow,
                 }
             }
@@ -1364,6 +1379,101 @@ mod tests {
         assert_eq!(lost(&rx), 2);
         let counters = rx.flow(flow_id(1)).unwrap().counters();
         assert_eq!((counters.received, counters.late), (3, 2));
+    }
+
+    /// [`Receiver::judge`] decides, counts and moves time on exactly as
+    /// [`Receiver::receive`] (drop rules, A/B merge, margins, lost
+    /// decisions, map releases across a commit) and stores no sample: the
+    /// same entries present, every sample missing.
+    #[test]
+    fn judge_decides_as_receive_without_storing() {
+        let t = BASE + 240;
+        let mut new = rx_flow(1, 1, PacketTime::N12, 2, 16);
+        new.map = vec![RxMap {
+            position: 1,
+            sink: sink(7),
+        }];
+        let [mut stored, mut judged] = [receiver(), receiver()];
+        for rx in [&mut stored, &mut judged] {
+            rx.commit(&rx_flow(1, 0, PacketTime::N3, 1, 16), MediaTime(0))
+                .unwrap();
+            rx.commit(&new, MediaTime(t)).unwrap();
+        }
+        let old = |path, t0| datagram(1, 0, path, t0, PacketTime::N3, 1);
+        let script = [
+            (old(Path::A, t - 24), at(t - 21, 0)),
+            (old(Path::B, t - 24), at(t - 20, 0)),
+            (old(Path::A, t - 21), at(t - 30, 0)),
+            (old(Path::A, t - 20), at(t - 17, 0)),
+            (
+                datagram(1, 1, Path::A, t - 18, PacketTime::N3, 1),
+                at(t - 15, 0),
+            ),
+            (
+                datagram(9, 0, Path::A, t - 18, PacketTime::N3, 1),
+                at(t - 15, 0),
+            ),
+            (old(Path::B, t - 18), at(t - 15, 0)),
+            // Slot t − 15 never comes.
+            (old(Path::A, t - 12), at(t - 12 + 32, 0)),
+            (old(Path::A, t - 9), at(t - 9 + 32, 1)),
+            (old(Path::A, t - 6), at(t - 3, 0)),
+            (old(Path::A, t - 3), at(t, 0)),
+            (datagram(1, 1, Path::A, t, PacketTime::N12, 2), at(t, 0)),
+            (
+                datagram(1, 1, Path::A, t + 12, PacketTime::N12, 2),
+                at(t + 12, 0),
+            ),
+        ];
+        let mut dispositions = Vec::new();
+        for (bytes, time) in &script {
+            let arrival = arrival(*time, Path::A);
+            let disposition = stored.receive(bytes, &arrival);
+            assert_eq!(judged.judge(bytes, &arrival), disposition);
+            dispositions.push(disposition);
+        }
+        for expected in [
+            Disposition::Accepted,
+            Disposition::Duplicate,
+            Disposition::Invalid(Invalid::Early),
+            Disposition::Invalid(Invalid::Misaligned),
+            Disposition::WrongGeneration,
+            Disposition::UnknownFlow,
+            Disposition::Late,
+        ] {
+            assert!(dispositions.contains(&expected), "{expected:?}");
+        }
+
+        let mut audible = false;
+        for presentation in t - 24 + 16..t + 24 + 16 {
+            let samples = presented(&stored, presentation);
+            let missing = presented(&judged, presentation);
+            assert_eq!(
+                missing,
+                samples
+                    .iter()
+                    .map(|&(channel, _)| (channel, Sample::ZERO))
+                    .collect::<Vec<_>>()
+            );
+            audible |= samples.iter().any(|&(_, sample)| sample != Sample::ZERO);
+        }
+        assert!(audible, "the stored receiver presents samples");
+
+        let flow = |rx: &Receiver| {
+            let flow = rx.flow(flow_id(1)).unwrap();
+            (flow.counters(), flow.min_margin())
+        };
+        for time in (t..t + 160).step_by(7) {
+            let mut released = [0, 0];
+            stored.advance_retiring(at(time, 0), &mut |_| released[0] += 1);
+            judged.advance_retiring(at(time, 0), &mut |_| released[1] += 1);
+            assert_eq!(released[0], released[1], "releases at {time}");
+            assert_eq!(stored.counters(), judged.counters());
+            assert_eq!(flow(&stored), flow(&judged), "flow at {time}");
+            assert_eq!(stored.next_deadline(), judged.next_deadline());
+        }
+        let (counters, _) = flow(&stored);
+        assert!(counters.lost > 0 && counters.late == 2 && counters.duplicate == 1);
     }
 
     /// [WIRE-26]: a commit that comes after the lost decisions passed T

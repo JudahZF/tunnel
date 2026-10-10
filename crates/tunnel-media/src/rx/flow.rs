@@ -515,13 +515,15 @@ impl RxFlow {
     }
 
     /// Applies drop rule steps 4 to 10 to a datagram whose header decoded
-    /// ([WIRE-28], [AB-09], [TIME-44] to [TIME-46]).
+    /// ([WIRE-28], [AB-09], [TIME-44] to [TIME-46]). With `store`, an
+    /// accepted packet's samples go into the ring.
     pub(super) fn receive(
         &mut self,
         header: &MediaHeader,
         datagram: &[u8],
         arrival: &Arrival,
         timing: Timing,
+        store: bool,
     ) -> Disposition {
         let timestamp = header.timestamp;
         // Step 4: a map applies to the timestamp.
@@ -601,7 +603,7 @@ impl RxFlow {
             record.seen = true;
         }
         let frame_len = BYTES_PER_SAMPLE * usize::from(channels);
-        if let Some(payload) = datagram.get(MEDIA_HEADER_LEN..) {
+        if store && let Some(payload) = datagram.get(MEDIA_HEADER_LEN..) {
             self.ring.write(timestamp.0, frame_len, payload);
         }
         self.counters.received += 1;

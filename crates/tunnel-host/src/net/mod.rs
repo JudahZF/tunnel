@@ -381,6 +381,27 @@ pub trait Net {
         until: Instant,
     ) -> Result<Option<Received>, NetError>;
 
+    /// As [`Self::recv_until`], but hands the datagram to `take`: lent
+    /// from where the net holds it when it can, else copied into `buf`.
+    /// False when no datagram arrived by `until`. The default copies.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::recv_until`].
+    fn recv_until_with(
+        &mut self,
+        socket: SocketId,
+        buf: &mut [u8],
+        until: Instant,
+        take: &mut dyn FnMut(&Received, &[u8]),
+    ) -> Result<bool, NetError> {
+        let Some(received) = self.recv_until(socket, buf, until)? else {
+            return Ok(false);
+        };
+        take(&received, &buf[..received.len]);
+        Ok(true)
+    }
+
     /// For a socket with a batched reader ([`BindSpec::batch`]): every
     /// datagram of the socket and of its multicast groups that was stamped
     /// at or before the returned time can be read now. It is the minimum
