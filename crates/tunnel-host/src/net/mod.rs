@@ -189,8 +189,15 @@ impl DrainWatermark {
 
 /// The counters of the reader threads of one socket and its group sockets
 /// ([`Net::reader_stats`]). Every counted datagram is lost or relabelled,
-/// so each counter other than `drains` and `wide_offsets` must stay 0 in a
-/// clean run.
+/// so each counter other than `drains`, `wide_offsets` and `clamped` must
+/// stay 0 in a clean run.
+///
+/// The `max_*` fields are peaks of the batched readers, not counters: each
+/// read of the stats takes them, so they cover the time since the previous
+/// read of the same stats (per socket, or per process for
+/// [`udp::reader_diagnostics`]). They show where a delivery hole was:
+/// before the kernel's receive stamp (`max_stamp_gap_ns`) or in the reader
+/// (`max_wake_late_ns`, `max_drain_ns`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ReaderStats {
     /// Drains of the batched readers.
@@ -218,6 +225,28 @@ pub struct ReaderStats {
     /// batched reader kept its last narrow sample. No datagram is lost or
     /// relabelled by it.
     pub wide_offsets: u64,
+    /// Datagrams of the batched readers whose converted kernel stamp was
+    /// later than the host clock read after the `recvmmsg` that took them,
+    /// so the reader cut it to that read: a conversion error, by at most
+    /// [`Self::max_clamp_ns`]. Relabelled, not lost.
+    pub clamped: u64,
+    /// The longest drain: from its start to the host clock read after its
+    /// last batch, in ns. Peak since the last read.
+    pub max_drain_ns: u64,
+    /// The latest wake of a batched reader after its grid tick, in ns; a
+    /// wake later than a period also counts `missed_ticks`. Peak since the
+    /// last read.
+    pub max_wake_late_ns: u64,
+    /// The largest cut of a [`Self::clamped`] stamp, in ns. Peak since the
+    /// last read.
+    pub max_clamp_ns: u64,
+    /// The largest gap between the kernel stamps of two datagrams that one
+    /// batched reader read one after the other, in ns. Peak since the last
+    /// read.
+    pub max_stamp_gap_ns: u64,
+    /// `CLOCK_MONOTONIC` in ns at the start of the last drain that woke too
+    /// late for a grid tick ([`Self::missed_ticks`]); 0 before the first.
+    pub last_missed_tick_ns: u64,
     /// The receive buffer of the socket as the OS reports it; 0 when the
     /// net did not set it.
     pub receive_buffer: usize,

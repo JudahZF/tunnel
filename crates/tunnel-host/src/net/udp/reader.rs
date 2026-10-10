@@ -8,8 +8,8 @@
 //!   `poll`, reads with `recvmmsg` and takes the kernel's receive stamp.
 //! - Batched ([`BatchSpec`], Linux): it wakes on an absolute grid, drains
 //!   the socket with `recvmmsg` without waiting, converts the kernel's
-//!   `CLOCK_REALTIME` stamps to the host clock, and publishes a
-//!   [`DrainWatermark`]. The clock reads cost a system call on the board,
+//!   `CLOCK_REALTIME` stamps to the host clock (never later than the read
+//!   that took them), and publishes a [`DrainWatermark`]. The clock reads cost a system call on the board,
 //!   so it reads the clocks a few times per drain, not per datagram.
 //!
 //! Each slot of the ring ([`tunnel_os::ring`]) has a window of
@@ -86,6 +86,13 @@ pub(super) struct Counters {
     too_long: AtomicU64,
     recv_errors: AtomicU64,
     wide_offsets: AtomicU64,
+    clamped: AtomicU64,
+    // Peaks since the last read ([`ReaderStats`]).
+    max_drain_ns: AtomicU64,
+    max_wake_late_ns: AtomicU64,
+    max_clamp_ns: AtomicU64,
+    max_stamp_gap_ns: AtomicU64,
+    last_missed_tick_ns: AtomicU64,
     receive_buffer: AtomicUsize,
 }
 
@@ -100,12 +107,19 @@ static TOTALS: Counters = Counters {
     too_long: AtomicU64::new(0),
     recv_errors: AtomicU64::new(0),
     wide_offsets: AtomicU64::new(0),
+    clamped: AtomicU64::new(0),
+    max_drain_ns: AtomicU64::new(0),
+    max_wake_late_ns: AtomicU64::new(0),
+    max_clamp_ns: AtomicU64::new(0),
+    max_stamp_gap_ns: AtomicU64::new(0),
+    last_missed_tick_ns: AtomicU64::new(0),
     receive_buffer: AtomicUsize::new(0),
 };
 
 /// The reader counters of the whole process, cumulative since it started
 /// ([`ReaderStats`]); `receive_buffer` is that of the last media socket
-/// bound. Each counter is atomic; the set is not one snapshot.
+/// bound. It takes the `max_*` peaks: they cover the time since the
+/// previous call. Each counter is atomic; the set is not one snapshot.
 pub fn reader_diagnostics() -> ReaderStats {
     TOTALS.snapshot()
 }
@@ -119,13 +133,28 @@ impl Counters {
         }
     }
 
+    /// Raises one peak of the socket and of the process total to `value`.
+    /// A clean run rarely moves a peak, so a load comes first: it is
+    /// cheaper than the read-modify-write on the board.
+    fn raise(&self, peak: fn(&Self) -> &AtomicU64, value: u64) {
+        for counters in [self, &TOTALS] {
+            let peak = peak(counters);
+            if value > peak.load(Ordering::Relaxed) {
+                peak.fetch_max(value, Ordering::Relaxed);
+            }
+        }
+    }
+
     pub(super) fn set_receive_buffer(&self, size: usize) {
         self.receive_buffer.store(size, Ordering::Relaxed);
         TOTALS.receive_buffer.store(size, Ordering::Relaxed);
     }
 
+    /// Reads the counters and takes the `max_*` peaks: each one covers the
+    /// time since the previous read and starts again at 0.
     pub(super) fn snapshot(&self) -> ReaderStats {
         let read = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
+        let take = |peak: &AtomicU64| peak.swap(0, Ordering::Relaxed);
         ReaderStats {
             drains: read(&self.drains),
             missed_ticks: read(&self.missed_ticks),
@@ -135,6 +164,12 @@ impl Counters {
             too_long: read(&self.too_long),
             recv_errors: read(&self.recv_errors),
             wide_offsets: read(&self.wide_offsets),
+            clamped: read(&self.clamped),
+            max_drain_ns: take(&self.max_drain_ns),
+            max_wake_late_ns: take(&self.max_wake_late_ns),
+            max_clamp_ns: take(&self.max_clamp_ns),
+            max_stamp_gap_ns: take(&self.max_stamp_gap_ns),
+            last_missed_tick_ns: read(&self.last_missed_tick_ns),
             receive_buffer: self.receive_buffer.load(Ordering::Relaxed),
         }
     }
@@ -586,11 +621,15 @@ impl Read {
             }
             let (start, mapping) = capture(&*self.clock, self.ptp.as_ref());
             let now = start.as_nanos();
-            let missed = now.saturating_sub(tick) / period;
+            let late = now.saturating_sub(tick);
+            let missed = late / period;
             if missed > 0 {
                 self.counters.add(|c| &c.missed_ticks, missed);
                 offset = offset_at(start);
+                let monotonic = u64::try_from(i128::from(now) + offset).unwrap_or(0);
+                self.counters.raise(|c| &c.last_missed_tick_ns, monotonic);
             }
+            self.counters.raise(|c| &c.max_wake_late_ns, late);
             tick = (now / period).saturating_add(1).saturating_mul(period);
             let complete = drain.run(&mut self, start, mapping);
             self.counters.add(|c| &c.drains, 1);
@@ -689,6 +728,9 @@ struct Drain {
     steps: Option<u32>,
     /// The last stamp handed over: stamps never go back.
     last: Instant,
+    /// The kernel stamp of the last datagram read, for
+    /// [`ReaderStats::max_stamp_gap_ns`].
+    kernel: Option<Duration>,
 }
 
 #[cfg(target_os = "linux")]
@@ -699,13 +741,15 @@ impl Drain {
             offset: Offset::default(),
             steps: capture(clock, ptp).1.map(|mapping| mapping.steps),
             last: Instant::ZERO,
+            kernel: None,
         }
     }
 
     /// Drains the socket of `read` into its ring, as of drain start
     /// `start` with `mapping` current at it. True when the socket was
     /// empty at the end, so the watermark may move. A failed receive
-    /// leaves the socket's queue unknown: false.
+    /// leaves the socket's queue unknown: false. Then it raises the peaks
+    /// of the drain ([`ReaderStats`]).
     fn run(&mut self, read: &mut Read, start: Instant, mapping: Option<ClockMapping>) -> bool {
         let counters = &*read.counters;
         let sample = |at: Instant| {
@@ -717,74 +761,103 @@ impl Drain {
         };
         let drain = self.offset.drain(sample(start));
         let reference = std::mem::replace(&mut self.steps, mapping.map(|mapping| mapping.steps));
-        // `recvmmsg` calls per drain: room for a full ring of datagrams. A
-        // drain that ends here leaves datagrams queued.
-        for _ in 0..read.queue.capacity().div_ceil(tunnel_os::batch::BATCH) {
-            let taken = match read.queue.receive(&read.socket, &mut self.messages) {
-                Ok(taken) => taken,
-                Err(error) if is_per_datagram(&error) => continue,
-                Err(_) => {
-                    counters.add(|c| &c.recv_errors, 1);
-                    return false;
+        // The read after the last batch, and what the stamps showed.
+        let mut end = start;
+        let (mut clamped, mut max_clamp, mut max_gap) = (0, 0, Duration::ZERO);
+        let complete = 'drain: {
+            // `recvmmsg` calls per drain: room for a full ring of datagrams.
+            // A drain that ends here leaves datagrams queued.
+            for _ in 0..read.queue.capacity().div_ceil(tunnel_os::batch::BATCH) {
+                let taken = match read.queue.receive(&read.socket, &mut self.messages) {
+                    Ok(taken) => taken,
+                    Err(error) if is_per_datagram(&error) => continue,
+                    Err(_) => {
+                        counters.add(|c| &c.recv_errors, 1);
+                        break 'drain false;
+                    }
+                };
+                if taken == 0 {
+                    break 'drain true;
                 }
-            };
-            if taken == 0 {
-                return true;
-            }
-            // Bracket the batch: the mapping and the clock offset after it.
-            let (after, mapping) = capture(&*read.clock, read.ptp.as_ref());
-            let after_offset = sample(after);
-            let steps = mapping.map(|mapping| mapping.steps);
-            if reference
-                .zip(steps)
-                .is_some_and(|(before, after)| before != after)
-            {
-                counters.add(|c| &c.stale_steps, taken as u64);
-            } else {
-                // The offset of the batch's stamps, unless it jumped around
-                // them or the reader has no sample yet.
-                let offset = drain.and_then(|(offset, jumped_at_start)| {
-                    let jumped = jumped_at_start
-                        || after_offset.is_some_and(|sample| is_jump(offset, sample));
-                    (!jumped).then_some(offset)
-                });
-                for (index, message) in self.messages[..taken].iter().enumerate() {
-                    if !read.queue.had_room(index) {
-                        counters.add(|c| &c.ring_full, 1);
-                        continue;
-                    }
-                    if message.truncated {
-                        counters.add(|c| &c.too_long, 1);
-                        continue;
-                    }
-                    let Some(from) = message.from else {
-                        continue;
-                    };
-                    let at = message.stamp.zip(offset).map_or_else(
-                        || {
-                            counters.add(|c| &c.stamp_fallback, 1);
-                            start
-                        },
-                        |(stamp, offset)| host_time(stamp, offset),
-                    );
-                    // A kernel stamp is before the drain start unless the
-                    // datagram arrived during the drain or the conversion
-                    // erred; it is never later than the watermark source.
-                    let at = at.min(start).max(self.last);
-                    self.last = at;
-                    if !read
-                        .queue
-                        .keep(index, message.len, Slot { from, at, mapping })
-                    {
-                        counters.add(|c| &c.ring_full, 1);
+                // Bracket the batch: the mapping and the clock offset after it.
+                let (after, mapping) = capture(&*read.clock, read.ptp.as_ref());
+                end = after;
+                let after_offset = sample(after);
+                let steps = mapping.map(|mapping| mapping.steps);
+                if reference
+                    .zip(steps)
+                    .is_some_and(|(before, after)| before != after)
+                {
+                    counters.add(|c| &c.stale_steps, taken as u64);
+                } else {
+                    // The offset of the batch's stamps, unless it jumped
+                    // around them or the reader has no sample yet.
+                    let offset = drain.and_then(|(offset, jumped_at_start)| {
+                        let jumped = jumped_at_start
+                            || after_offset.is_some_and(|sample| is_jump(offset, sample));
+                        (!jumped).then_some(offset)
+                    });
+                    for (index, message) in self.messages[..taken].iter().enumerate() {
+                        if let Some(stamp) = message.stamp
+                            && let Some(previous) = self.kernel.replace(stamp)
+                        {
+                            max_gap = max_gap.max(stamp.saturating_sub(previous));
+                        }
+                        if !read.queue.had_room(index) {
+                            counters.add(|c| &c.ring_full, 1);
+                            continue;
+                        }
+                        if message.truncated {
+                            counters.add(|c| &c.too_long, 1);
+                            continue;
+                        }
+                        let Some(from) = message.from else {
+                            continue;
+                        };
+                        let at = message.stamp.zip(offset).map_or_else(
+                            || {
+                                counters.add(|c| &c.stamp_fallback, 1);
+                                start
+                            },
+                            |(stamp, offset)| host_time(stamp, offset),
+                        );
+                        // The kernel stamped the datagram before this read
+                        // returned it, so only a conversion error puts its
+                        // stamp after `after`. A datagram that arrived while
+                        // the drain read keeps its stamp: it is after the
+                        // watermark, so it waits for the next drain, and it
+                        // is never early.
+                        if at > after {
+                            clamped += 1;
+                            max_clamp = max_clamp.max(at.as_nanos() - after.as_nanos());
+                        }
+                        let at = at.min(after).max(self.last);
+                        self.last = at;
+                        if !read
+                            .queue
+                            .keep(index, message.len, Slot { from, at, mapping })
+                        {
+                            counters.add(|c| &c.ring_full, 1);
+                        }
                     }
                 }
+                if taken < tunnel_os::batch::BATCH {
+                    break 'drain true;
+                }
             }
-            if taken < tunnel_os::batch::BATCH {
-                return true;
-            }
-        }
-        false
+            false
+        };
+        counters.add(|c| &c.clamped, clamped);
+        counters.raise(|c| &c.max_clamp_ns, max_clamp);
+        counters.raise(
+            |c| &c.max_stamp_gap_ns,
+            u64::try_from(max_gap.as_nanos()).unwrap_or(u64::MAX),
+        );
+        counters.raise(
+            |c| &c.max_drain_ns,
+            end.as_nanos().saturating_sub(start.as_nanos()),
+        );
+        complete
     }
 }
 
@@ -1102,6 +1175,91 @@ mod tests {
             "{at:?} after the send at {sent:?}"
         );
         assert_eq!(counters.snapshot().stamp_fallback, 0);
+    }
+
+    /// Datagrams that arrive while a drain reads keep their kernel stamps:
+    /// a stamp is cut at the read that took it, not at the drain start, so
+    /// a late or long drain makes no datagram early (the board's early
+    /// drops after a delivery hole, W43). Stamps never go back, the drain's
+    /// peaks show the hold-up and the pause, and a read takes the peaks.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_drain_keeps_the_kernel_stamps_of_datagrams_that_arrive_during_it() {
+        use tunnel_os::batch::BATCH;
+        let clock = Arc::new(SystemClock::new());
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        tunnel_os::batch::enable_timestamps(&socket).unwrap();
+        // Linux turns receive stamping on from a work item.
+        thread::sleep(Duration::from_millis(20));
+        let to = socket.local_addr().unwrap();
+        let sender = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let (queue, mut ring) = Queue::new(64);
+        let counters = Arc::new(Counters::default());
+        let mut read = Read {
+            socket: Arc::new(socket),
+            queue,
+            stop: Arc::default(),
+            clock: Arc::clone(&clock) as Arc<dyn Clock>,
+            ptp: None,
+            waker: None,
+            precise: true,
+            port: to.port(),
+            started: None,
+            batch: None,
+            stamped: false,
+            counters: Arc::clone(&counters),
+        };
+        let mut drain = Drain::new(&*clock, None);
+        // The drain starts, then the reader is held up: every datagram
+        // arrives after the start, in two batches with a pause inside.
+        let start = clock.now();
+        thread::sleep(Duration::from_millis(2));
+        let first = clock.now();
+        let pause = Duration::from_millis(3);
+        let sent = BATCH + 4;
+        for sequence in 0..sent {
+            if sequence == sent / 2 {
+                thread::sleep(pause);
+            }
+            sender
+                .send_to(&[u8::try_from(sequence).unwrap(); 32], to)
+                .unwrap();
+        }
+        assert!(drain.run(&mut read, start, None));
+        let read_by = clock.now();
+        let slack = Duration::from_micros(50);
+        let mut last = Instant::ZERO;
+        for sequence in 0..sent {
+            let (at, bytes) = ring
+                .pop_with(|slot, bytes| (slot.at, bytes.to_vec()))
+                .expect("every datagram");
+            assert_eq!(bytes, [u8::try_from(sequence).unwrap(); 32]);
+            assert!(
+                at.saturating_add(slack) >= first,
+                "{sequence}: {at:?} before the first send at {first:?}"
+            );
+            assert!(at >= last && at <= read_by, "{sequence}: {at:?}");
+            last = at;
+        }
+        assert!(ring.is_empty());
+        let stats = counters.snapshot();
+        assert_eq!((stats.stamp_fallback, stats.ring_full), (0, 0));
+        let nanos = |duration: Duration| u64::try_from(duration.as_nanos()).unwrap();
+        assert!(
+            stats.max_drain_ns >= nanos(Duration::from_millis(2) + pause),
+            "{stats:?}"
+        );
+        assert!(stats.max_stamp_gap_ns >= nanos(pause), "{stats:?}");
+        let again = counters.snapshot();
+        assert_eq!(
+            (
+                again.max_drain_ns,
+                again.max_stamp_gap_ns,
+                again.max_clamp_ns
+            ),
+            (0, 0, 0)
+        );
+        assert_eq!(again.clamped, stats.clamped);
     }
 
     #[test]

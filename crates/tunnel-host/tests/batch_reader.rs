@@ -105,10 +105,11 @@ fn take_all(net: &mut UdpNet, socket: SocketId) -> Vec<(Received, Vec<u8>)> {
 }
 
 /// 64 datagrams come out in order with kernel stamps between their send
-/// and the drain start (watermark + guard), never going back; the watermark
-/// moves on the grid and each drain wakes the driver once; a media socket
-/// reads back its receive buffer, and a socket without a batch spec has no
-/// watermark.
+/// and the read that took them (here before the watermark + guard), never
+/// going back; the watermark moves on the grid and each drain wakes the
+/// driver once, and the reader's peaks show its drains and wakes; a media
+/// socket reads back its receive buffer, and a socket without a batch spec
+/// has no watermark.
 #[test]
 fn loopback_drain_keeps_order_and_bounds_stamps() {
     let batch = BatchSpec::DEFAULT;
@@ -169,6 +170,11 @@ fn loopback_drain_keeps_order_and_bounds_stamps() {
             stats.too_long
         ),
         (0, 0, 0, 0)
+    );
+    // Peaks since the read above: the drains that read the datagrams.
+    assert!(
+        stats.max_drain_ns > 0 && stats.max_wake_late_ns > 0,
+        "{stats:?}"
     );
     // About one drain per period, and one wake per drain.
     let span = until.saturating_since(started).as_nanos();
