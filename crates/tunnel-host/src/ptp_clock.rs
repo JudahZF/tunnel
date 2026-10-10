@@ -16,6 +16,39 @@ use tunnel_types::{Instant, MediaTime, PtpTimestamp, SampleRate};
 /// Parts per trillion in one.
 const PPT: i128 = 1_000_000_000_000;
 
+/// Uses a floating-point seed, then accepts only an exact Euclidean quotient.
+/// Failed range or remainder checks leave the full-width calculation to the caller.
+#[inline]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    reason = "The bounded approximate seed is verified by an exact integer remainder before use"
+)]
+fn floor_div_bounded(numerator: i128, denominator: i64) -> Option<i128> {
+    const SEED_BOUND: f64 = 1_125_899_906_842_624.0; // 2^50
+    if denominator <= 0 {
+        return None;
+    }
+    let seed = (numerator as f64) / (denominator as f64);
+    if !(-SEED_BOUND..=SEED_BOUND).contains(&seed) {
+        return None;
+    }
+    let mut quotient = seed as i64;
+    let denominator = i128::from(denominator);
+    let mut remainder = numerator.checked_sub(i128::from(quotient) * denominator)?;
+    // The cast truncates toward zero. Negative seeds can need two corrections.
+    for _ in 0..2 {
+        if remainder < 0 {
+            quotient -= 1;
+            remainder += denominator;
+        } else if remainder >= denominator {
+            quotient += 1;
+            remainder -= denominator;
+        }
+    }
+    (0 <= remainder && remainder < denominator).then_some(i128::from(quotient))
+}
+
 /// One linear map from the host's monotonic clock to PTP time.
 ///
 /// PTP time at `m` is `ptp_nanos + (m − mono) × (1 + rate_ppt / 10^12)`.
@@ -43,7 +76,16 @@ impl ClockMapping {
     /// `None` before the PTP epoch.
     fn nanos_at(&self, mono: Instant) -> Option<i128> {
         let elapsed = i128::from(mono.as_nanos()) - i128::from(self.mono.as_nanos());
-        let scaled = elapsed + (elapsed * i128::from(self.rate_ppt)).div_euclid(PPT);
+        let correction = i64::try_from(elapsed)
+            .ok()
+            .and_then(|elapsed| {
+                floor_div_bounded(
+                    i128::from(elapsed) * i128::from(self.rate_ppt),
+                    1_000_000_000_000,
+                )
+            })
+            .unwrap_or_else(|| (elapsed * i128::from(self.rate_ppt)).div_euclid(PPT));
+        let scaled = elapsed + correction;
         let nanos = i128::from(self.ptp_nanos) + scaled;
         (nanos >= 0).then_some(nanos)
     }
@@ -52,8 +94,8 @@ impl ClockMapping {
     /// while the clock is not valid: the clock state machine needs local
     /// timestamps to acquire. `None` outside the PTP time range.
     pub fn ptp(&self, mono: Instant) -> Option<PtpTimestamp> {
-        let nanos = u128::try_from(self.nanos_at(mono)?).ok()?;
-        PtpTimestamp::from_nanos(nanos).ok()
+        let nanos = self.nanos_at(mono)?;
+        PtpTimestamp::from_nanos(u128::try_from(nanos).ok()?).ok()
     }
 
     /// The earliest monotonic time at which the local PTP time is `ptp` or
@@ -64,9 +106,32 @@ impl ClockMapping {
         let target = i128::try_from(ptp.as_nanos()).ok()?;
         let distance = target - i128::from(self.ptp_nanos);
         let factor = PPT + i128::from(self.rate_ppt);
-        // Round up, then correct the rounding of the forward map.
-        let elapsed = (distance * PPT + factor - 1).div_euclid(factor);
+        // Round up to the first elapsed nanosecond at the target.
+        let elapsed = if factor > 0 {
+            // ceil(distance * PPT / factor) is exactly
+            // distance - floor(distance * rate_ppt / factor). Nearby targets
+            // fit in i64; preserve the full-range calculation if the bounded
+            // exact correction cannot be used.
+            i64::try_from(distance)
+                .ok()
+                .zip(i64::try_from(factor).ok())
+                .and_then(|(distance, factor)| {
+                    floor_div_bounded(i128::from(distance) * i128::from(self.rate_ppt), factor)
+                        .map(|correction| i128::from(distance) - correction)
+                })
+                .unwrap_or_else(|| (distance * PPT + factor - 1).div_euclid(factor))
+        } else {
+            (distance * PPT + factor - 1).div_euclid(factor)
+        };
         let mut mono = i128::from(self.mono.as_nanos()) + elapsed;
+        if factor > 0 {
+            // The forward map is ptp_nanos + floor(elapsed * factor / PPT).
+            // Its first elapsed time at an integer target is this exact ceiling.
+            return u64::try_from(mono)
+                .ok()
+                .map(Instant::from_nanos)
+                .or_else(|| (mono < 0).then_some(Instant::ZERO));
+        }
         while let Ok(nanos) = u64::try_from(mono) {
             let at = Instant::from_nanos(nanos);
             if self.nanos_at(at).is_some_and(|nanos| nanos >= target) {
@@ -358,5 +423,42 @@ mod tests {
             .sequence
             .fetch_add(1, Ordering::Relaxed);
         assert_eq!(writer.reader().mapping(), writer.mapping());
+    }
+
+    /// The float-seeded quotient is either `None` or the exact floor, at the
+    /// seed bound, at both signs and at the clock's own denominators.
+    #[test]
+    fn bounded_floor_division_is_exact_or_declines() {
+        let bound = 1_i128 << 50;
+        for denominator in [
+            1_i64,
+            3,
+            999_999_999_999,
+            1_000_000_000_000,
+            1_000_500_000_000,
+        ] {
+            let d = i128::from(denominator);
+            for quotient in [
+                0,
+                1,
+                -1,
+                12_345,
+                -12_345,
+                bound - 1,
+                -(bound - 1),
+                bound,
+                -bound,
+            ] {
+                for offset in [-1, 0, 1, d - 1, d, -d] {
+                    let numerator = quotient * d + offset;
+                    if let Some(floor) = floor_div_bounded(numerator, denominator) {
+                        assert_eq!(floor, numerator.div_euclid(d), "{numerator}/{denominator}");
+                    }
+                }
+            }
+            assert_eq!(floor_div_bounded((bound + 1) * d, denominator), None);
+        }
+        assert_eq!(floor_div_bounded(1, 0), None);
+        assert_eq!(floor_div_bounded(1, -1), None);
     }
 }

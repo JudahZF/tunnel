@@ -4,15 +4,14 @@
 //! ([PROF-13], [PROF-34], [PROF-36]).
 
 use std::io;
-use std::net::{Shutdown, SocketAddr, SocketAddrV4, UdpSocket};
-use std::sync::Arc;
+use std::net::{SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::task::Waker;
 use std::thread;
 use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use socket2::SockRef;
 use tunnel_types::Instant;
 
 use crate::clock::Clock;
@@ -20,10 +19,26 @@ use crate::driver::Period;
 use crate::net::{MAX_DATAGRAM, capture};
 use crate::ptp_clock::{ClockMapping, PtpClock};
 use crate::runtime::priority;
+use crate::runtime::thread::{
+    DiagnosticThreadRole, apply_zybo_diagnostic_thread_policy, diagnostic_startup,
+};
 
-/// How long a blocked `recv` waits before the thread looks at its stop
-/// flag, where `shutdown` cannot wake it.
+/// How long a blocked `recv` waits before the thread looks at its stop flag.
 const READ_TIMEOUT: Duration = Duration::from_millis(200);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn diagnostic_role(precise: bool, port: u16) -> DiagnosticThreadRole {
+    // This private board profile uses Ports::default for both PTP sockets.
+    if matches!(port, 319 | 320) {
+        DiagnosticThreadRole::PtpReader
+    } else if precise {
+        DiagnosticThreadRole::PreciseReader
+    } else if matches!(port, 5141 | 5142) {
+        DiagnosticThreadRole::Control
+    } else {
+        DiagnosticThreadRole::Ordinary
+    }
+}
 
 /// Errors in a row after which the reader rests for [`READ_TIMEOUT`]: only
 /// a broken socket fails this often, and the rest keeps it from spinning.
@@ -46,8 +61,11 @@ pub(super) struct Slot {
     pub(super) data: [u8; MAX_DATAGRAM],
 }
 
-/// An OS socket and the thread that reads it. Dropping it stops the
-/// thread; the socket closes when the thread has gone.
+/// What [`Reader::pop_into`] copied: length, source, timestamp, mapping.
+pub(super) type Popped = (usize, SocketAddrV4, Instant, Option<ClockMapping>);
+
+/// An OS socket and the detached thread that reads it. Dropping it requests
+/// a stop; a blocked receive uses the read timeout to observe that request.
 #[derive(Debug)]
 pub(super) struct Reader {
     pub(super) socket: Arc<UdpSocket>,
@@ -73,7 +91,14 @@ impl Reader {
         let socket = Arc::new(socket);
         let (producer, ring) = RingBuffer::new(slots);
         let stop = Arc::new(AtomicBool::new(false));
-        let name = format!("tunnel-rx-{}", socket.local_addr()?.port());
+        let port = socket.local_addr()?.port();
+        let name = format!("tunnel-rx-{port}");
+        let (started, startup) = if tunnel_os::zybo_diagnostic_thread_policy_enabled() {
+            let (sender, receiver) = mpsc::sync_channel(0);
+            (Some(sender), Some(receiver))
+        } else {
+            (None, None)
+        };
         let reader = Read {
             socket: Arc::clone(&socket),
             ring: producer,
@@ -82,16 +107,47 @@ impl Reader {
             ptp,
             waker,
             precise,
+            port,
+            started,
         };
-        thread::Builder::new()
+        let thread = thread::Builder::new()
             .name(name)
             .spawn(move || reader.run())?;
+        if let Some(startup) = startup {
+            let result = startup
+                .recv_timeout(STARTUP_TIMEOUT)
+                .unwrap_or_else(|error| {
+                    let kind = match error {
+                        mpsc::RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
+                        mpsc::RecvTimeoutError::Disconnected => io::ErrorKind::BrokenPipe,
+                    };
+                    Err(io::Error::new(
+                        kind,
+                        format!("tunnel-rx-{port}: diagnostic policy startup: {error}"),
+                    ))
+                });
+            drop(startup);
+            if let Err(error) = result {
+                stop.store(true, Ordering::Release);
+                let _ = thread.join();
+                return Err(error);
+            }
+        }
+        // Successful readers keep their existing detached stop/timeout lifecycle.
         Ok(Self { socket, ring, stop })
     }
 
-    /// The next queued datagram. Never blocks and makes no system call.
-    pub(super) fn pop(&mut self) -> Option<Slot> {
-        self.ring.pop().ok()
+    /// Copies the next queued datagram into `buf`, then releases its slot.
+    /// Returns its copied length, source, timestamp and captured mapping.
+    /// Never blocks and makes no system call.
+    pub(super) fn pop_into(&mut self, buf: &mut [u8]) -> Option<Popped> {
+        let chunk = self.ring.read_chunk(1).ok()?;
+        let slot = &chunk.as_slices().0[0];
+        let len = slot.len.min(buf.len());
+        buf[..len].copy_from_slice(&slot.data[..len]);
+        let received = (len, slot.from, slot.at, slot.mapping);
+        chunk.commit_all();
+        Some(received)
     }
 
     /// The receive timestamp of the next queued datagram.
@@ -103,10 +159,6 @@ impl Reader {
 impl Drop for Reader {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        // Wakes a blocked `recv` on Linux; elsewhere the read timeout ends
-        // it. Not connected, so the call reports an error that changes
-        // nothing.
-        let _ = SockRef::from(&*self.socket).shutdown(Shutdown::Read);
     }
 }
 
@@ -119,14 +171,25 @@ struct Read {
     ptp: Option<PtpClock>,
     waker: Option<Waker>,
     precise: bool,
+    port: u16,
+    started: Option<mpsc::SyncSender<io::Result<()>>>,
 }
 
 impl Read {
     fn run(mut self) {
+        let diagnostic = self.started.is_some();
+        if let Some(started) = self.started.take()
+            && !diagnostic_startup(
+                diagnostic_role(self.precise, self.port),
+                &started,
+                apply_zybo_diagnostic_thread_policy,
+            )
+        {
+            return;
+        }
         // A reader with raised priority takes its timestamps sooner after
         // the arrival. A refusal changes nothing else.
-        let _promotion = self
-            .precise
+        let _promotion = (self.precise && !diagnostic)
             .then(|| {
                 priority::promote(
                     priority::READER,
@@ -208,4 +271,111 @@ fn is_per_datagram(error: &io::Error) -> bool {
         error.kind(),
         io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::*;
+    use crate::clock::SystemClock;
+
+    #[test]
+    fn board_reader_policy_prioritizes_ptp_ports_before_the_precise_media_rule() {
+        for precise in [false, true] {
+            for port in [319, 320] {
+                assert_eq!(
+                    diagnostic_role(precise, port),
+                    DiagnosticThreadRole::PtpReader
+                );
+            }
+        }
+        for (precise, port) in [
+            (true, 5140),
+            (true, 5141),
+            (true, 5142),
+            (true, 5150),
+            (true, 30_000),
+        ] {
+            assert_eq!(
+                diagnostic_role(precise, port),
+                DiagnosticThreadRole::PreciseReader
+            );
+        }
+        for port in [5141, 5142] {
+            assert_eq!(diagnostic_role(false, port), DiagnosticThreadRole::Control);
+        }
+        for port in [0, 318, 321, 5140, 5143, 5150] {
+            assert_eq!(diagnostic_role(false, port), DiagnosticThreadRole::Ordinary);
+        }
+    }
+
+    #[test]
+    fn borrowed_slot_copy_keeps_metadata_truncation_tail_and_ring_wrap() {
+        let socket = Arc::new(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap());
+        let (mut producer, ring) = RingBuffer::new(3);
+        let mut reader = Reader {
+            socket,
+            ring,
+            stop: Arc::new(AtomicBool::new(false)),
+        };
+        let mut ordinal = 0_u8;
+        assert_eq!(reader.pop_into(&mut []), None);
+        for payload_len in [0, 1, 17, MAX_DATAGRAM - 1, MAX_DATAGRAM] {
+            for buffer_len in [0, 1, 19, MAX_DATAGRAM - 1, MAX_DATAGRAM, MAX_DATAGRAM + 17] {
+                let data = std::array::from_fn(|index| {
+                    u8::try_from(index % 251).unwrap().wrapping_add(ordinal)
+                });
+                let at = Instant::from_nanos(u64::from(u32::MAX) + u64::from(ordinal) + 1);
+                let from = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 30_000 + u16::from(ordinal));
+                let mapping = (ordinal % 2 == 1).then(|| ClockMapping {
+                    mono: at,
+                    ptp_nanos: u64::from(ordinal),
+                    rate_ppt: -i64::from(ordinal),
+                    valid: true,
+                    steps: u32::from(ordinal),
+                });
+                producer
+                    .push(Slot {
+                        len: payload_len,
+                        from,
+                        at,
+                        mapping,
+                        data,
+                    })
+                    .unwrap();
+                assert_eq!(producer.slots(), 2);
+                let mut buffer = vec![0xa5; buffer_len];
+                let len = payload_len.min(buffer_len);
+                assert_eq!(reader.pop_into(&mut buffer), Some((len, from, at, mapping)));
+                assert_eq!(&buffer[..len], &data[..len]);
+                assert!(buffer[len..].iter().all(|&byte| byte == 0xa5));
+                assert_eq!(producer.slots(), 3);
+                assert_eq!(reader.pop_into(&mut buffer), None);
+                ordinal += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn drop_requests_stop_without_shutting_down_receive() {
+        let reader = Reader::spawn(
+            UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap(),
+            1,
+            Arc::new(SystemClock::new()),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        let socket = Arc::clone(&reader.socket);
+        let stop = Arc::clone(&reader.stop);
+        drop(reader);
+        assert!(stop.load(Ordering::Acquire));
+        // This retained test Arc checks recv_from without depending on the
+        // detached reader's scheduling. Shutdown(Read) instead causes the
+        // unconnected Linux socket to report a zero-length source address.
+        let error = socket.recv_from(&mut [0; 1]).unwrap_err();
+        assert!(is_transient(&error));
+    }
 }

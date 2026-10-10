@@ -382,18 +382,14 @@ impl Net for UdpNet {
                 .map(|(_, reader)| reader)
                 .find(|reader| due(reader))
         };
-        let slot = reader.and_then(Reader::pop);
-        Ok(slot.map(|slot| {
-            let len = slot.len.min(buf.len());
-            buf[..len].copy_from_slice(&slot.data[..len]);
-            Received {
-                len,
-                from: slot.from,
-                at: slot.at,
-                path,
-                dscp: None,
-                mapping: slot.mapping,
-            }
+        let received = reader.and_then(|reader| reader.pop_into(buf));
+        Ok(received.map(|(len, from, at, mapping)| Received {
+            len,
+            from,
+            at,
+            path,
+            dscp: None,
+            mapping,
         }))
     }
 

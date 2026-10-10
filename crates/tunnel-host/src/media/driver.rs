@@ -6,13 +6,14 @@ mod packet_tests;
 
 use std::fmt;
 use std::num::NonZeroU8;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::Waker;
 use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use tunnel_media::{Arrival, InternalTime, MediaHeader, Sample, TxFlow};
+use tunnel_media::{Arrival, Disposition, InternalTime, Invalid, MediaHeader, Sample, TxFlow};
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
-use tunnel_types::{DeviceCounters, EndpointKind, Instant, MediaTime, Path};
+use tunnel_types::{DeviceCounters, EndpointKind, Instant, MediaTime, Path, SampleRate};
 
 use self::handoff::{Capacity, Command, Commit, Garbage, Media, REPORTS};
 use super::handle::MediaHandle;
@@ -22,6 +23,61 @@ use crate::audio::{AudioApp, AudioBuffers, AudioLayout};
 use crate::driver::{Driver, Period};
 use crate::net::{BindAt, BindSpec, MAX_DATAGRAM, Memberships, Net, NetError, SocketId};
 use crate::ptp_clock::{ClockMapping, PtpClock};
+
+/// Stable order of process-lifetime, diagnostic-only receive counters: the
+/// CPU receiver's disposition of each datagram that it judges. The final
+/// counter counts drops before the receiver because the mapping is invalid
+/// or cannot convert the stored monotonic timestamp to PTP time. Datagrams
+/// that a packet backend owns are not judged here; see
+/// [`MediaStats::packet`].
+pub const RX_DISPOSITION_NAMES: [&str; 12] = [
+    "accepted",
+    "duplicate",
+    "late",
+    "wrong_generation",
+    "unknown_flow",
+    "invalid_short",
+    "invalid_version",
+    "invalid_type",
+    "invalid_misaligned",
+    "invalid_length",
+    "invalid_early",
+    "dropped_invalid_mapping",
+];
+static RX_DISPOSITIONS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
+
+/// Loads cumulative receive diagnostics across all media drivers in this process.
+/// Each counter is atomic; the array is not a coherent snapshot across counters.
+pub fn rx_disposition_diagnostics() -> [u64; 12] {
+    std::array::from_fn(|index| RX_DISPOSITIONS[index].load(Ordering::Relaxed))
+}
+
+/// The index of `dropped_invalid_mapping` in [`RX_DISPOSITION_NAMES`].
+const DROPPED_INVALID_MAPPING: usize = 11;
+
+fn count_disposition(disposition: Disposition) {
+    RX_DISPOSITIONS[disposition_index(disposition)].fetch_add(1, Ordering::Relaxed);
+}
+
+const fn disposition_index(disposition: Disposition) -> usize {
+    match disposition {
+        Disposition::Accepted => 0,
+        Disposition::Duplicate => 1,
+        Disposition::Late => 2,
+        Disposition::WrongGeneration => 3,
+        Disposition::UnknownFlow => 4,
+        Disposition::Invalid(Invalid::Short) => 5,
+        Disposition::Invalid(Invalid::Version) => 6,
+        Disposition::Invalid(Invalid::Type) => 7,
+        Disposition::Invalid(Invalid::Misaligned) => 8,
+        Disposition::Invalid(Invalid::Length) => 9,
+        Disposition::Invalid(Invalid::Early) => 10,
+    }
+}
+
+fn count_invalid_mapping() {
+    RX_DISPOSITIONS[DROPPED_INVALID_MAPPING].fetch_add(1, Ordering::Relaxed);
+}
 
 /// The most cycles that one poll runs to catch up after a late start.
 /// Further behind, the cycle grid starts again at the current time.
@@ -73,6 +129,33 @@ pub struct MediaDriver {
     commands: Consumer<Command>,
     /// The media state; `None` before the first start.
     media: Option<Box<Media>>,
+    deadline_cache: CycleDeadlineCache,
+}
+
+/// Reuses an exact inverse only for the same mapping, rate and cycle time.
+#[derive(Default)]
+struct CycleDeadlineCache {
+    entry: Option<((ClockMapping, SampleRate, MediaTime), Option<Instant>)>,
+    #[cfg(test)]
+    computations: usize,
+}
+
+impl CycleDeadlineCache {
+    fn get(&mut self, mapping: &ClockMapping, c: MediaTime, rate: SampleRate) -> Option<Instant> {
+        let key = (*mapping, rate, c);
+        if let Some((cached_key, start)) = self.entry.as_ref()
+            && *cached_key == key
+        {
+            return *start;
+        }
+        let start = mapping.mono_at(c, rate);
+        self.entry = Some((key, start));
+        #[cfg(test)]
+        {
+            self.computations += 1;
+        }
+        start
+    }
 }
 
 /// The app and its buffers.
@@ -223,6 +306,7 @@ impl MediaDriver {
             },
             commands: command_reader,
             media: None,
+            deadline_cache: CycleDeadlineCache::default(),
         };
         let handle = MediaHandle::new(
             commands,
@@ -253,14 +337,19 @@ impl MediaDriver {
             let Some(c) = media.next.or_else(|| media.grid_start(&mapping, now)) else {
                 return;
             };
-            if mapping
-                .mono_at(c, media.rate)
-                .is_none_or(|start| start > now)
-            {
+            let start = self.deadline_cache.get(&mapping, c, media.rate);
+            if start.is_none_or(|start| start > now) {
                 media.next = Some(c);
                 return;
             }
-            media.cycle(c, now, &mapping, net, &mut self.audio, &mut self.io);
+            media.cycle(
+                c,
+                (now, start),
+                &mapping,
+                net,
+                &mut self.audio,
+                &mut self.io,
+            );
         }
         // Too far behind: start the grid again at the current time.
         media.next = None;
@@ -305,7 +394,7 @@ impl Driver for MediaDriver {
         media.next = cycle_start;
         Some(
             cycle_start
-                .and_then(|c| mapping.mono_at(c, media.rate))
+                .and_then(|c| self.deadline_cache.get(&mapping, c, media.rate))
                 .unwrap_or_else(|| now.saturating_add(RETRY)),
         )
     }
@@ -326,11 +415,12 @@ impl Media {
     }
 
     /// One host cycle that starts at media time `c` ([PROF-38]). Allocates
-    /// nothing, takes no lock and does not block ([PROF-36]).
+    /// nothing, takes no lock and does not block ([PROF-36]). The start
+    /// time comes from the due test using this same mapping.
     fn cycle(
         &mut self,
         c: MediaTime,
-        now: Instant,
+        (now, start): (Instant, Option<Instant>),
         mapping: &ClockMapping,
         net: &mut dyn Net,
         audio: &mut Audio,
@@ -350,7 +440,6 @@ impl Media {
         let frames = self.cycle.samples();
         let valid = mapping.valid;
         // Step 6, measured at the start: actual start time − c / rate.
-        let start = mapping.mono_at(c, self.rate);
         if let Some(start) = start {
             self.max_lateness = self.max_lateness.max(now.saturating_since(start));
         }
@@ -385,9 +474,7 @@ impl Media {
                             .index(sink, EndpointKind::Sink)
                             .and_then(|index| buffers.sink_mut(index))
                         {
-                            for (sample, target) in block.zip(samples[offset..].iter_mut()) {
-                                *target = sample.get();
-                            }
+                            block.copy_to_i32(&mut samples[offset..]);
                         }
                     });
             }
@@ -489,6 +576,7 @@ impl Media {
                 let interface = received.path.unwrap_or(path);
                 let Some(backend) = backend.as_deref_mut() else {
                     let Some(time) = mapping.ptp(received.at).filter(|_| valid) else {
+                        count_invalid_mapping();
                         continue;
                     };
                     let arrival = Arrival {
@@ -496,7 +584,7 @@ impl Media {
                         interface,
                         dscp: received.dscp,
                     };
-                    self.receiver.receive(datagram, &arrival);
+                    count_disposition(self.receiver.receive(datagram, &arrival));
                     continue;
                 };
                 let captured = received
@@ -509,6 +597,7 @@ impl Media {
                 if let Some(header) = owned {
                     let Some((captured, time)) = captured else {
                         stats.unmapped += 1;
+                        count_invalid_mapping();
                         continue;
                     };
                     let packet = RxPacket {
@@ -529,10 +618,12 @@ impl Media {
                     continue;
                 }
                 if !valid {
+                    count_invalid_mapping();
                     continue;
                 }
                 let Some((captured, time)) = captured else {
                     stats.unmapped += 1;
+                    count_invalid_mapping();
                     continue;
                 };
                 if captured.steps != self.steps {
@@ -544,7 +635,7 @@ impl Media {
                     interface,
                     dscp: received.dscp,
                 };
-                self.receiver.receive(datagram, &arrival);
+                count_disposition(self.receiver.receive(datagram, &arrival));
             }
         }
     }
@@ -738,6 +829,127 @@ mod tests {
     use crate::net::Interfaces;
     use crate::net::sim::{HostClock, HostSpec, SimNet};
     use crate::ptp_clock::PtpClockWriter;
+
+    /// Status readers find each counter by its published name.
+    #[test]
+    fn disposition_counters_follow_the_published_names() {
+        for (disposition, name) in [
+            (Disposition::Accepted, "accepted"),
+            (Disposition::Duplicate, "duplicate"),
+            (Disposition::Late, "late"),
+            (Disposition::WrongGeneration, "wrong_generation"),
+            (Disposition::UnknownFlow, "unknown_flow"),
+            (Disposition::Invalid(Invalid::Short), "invalid_short"),
+            (Disposition::Invalid(Invalid::Version), "invalid_version"),
+            (Disposition::Invalid(Invalid::Type), "invalid_type"),
+            (
+                Disposition::Invalid(Invalid::Misaligned),
+                "invalid_misaligned",
+            ),
+            (Disposition::Invalid(Invalid::Length), "invalid_length"),
+            (Disposition::Invalid(Invalid::Early), "invalid_early"),
+        ] {
+            assert_eq!(RX_DISPOSITION_NAMES[disposition_index(disposition)], name);
+        }
+        assert_eq!(
+            RX_DISPOSITION_NAMES[DROPPED_INVALID_MAPPING],
+            "dropped_invalid_mapping"
+        );
+    }
+
+    /// Every mapping field, cycle time and rate participates in the cache key.
+    #[test]
+    fn deadline_cache_reuses_only_the_full_exact_key() {
+        const RATE: SampleRate = SampleRate::Hz48000;
+        let original = ClockMapping {
+            mono: Instant::from_nanos(500),
+            ptp_nanos: 1_000_000_000,
+            rate_ppt: -500_000_000,
+            valid: true,
+            steps: 7,
+        };
+        let c = MediaTime(48_000);
+        let variants = [
+            ClockMapping {
+                mono: Instant::from_nanos(501),
+                ..original
+            },
+            ClockMapping {
+                ptp_nanos: 1_000_000_001,
+                ..original
+            },
+            ClockMapping {
+                rate_ppt: 500_000_000,
+                ..original
+            },
+            ClockMapping {
+                valid: false,
+                ..original
+            },
+            ClockMapping {
+                steps: 8,
+                ..original
+            },
+        ];
+        for changed in variants {
+            let mut cache = CycleDeadlineCache::default();
+            for _ in 0..2 {
+                assert_eq!(cache.get(&original, c, RATE), original.mono_at(c, RATE));
+            }
+            assert_eq!(cache.computations, 1);
+            for _ in 0..2 {
+                assert_eq!(cache.get(&changed, c, RATE), changed.mono_at(c, RATE));
+            }
+            assert_eq!(cache.computations, 2);
+        }
+        let mut cache = CycleDeadlineCache::default();
+        cache.get(&original, c, RATE);
+        let later = MediaTime(c.0 + 1);
+        assert_eq!(
+            cache.get(&original, later, RATE),
+            original.mono_at(later, RATE)
+        );
+        assert_eq!(cache.computations, 2);
+        assert_eq!(
+            cache.get(&original, later, SampleRate::Hz96000),
+            original.mono_at(later, SampleRate::Hz96000)
+        );
+        assert_eq!(cache.computations, 3);
+    }
+
+    /// None is a cached answer and must still invalidate when the key changes.
+    #[test]
+    fn deadline_cache_preserves_cached_none() {
+        let mapping = ClockMapping::default();
+        let c = MediaTime(u64::MAX);
+        let mut cache = CycleDeadlineCache::default();
+        for _ in 0..2 {
+            assert_eq!(cache.get(&mapping, c, SampleRate::Hz48000), None);
+        }
+        assert_eq!(cache.computations, 1);
+        let changed = ClockMapping {
+            valid: true,
+            ..mapping
+        };
+        assert_eq!(cache.get(&changed, c, SampleRate::Hz48000), None);
+        assert_eq!(cache.computations, 2);
+    }
+
+    /// A stable poll reuses the due start and computes only the next deadline.
+    #[test]
+    fn deadline_cache_reuses_due_start_and_poll_deadline() {
+        let (mut driver, mut view, mut recorded, mapping) = buffer_probe_driver();
+        assert_eq!(driver.deadline_cache.computations, 2);
+        assert_eq!(recorded.pop().unwrap().clock, mapping);
+        for now in [125_000, 250_000] {
+            let before = driver.deadline_cache.computations;
+            let deadline = driver.poll(Instant::from_nanos(now), &mut view).unwrap();
+            assert_eq!(driver.deadline_cache.computations, before + 1);
+            assert_eq!(deadline, Instant::from_nanos(now + 125_000));
+            assert_eq!(recorded.pop().unwrap().clock, mapping);
+            assert!(recorded.pop().is_err());
+        }
+    }
 
     #[derive(Debug)]
     struct RecordedClock {
@@ -1058,7 +1270,7 @@ mod tests {
         let c = MediaTime(u64::MAX - 2);
         driver.media.as_deref_mut().unwrap().cycle(
             c,
-            Instant::ZERO,
+            (Instant::ZERO, mapping.mono_at(c, RATE)),
             &mapping,
             &mut view,
             &mut driver.audio,

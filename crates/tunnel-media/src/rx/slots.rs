@@ -32,12 +32,17 @@ pub(super) struct SlotTracker {
 
 impl SlotTracker {
     /// Makes the ring cover at least `span` samples. Keeps its records.
-    /// Allocates only when it grows.
+    /// Allocates only when it grows. Physical capacity rounds up to a power
+    /// of two; the caller keeps the required receive window unchanged.
     pub(super) fn reserve(&mut self, span: u64) {
-        let len = usize::try_from(span / GRANULE + 1).unwrap_or(usize::MAX);
+        let len = usize::try_from(span / GRANULE + 1).expect("slot ring capacity exceeds usize");
         if len <= self.records.len() {
             return;
         }
+        // A mask replaces division on targets without a hardware divider.
+        let len = len
+            .checked_next_power_of_two()
+            .expect("slot ring capacity exceeds usize");
         let old = core::mem::replace(&mut self.records, vec![None; len]);
         for record in old.into_iter().flatten() {
             if let Some(slot) = self.place(record.timestamp) {
@@ -117,5 +122,64 @@ impl SlotTracker {
     pub(super) fn clear(&mut self) {
         self.records.fill(None);
         self.cursor = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounded_capacity_keeps_high_tags_through_growth_and_clear() {
+        for base in [u64::from(u32::MAX), 171_840_000_000_000, u64::MAX - 3_072] {
+            let mut slots = SlotTracker::default();
+            slots.reserve(528);
+            assert_eq!(slots.records.len(), 256);
+            let record = slots.entry(base).unwrap();
+            record.accepted = true;
+            record.seen = true;
+            assert!(slots.entry(base).unwrap().accepted);
+            assert!(slots.is_seen(base));
+
+            let newer = base + 3 * slots.records.len() as u64;
+            slots.entry(newer).unwrap().seen = true;
+            assert!(slots.entry(base).is_none());
+            assert!(!slots.is_seen(base));
+            assert!(slots.is_seen(newer));
+
+            slots.reserve(768);
+            assert_eq!(slots.records.len(), 512);
+            assert!(slots.is_seen(newer));
+            assert!(!slots.entry(newer).unwrap().accepted);
+            slots.reserve(528);
+            assert_eq!(slots.records.len(), 512);
+            slots.cursor = Some(newer);
+            slots.clear();
+            assert_eq!(slots.cursor, None);
+            assert!(slots.records.iter().all(Option::is_none));
+            assert_eq!(slots.records.len(), 512);
+            assert!(!slots.entry(newer).unwrap().seen);
+        }
+    }
+
+    #[test]
+    fn unseen_counts_sparse_slots_on_both_sides_of_scan_threshold() {
+        for base in [96_000, 171_840_000_000_000] {
+            let mut slots = SlotTracker::default();
+            slots.reserve(528);
+            for offset in [0, 12, 24, 48, 60] {
+                slots.entry(base + offset).unwrap().seen = true;
+            }
+            // These records are outside the requested packet grid or range.
+            slots.entry(base + 3).unwrap().seen = true;
+            slots.entry(base - 3).unwrap().seen = true;
+            for count in [4, 177, 178, 256, 257, 1_024] {
+                let seen = [0, 12, 24, 48, 60]
+                    .into_iter()
+                    .filter(|offset| *offset < count * 12)
+                    .count() as u64;
+                assert_eq!(slots.unseen(base, 12, count), count - seen);
+            }
+        }
     }
 }

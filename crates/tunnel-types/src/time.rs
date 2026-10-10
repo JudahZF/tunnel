@@ -9,6 +9,45 @@ use crate::constants::{BYTES_PER_SAMPLE, COMMIT_ALIGNMENT};
 /// Nanoseconds in one second.
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
+/// Uses a u32 quotient seed only after checking its exact product and remainder.
+/// Any failed check retains full-range integer division.
+#[inline]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "The approximate seed is range-checked and accepted only after exact product and remainder checks"
+)]
+fn div_rem_bounded(numerator: u64, denominator: u32) -> (u64, u64) {
+    let bounded = (|| {
+        if denominator == 0 {
+            return None;
+        }
+        let seed = (numerator as f64) / f64::from(denominator);
+        if !(0.0..4_294_967_296.0).contains(&seed) {
+            return None;
+        }
+        let mut quotient = seed as u32;
+        let denominator = u64::from(denominator);
+        let mut product = u64::from(quotient).checked_mul(denominator)?;
+        for _ in 0..2 {
+            if product > numerator {
+                quotient = quotient.checked_sub(1)?;
+                product -= denominator;
+            } else if numerator - product >= denominator {
+                quotient = quotient.checked_add(1)?;
+                product = product.checked_add(denominator)?;
+            }
+        }
+        let remainder = numerator.checked_sub(product)?;
+        (remainder < denominator).then_some((u64::from(quotient), remainder))
+    })();
+    bounded.unwrap_or_else(|| {
+        let denominator = u64::from(denominator);
+        (numerator / denominator, numerator % denominator)
+    })
+}
+
 /// Errors of the PTP time and media time conversions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TimeError {
@@ -248,11 +287,13 @@ impl MediaTime {
     /// [`TimeError::SecondsOutOfRange`] when s does not fit in 48 bits. This
     /// can happen at 48 kHz for m ≥ 2^48 × 48 000.
     pub fn instant(self, rate: SampleRate) -> Result<PtpTimestamp, TimeError> {
-        let rate = u64::from(rate.hz());
+        let rate = rate.hz();
+        let (seconds, remainder) = div_rem_bounded(self.0, rate);
         // r < R ≤ 96 000, so r × 10^9 < 2^47 and ns < 10^9.
-        let nanoseconds = ((self.0 % rate) * NANOS_PER_SECOND).div_ceil(rate);
+        let (fraction, remainder) = div_rem_bounded(remainder * NANOS_PER_SECOND, rate);
+        let nanoseconds = fraction + u64::from(remainder != 0);
         PtpTimestamp::new(
-            self.0 / rate,
+            seconds,
             u32::try_from(nanoseconds).map_err(|_| TimeError::NanosecondsOutOfRange)?,
         )
     }
@@ -324,7 +365,7 @@ impl PtpTimestamp {
     pub fn to_media_time(self, rate: SampleRate) -> Result<MediaTime, TimeError> {
         let rate = u64::from(rate.hz());
         // ns < 10^9 and R ≤ 96 000, so ns × R < 2^47.
-        let fraction = u64::from(self.nanoseconds) * rate / NANOS_PER_SECOND;
+        let (fraction, _) = div_rem_bounded(u64::from(self.nanoseconds) * rate, 1_000_000_000);
         self.seconds
             .checked_mul(rate)
             .and_then(|whole| whole.checked_add(fraction))
@@ -344,6 +385,13 @@ impl PtpTimestamp {
     /// [`TimeError::SecondsOutOfRange`] when the seconds do not fit in 48
     /// bits.
     pub fn from_nanos(nanos: u128) -> Result<Self, TimeError> {
+        if let Ok(nanos) = u64::try_from(nanos) {
+            let (seconds, nanoseconds) = div_rem_bounded(nanos, 1_000_000_000);
+            return Self::new(
+                seconds,
+                u32::try_from(nanoseconds).map_err(|_| TimeError::NanosecondsOutOfRange)?,
+            );
+        }
         let per_second = u128::from(NANOS_PER_SECOND);
         let seconds =
             u64::try_from(nanos / per_second).map_err(|_| TimeError::SecondsOutOfRange)?;
@@ -510,5 +558,40 @@ mod tests {
             PtpTimestamp::from_nanos(PtpTimestamp::MAX.as_nanos()),
             Ok(PtpTimestamp::MAX)
         );
+    }
+
+    /// The float-seeded quotient and remainder always equal integer division,
+    /// on both sides of the u32 seed range and at the conversion divisors.
+    #[test]
+    fn bounded_division_equals_integer_division() {
+        for denominator in [1_u32, 3, 48_000, 96_000, 1_000_000_000, u32::MAX] {
+            let d = u64::from(denominator);
+            for quotient in [
+                0,
+                1,
+                12_345,
+                u64::from(u32::MAX) - 1,
+                u64::from(u32::MAX),
+                1 << 32,
+            ] {
+                for offset in [0, 1, d - 1] {
+                    let Some(numerator) =
+                        quotient.checked_mul(d).and_then(|n| n.checked_add(offset))
+                    else {
+                        continue;
+                    };
+                    assert_eq!(
+                        div_rem_bounded(numerator, denominator),
+                        (numerator / d, numerator % d),
+                        "{numerator}/{denominator}"
+                    );
+                }
+            }
+            assert_eq!(
+                div_rem_bounded(u64::MAX, denominator),
+                (u64::MAX / d, u64::MAX % d)
+            );
+        }
+        assert_eq!(div_rem_bounded(0, u32::MAX), (0, 0));
     }
 }

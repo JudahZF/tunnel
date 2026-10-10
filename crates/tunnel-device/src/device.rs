@@ -2,7 +2,7 @@
 
 use std::net::Ipv4Addr;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, TryLockError};
 
 use tunnel_host::audio::AudioApp;
 use tunnel_host::clock::Clock;
@@ -195,6 +195,15 @@ impl Device {
         read_cell(&self.status).status
     }
 
+    /// A best-effort snapshot without waiting for the status mutex.
+    ///
+    /// Returns `None` while the mutex is held. Recovers a
+    /// poisoned guard as [`Self::status`] does. Cloning the snapshot can
+    /// allocate; this method does not promise bounded real-time execution.
+    pub fn try_status(&self) -> Option<DeviceStatus> {
+        try_status_cell(&self.status)
+    }
+
     /// A reader of the device's software PTP clock: PTP time as a mapping
     /// from [`Device::host_clock`] ([PROF-34]). An app with its own audio
     /// clock follows media time with it ([PROF-42]).
@@ -239,5 +248,95 @@ impl Device {
         for worker in self.workers.drain(..) {
             self.runtime.stop(worker);
         }
+    }
+}
+
+fn try_status_cell(cell: &StatusCell) -> Option<DeviceStatus> {
+    let published = match cell.try_lock() {
+        Ok(published) => published,
+        Err(TryLockError::Poisoned(error)) => error.into_inner(),
+        Err(TryLockError::WouldBlock) => return None,
+    };
+    Some(published.status.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use tunnel_types::{DeviceCounters, FlowId, PacketTime, RxStats};
+
+    use super::*;
+    use crate::control::Published;
+
+    #[test]
+    fn try_status_cell_skips_contention_and_keeps_snapshot_and_poison_semantics() {
+        let status = DeviceStatus {
+            device: DeviceId([1; 8]),
+            adoption: Adoption::Adopted {
+                system: SystemId([2; 16]),
+                sample_rate: SampleRate::Hz96000,
+                ptp_domain: 3,
+            },
+            clock: Some(ClockState::Locked),
+            grandmaster: None,
+            master: true,
+            accepted_epoch: Epoch(4),
+            table_version: TableVersion::default(),
+            registered: true,
+            links: LinkState {
+                a: true,
+                b: Some(false),
+            },
+            media: Some(MediaStats {
+                rx: vec![RxStats {
+                    flow: FlowId::new(5).unwrap(),
+                    received: 100,
+                    late: 2,
+                    lost: 3,
+                    duplicate: 4,
+                    margin_us: Some(-5),
+                    more: None,
+                }],
+                counters: DeviceCounters {
+                    invalid: 6,
+                    ..DeviceCounters::default()
+                },
+                cycle: Some(PacketTime::N12),
+                max_lateness: Duration::from_micros(7),
+                send_errors: 8,
+                garbage_overruns: 9,
+                packet: None,
+            }),
+        };
+        let cell = Arc::new(Mutex::new(Published {
+            status,
+            master: None,
+        }));
+        let expected = read_cell(&cell).status;
+        let mut snapshot = try_status_cell(&cell).unwrap();
+        assert_eq!(snapshot, expected);
+        snapshot.media.as_mut().unwrap().rx[0].received = 999;
+        assert_eq!(try_status_cell(&cell), Some(expected));
+        {
+            let mut held = cell.lock().unwrap();
+            held.status.adoption = Adoption::Unadopted;
+            held.status.media.as_mut().unwrap().rx[0].lost = 42;
+            assert_eq!(try_status_cell(&cell), None);
+        }
+        assert_eq!(try_status_cell(&cell), Some(read_cell(&cell).status));
+        let poisoned = std::panic::catch_unwind(|| {
+            let mut held = cell.lock().unwrap();
+            held.status.accepted_epoch = Epoch(10);
+            panic!("poison the held status guard");
+        });
+        assert!(poisoned.is_err());
+        assert!(cell.is_poisoned());
+        let recovered = try_status_cell(&cell).unwrap();
+        assert_eq!(recovered, read_cell(&cell).status);
+        assert_eq!(recovered.accepted_epoch, Epoch(10));
+        assert_eq!(recovered.adoption, Adoption::Unadopted);
+        assert_eq!(recovered.media.unwrap().rx[0].lost, 42);
     }
 }

@@ -1,13 +1,16 @@
 //! The production runner: one thread per driver.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::task::{Wake, Waker};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
 use tunnel_types::Instant;
+
+pub use tunnel_os::{DiagnosticThreadRole, apply_zybo_diagnostic_thread_policy};
 
 use super::priority::{self, Promotion};
 use super::{Runtime, RuntimeError, Worker, WorkerId, WorkerSpec};
@@ -18,12 +21,13 @@ use crate::net::udp::UdpNet;
 use crate::random::{OsRandom, Random};
 
 /// A real-time thread sleeps until this long before its deadline, then
-/// spins. Linux gives a real-time thread no timer slack, so its sleep ends
-/// within tens of µs; a refused promotion leaves the default slack of
-/// 50 µs. A longer spin would take most of a 125 µs or 250 µs cycle. The
-/// high-resolution timer of Windows ends its waits within about 0.5 ms.
+/// spins. Outside Windows it does not spin: Linux gives a real-time thread
+/// no timer slack, so its sleep ends within tens of µs, and on a small
+/// board a spin takes the CPU time that the other real-time threads and
+/// control need. The high-resolution timer of Windows ends its waits
+/// within about 0.5 ms.
 #[cfg(not(windows))]
-const SPIN: Duration = Duration::from_micros(50);
+const SPIN: Duration = Duration::ZERO;
 #[cfg(windows)]
 const SPIN: Duration = Duration::from_micros(500);
 
@@ -39,6 +43,27 @@ const FIRST_PERIOD: Period = Period {
     frames: 12,
     rate: 48_000,
 };
+
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn diagnostic_role(spec: WorkerSpec) -> DiagnosticThreadRole {
+    match spec.name {
+        "tunnel-media" => DiagnosticThreadRole::Media,
+        "tunnel-ptp" | "tunnel-control" | "tunnel-product" => DiagnosticThreadRole::Control,
+        _ => DiagnosticThreadRole::Ordinary,
+    }
+}
+
+/// Work starts only after setup succeeds and the startup caller accepts it.
+pub(crate) fn diagnostic_startup(
+    role: DiagnosticThreadRole,
+    started: &mpsc::SyncSender<io::Result<()>>,
+    apply: impl FnOnce(DiagnosticThreadRole) -> io::Result<()>,
+) -> bool {
+    let result = apply(role);
+    let ready = result.is_ok();
+    started.send(result).is_ok() && ready
+}
 
 /// Runs each driver on its own thread with [`UdpNet`],
 /// [`crate::clock::SystemClock`] and [`crate::random::OsRandom`].
@@ -151,6 +176,13 @@ impl Runtime for ThreadRuntime {
             .waiting
             .remove(&id)
             .ok_or(RuntimeError::UnknownWorker(id))?;
+        let diagnostic = tunnel_os::zybo_diagnostic_thread_policy_enabled();
+        let (started, startup) = if diagnostic {
+            let (sender, receiver) = mpsc::sync_channel(0);
+            (Some(sender), Some(receiver))
+        } else {
+            (None, None)
+        };
         let run = Run {
             spec,
             driver,
@@ -158,11 +190,37 @@ impl Runtime for ThreadRuntime {
             clock: Arc::clone(&self.clock),
             signal: Arc::clone(&signal),
             diagnostics: Arc::clone(&self.diagnostics),
+            started,
         };
         let thread = thread::Builder::new()
             .name(spec.name.to_owned())
             .spawn(move || run.run())
             .map_err(RuntimeError::Spawn)?;
+        if let Some(startup) = startup {
+            let result = startup
+                .recv_timeout(STARTUP_TIMEOUT)
+                .unwrap_or_else(|error| {
+                    let kind = match error {
+                        mpsc::RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
+                        mpsc::RecvTimeoutError::Disconnected => io::ErrorKind::BrokenPipe,
+                    };
+                    Err(io::Error::new(
+                        kind,
+                        format!(
+                            "{name}: diagnostic policy startup: {error}",
+                            name = spec.name
+                        ),
+                    ))
+                });
+            // Dropping the receiver releases a setup that lost the timeout race.
+            drop(startup);
+            if let Err(error) = result {
+                signal.stop.store(true, Ordering::Release);
+                signal.unpark();
+                let _ = thread.join();
+                return Err(RuntimeError::Spawn(error));
+            }
+        }
         self.running.insert(id, (signal, thread));
         Ok(())
     }
@@ -199,13 +257,26 @@ struct Run {
     clock: Arc<SystemClock>,
     signal: Arc<Signal>,
     diagnostics: Arc<Mutex<Vec<String>>>,
+    started: Option<mpsc::SyncSender<io::Result<()>>>,
 }
 
 impl Run {
     fn run(mut self) {
         let _ = self.signal.thread.set(thread::current());
+        let diagnostic = self.started.is_some();
+        if let Some(started) = self.started.take()
+            && !diagnostic_startup(
+                diagnostic_role(self.spec),
+                &started,
+                apply_zybo_diagnostic_thread_policy,
+            )
+        {
+            return;
+        }
         let realtime = self.spec.class == DriverClass::Realtime;
-        let mut _promotion = realtime.then(|| self.promote(FIRST_PERIOD)).flatten();
+        let mut _promotion = (realtime && !diagnostic)
+            .then(|| self.promote(FIRST_PERIOD))
+            .flatten();
         let timer = Timer::new(realtime, &self.diagnostics);
         let mut period = None;
         while !self.signal.stop.load(Ordering::Acquire) {
@@ -272,6 +343,61 @@ impl Run {
                 DriverClass::Realtime => std::hint::spin_loop(),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+
+    #[test]
+    fn board_policy_keeps_device_command_writers_and_readers_at_equal_priority() {
+        for name in ["tunnel-ptp", "tunnel-control", "tunnel-product"] {
+            assert_eq!(
+                diagnostic_role(WorkerSpec {
+                    name,
+                    class: DriverClass::Normal
+                }),
+                DiagnosticThreadRole::Control
+            );
+        }
+        for name in ["tunnel-client", "tunnel-control-extra", "observer-output"] {
+            assert_eq!(
+                diagnostic_role(WorkerSpec {
+                    name,
+                    class: DriverClass::Normal
+                }),
+                DiagnosticThreadRole::Ordinary
+            );
+        }
+        assert_eq!(
+            diagnostic_role(WorkerSpec {
+                name: "tunnel-media",
+                class: DriverClass::Realtime
+            }),
+            DiagnosticThreadRole::Media
+        );
+    }
+
+    #[test]
+    fn refused_or_cancelled_startup_never_enters_work() {
+        let (sender, receiver) = mpsc::sync_channel(0);
+        let worker = thread::spawn(move || {
+            diagnostic_startup(DiagnosticThreadRole::Media, &sender, |_| {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            })
+        });
+        let error = receiver.recv_timeout(STARTUP_TIMEOUT).unwrap().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(!worker.join().unwrap());
+
+        let (sender, receiver) = mpsc::sync_channel(0);
+        drop(receiver);
+        assert!(!diagnostic_startup(
+            DiagnosticThreadRole::Media,
+            &sender,
+            |_| Ok(())
+        ));
     }
 }
 

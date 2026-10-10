@@ -102,23 +102,94 @@ pub(super) struct Presenting<'a> {
 /// zero. Frames where the map entry must wait are not part of the iterator.
 #[derive(Debug)]
 pub struct BlockSamples<'a> {
-    frames: core::slice::Iter<'a, Option<&'a [[u8; BYTES_PER_SAMPLE]]>>,
+    frames: BlockFrames<'a>,
     position: usize,
+}
+
+const PREPARED_FRAME_WORDS: usize = PacketTime::N3.max_channels() as usize;
+type PreparedFrame = [[u8; BYTES_PER_SAMPLE]; PREPARED_FRAME_WORDS];
+const EMPTY_PREPARED_FRAME: PreparedFrame = [[0; BYTES_PER_SAMPLE]; PREPARED_FRAME_WORDS];
+
+#[derive(Debug)]
+enum BlockFrames<'a> {
+    Checked(core::slice::Iter<'a, Option<&'a [[u8; BYTES_PER_SAMPLE]]>>),
+    Filled(core::slice::Iter<'a, &'a PreparedFrame>),
+    Zero { remaining: usize },
+}
+
+impl BlockSamples<'_> {
+    /// Copies the remaining samples as signed 24-bit i32 values, consuming
+    /// the iterator. Writes the smaller of its length and `out.len()` and
+    /// leaves any extra output unchanged.
+    #[inline]
+    pub fn copy_to_i32(self, out: &mut [i32]) {
+        let count = self.len().min(out.len());
+        let out = &mut out[..count];
+        let position = self.position;
+        match self.frames {
+            BlockFrames::Checked(frames) => {
+                for (frame, target) in frames.as_slice()[..count].iter().zip(out) {
+                    *target = frame
+                        .and_then(|words| words.get(position))
+                        .map_or(0, |word| Sample::from_be_bytes(*word).get());
+                }
+            }
+            BlockFrames::Filled(frames) => {
+                if position < PREPARED_FRAME_WORDS - 1 {
+                    let offset = position * BYTES_PER_SAMPLE;
+                    let mut groups = frames.as_slice()[..count].chunks_exact(4);
+                    let mut targets = out.chunks_exact_mut(4);
+                    for (frames, targets) in groups.by_ref().zip(targets.by_ref()) {
+                        for (frame, target) in frames.iter().zip(targets) {
+                            let bytes = &frame.as_flattened()[offset..offset + 4];
+                            let word = [bytes[0], bytes[1], bytes[2], bytes[3]];
+                            // The neighboring byte is discarded by the signed shift.
+                            *target = i32::from_be_bytes(word) >> 8;
+                        }
+                    }
+                    for (frame, target) in groups.remainder().iter().zip(targets.into_remainder()) {
+                        let bytes = &frame.as_flattened()[offset..offset + 4];
+                        let word = [bytes[0], bytes[1], bytes[2], bytes[3]];
+                        *target = i32::from_be_bytes(word) >> 8;
+                    }
+                } else {
+                    for (frame, target) in frames.as_slice()[..count].iter().zip(out) {
+                        *target = Sample::from_be_bytes(frame[position]).get();
+                    }
+                }
+            }
+            BlockFrames::Zero { .. } => out.fill(0),
+        }
+    }
 }
 
 impl Iterator for BlockSamples<'_> {
     type Item = Sample;
 
+    #[inline]
     fn next(&mut self) -> Option<Sample> {
-        self.frames.next().map(|frame| {
-            frame
-                .and_then(|words| words.get(self.position))
-                .map_or(Sample::ZERO, |word| Sample::from_be_bytes(*word))
-        })
+        match &mut self.frames {
+            BlockFrames::Checked(frames) => frames.next().map(|frame| {
+                frame
+                    .and_then(|words| words.get(self.position))
+                    .map_or(Sample::ZERO, |word| Sample::from_be_bytes(*word))
+            }),
+            BlockFrames::Filled(frames) => frames
+                .next()
+                .map(|frame| Sample::from_be_bytes(frame[self.position])),
+            BlockFrames::Zero { remaining } => {
+                *remaining = remaining.checked_sub(1)?;
+                Some(Sample::ZERO)
+            }
+        }
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        self.frames.size_hint()
+        match &self.frames {
+            BlockFrames::Checked(frames) => frames.size_hint(),
+            BlockFrames::Filled(frames) => frames.size_hint(),
+            BlockFrames::Zero { remaining } => (*remaining, Some(*remaining)),
+        }
     }
 }
 
@@ -543,6 +614,7 @@ impl RxFlow {
         const MAX_BLOCK_FRAMES: usize = PacketTime::N24.samples() as usize;
         let mut maps = [None; MAX_BLOCK_FRAMES];
         let mut frames = [None; MAX_BLOCK_FRAMES];
+        let mut filled = [&EMPTY_PREPARED_FRAME; MAX_BLOCK_FRAMES];
         for offset in 0..count {
             if let Some(presenting) = self.presenting(start + offset as u64) {
                 maps[offset] = Some(presenting.map);
@@ -558,17 +630,41 @@ impl RxFlow {
             let end = (offset + 1..count)
                 .find(|&next| maps[next].is_none_or(|other| !core::ptr::eq(other, map)))
                 .unwrap_or(count);
+            // Entirely missing segments need no per-sample lookup or decoding.
+            // Mixed segments and other frame widths keep the checked iterator.
+            let all_missing = frames[offset..end].iter().all(Option::is_none);
+            let fully_present = !all_missing
+                && frames[offset..end]
+                    .iter()
+                    .zip(&mut filled[offset..end])
+                    .all(|(frame, target)| {
+                        let Some(frame) = frame.and_then(|words| words.try_into().ok()) else {
+                            return false;
+                        };
+                        *target = frame;
+                        true
+                    });
             for (index, entry) in map.flow.map.iter().enumerate() {
                 let first = map.held_until.get(index).map_or(offset, |&until| {
                     offset.max(usize::try_from(until.saturating_sub(start)).unwrap_or(usize::MAX))
                 });
                 if first < end {
+                    let position = usize::from(entry.position);
+                    let block_frames = if all_missing {
+                        BlockFrames::Zero {
+                            remaining: end - first,
+                        }
+                    } else if fully_present && position < PREPARED_FRAME_WORDS {
+                        BlockFrames::Filled(filled[first..end].iter())
+                    } else {
+                        BlockFrames::Checked(frames[first..end].iter())
+                    };
                     sink(
                         &entry.sink,
                         first,
                         BlockSamples {
-                            frames: frames[first..end].iter(),
-                            position: usize::from(entry.position),
+                            frames: block_frames,
+                            position,
                         },
                     );
                 }
@@ -698,6 +794,306 @@ mod tests {
 
     use super::*;
     use crate::layout::tests::{rx_flow, sink};
+
+    #[test]
+    fn filled_word_copy_discards_neighbor_byte_at_every_position() {
+        let values = [
+            Sample::MIN,
+            Sample::MAX,
+            Sample::new(-1).unwrap(),
+            Sample::ZERO,
+            Sample::new(1).unwrap(),
+            Sample::new(-0x12_3456).unwrap(),
+            Sample::new(0x12_3456).unwrap(),
+        ];
+        let mut frame = [[0x5a; BYTES_PER_SAMPLE]; PREPARED_FRAME_WORDS];
+        for position in 0..PREPARED_FRAME_WORDS {
+            let last_neighbor = if position < PREPARED_FRAME_WORDS - 1 {
+                u8::MAX
+            } else {
+                0
+            };
+            for value in values {
+                frame[position] = value.to_be_bytes();
+                for neighbor in 0..=last_neighbor {
+                    if let Some(word) = frame.get_mut(position + 1) {
+                        word[0] = neighbor;
+                    }
+                    let frames = [&frame];
+                    let mut out = [0];
+                    BlockSamples {
+                        frames: BlockFrames::Filled(frames.iter()),
+                        position,
+                    }
+                    .copy_to_i32(&mut out);
+                    assert_eq!(
+                        out,
+                        [value.get()],
+                        "position {position}, neighbor {neighbor}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn filled_word_copy_keeps_partial_short_and_empty_output() {
+        const SENTINEL: i32 = 0x1234_5678;
+        let values = [
+            Sample::MIN,
+            Sample::new(-1).unwrap(),
+            Sample::ZERO,
+            Sample::new(1).unwrap(),
+            Sample::MAX,
+        ];
+        let frames = values.map(|value| [value.to_be_bytes(); PREPARED_FRAME_WORDS]);
+        let filled = frames.each_ref();
+        for position in [0, 1, PREPARED_FRAME_WORDS - 2, PREPARED_FRAME_WORDS - 1] {
+            for consumed in 0..=values.len() {
+                let mut scalar = BlockSamples {
+                    frames: BlockFrames::Filled(filled.iter()),
+                    position,
+                };
+                for _ in 0..consumed {
+                    assert!(scalar.next().is_some());
+                }
+                let expected: Vec<_> = scalar.map(Sample::get).collect();
+                for target_len in 0..=values.len() + 2 {
+                    let mut samples = BlockSamples {
+                        frames: BlockFrames::Filled(filled.iter()),
+                        position,
+                    };
+                    for _ in 0..consumed {
+                        assert!(samples.next().is_some());
+                    }
+                    assert_eq!(samples.len(), expected.len());
+                    let mut out = [SENTINEL; 7];
+                    samples.copy_to_i32(&mut out[..target_len]);
+                    let copied = expected.len().min(target_len);
+                    assert_eq!(out[..copied], expected[..copied]);
+                    assert!(out[copied..].iter().all(|&value| value == SENTINEL));
+                }
+            }
+        }
+        // Empty copies must not inspect or overflow even an invalid position.
+        BlockSamples {
+            frames: BlockFrames::Filled(filled.iter()),
+            position: usize::MAX,
+        }
+        .copy_to_i32(&mut []);
+    }
+
+    #[test]
+    fn filled_word_groups_and_tails_match_scalar_up_to_max_block() {
+        const FRAMES: usize = PacketTime::N24.samples() as usize;
+        const SENTINEL: i32 = 0x1234_5678;
+        let values = [
+            Sample::MIN,
+            Sample::MAX,
+            Sample::new(-1).unwrap(),
+            Sample::ZERO,
+            Sample::new(1).unwrap(),
+        ];
+        let frames: [PreparedFrame; FRAMES] = core::array::from_fn(|frame| {
+            core::array::from_fn(|position| values[(frame + position) % values.len()].to_be_bytes())
+        });
+        let filled = frames.each_ref();
+        for position in [
+            0,
+            1,
+            7,
+            8,
+            PREPARED_FRAME_WORDS - 2,
+            PREPARED_FRAME_WORDS - 1,
+        ] {
+            for count in 0..=FRAMES {
+                let iterator = || BlockSamples {
+                    frames: BlockFrames::Filled(filled[..count].iter()),
+                    position,
+                };
+                for consumed in 0..=count {
+                    let mut scalar = iterator();
+                    for _ in 0..consumed {
+                        assert!(scalar.next().is_some());
+                    }
+                    let expected: Vec<_> = scalar.map(Sample::get).collect();
+                    for target_len in 0..=FRAMES + 2 {
+                        let mut samples = iterator();
+                        for _ in 0..consumed {
+                            assert!(samples.next().is_some());
+                        }
+                        assert_eq!(samples.len(), expected.len());
+                        let mut out = [SENTINEL; FRAMES + 2];
+                        samples.copy_to_i32(&mut out[..target_len]);
+                        let copied = expected.len().min(target_len);
+                        assert_eq!(out[..copied], expected[..copied]);
+                        assert!(out[copied..].iter().all(|&value| value == SENTINEL));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bulk_copy_keeps_remaining_samples_and_output_tail() {
+        const SENTINEL: i32 = 0x1234_5678;
+        let values = [
+            Sample::MIN,
+            Sample::MAX,
+            Sample::new(-1).unwrap(),
+            Sample::ZERO,
+        ];
+        let frames = values.map(|value| [value.to_be_bytes(); PREPARED_FRAME_WORDS]);
+        let filled = frames.each_ref();
+        let complete = frames.each_ref().map(|frame| Some(frame.as_slice()));
+        let mixed = [complete[0], None, complete[2], complete[3]];
+        let other_widths = [
+            Some(&frames[0][..160]),
+            Some(&frames[1][..159]),
+            None,
+            Some(&frames[3][..160]),
+        ];
+        for variant in 0..6 {
+            let iterator = || BlockSamples {
+                frames: match variant {
+                    0 => BlockFrames::Filled(filled.iter()),
+                    1 => BlockFrames::Checked(complete.iter()),
+                    2 => BlockFrames::Checked(mixed.iter()),
+                    3 | 4 => BlockFrames::Checked(other_widths.iter()),
+                    _ => BlockFrames::Zero {
+                        remaining: values.len(),
+                    },
+                },
+                position: if variant == 4 {
+                    usize::from(u16::MAX)
+                } else {
+                    159
+                },
+            };
+            for consumed in 0..=values.len() {
+                let mut scalar = iterator();
+                for _ in 0..consumed {
+                    assert!(scalar.next().is_some());
+                }
+                let expected: Vec<_> = scalar.by_ref().map(Sample::get).collect();
+                assert_eq!(scalar.len(), 0);
+                assert_eq!(scalar.next(), None);
+                assert_eq!(scalar.next(), None);
+                for target_len in 0..=values.len() + 2 {
+                    let mut samples = iterator();
+                    for _ in 0..consumed {
+                        assert!(samples.next().is_some());
+                    }
+                    assert_eq!(samples.len(), expected.len());
+                    let mut out = vec![SENTINEL; target_len];
+                    samples.copy_to_i32(&mut out);
+                    let copied = expected.len().min(target_len);
+                    assert_eq!(out[..copied], expected[..copied]);
+                    assert!(out[copied..].iter().all(|&value| value == SENTINEL));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn filled_segments_keep_scalar_order_and_frame_boundaries() {
+        const SENTINEL: i32 = 0x1234_5678;
+        #[derive(Clone, Copy)]
+        enum Absent {
+            None,
+            One(usize),
+            All,
+        }
+        let values = [
+            Sample::MIN,
+            Sample::MAX,
+            Sample::new(-1).unwrap(),
+            Sample::ZERO,
+        ];
+        for width in [160_u16, 161, 162] {
+            for base in [0, u64::from(u32::MAX) + 99, u64::MAX - 1_000] {
+                for absent in [
+                    Absent::None,
+                    Absent::One(0),
+                    Absent::One(11),
+                    Absent::One(23),
+                    Absent::All,
+                ] {
+                    let start = base + 16;
+                    let mut map = rx_flow(1, 0, PacketTime::N3, 2, 16);
+                    map.map = [(0, 0), (width - 1, 0), (0, 1), (width, 2), (u16::MAX, 3)]
+                        .map(|(position, channel)| RxMap {
+                            position,
+                            sink: sink(channel),
+                        })
+                        .to_vec();
+                    let mut flow = RxFlow::new(HeldMap::new(&map, base), 100);
+                    flow.maps[0].held_until = vec![0, start + 12, 0, 0, 0];
+                    flow.ring.reserve(64, width);
+                    for offset in 0..24 {
+                        if matches!(absent, Absent::All)
+                            || matches!(absent, Absent::One(missing) if missing == offset)
+                        {
+                            continue;
+                        }
+                        let payload: Vec<_> = (0..usize::from(width))
+                            .flat_map(|position| {
+                                values[(position + offset) % values.len()].to_be_bytes()
+                            })
+                            .collect();
+                        flow.ring
+                            .write(base + offset as u64, usize::from(width) * 3, &payload);
+                    }
+                    let mut scalar = vec![Vec::new(); 24];
+                    for (offset, writes) in scalar.iter_mut().enumerate() {
+                        let time = start + offset as u64;
+                        flow.present(time, flow.presenting(time).unwrap(), &mut |sink, sample| {
+                            writes.push((*sink, sample));
+                        });
+                    }
+                    let mut block = vec![Vec::new(); 24];
+                    let mut used_filled = false;
+                    let mut used_zero = false;
+                    flow.present_block(
+                        start,
+                        24,
+                        &mut |channel, offset, samples: BlockSamples<'_>| {
+                            used_filled |= matches!(samples.frames, BlockFrames::Filled(_));
+                            used_zero |= matches!(samples.frames, BlockFrames::Zero { .. });
+                            let len = samples.len();
+                            assert_eq!(samples.size_hint(), (len, Some(len)));
+                            let mut values = [SENTINEL; 24];
+                            samples.copy_to_i32(&mut values);
+                            for (index, &value) in values[..len].iter().enumerate() {
+                                block[offset + index].push((*channel, Sample::new(value).unwrap()));
+                            }
+                            assert!(values[len..].iter().all(|&value| value == SENTINEL));
+                        },
+                    );
+                    assert_eq!(used_filled, width == 161 && matches!(absent, Absent::None));
+                    assert_eq!(used_zero, matches!(absent, Absent::All));
+                    assert_eq!(block, scalar);
+                    assert!(
+                        block
+                            .iter()
+                            .flatten()
+                            .filter(|(channel, _)| *channel == sink(2) || *channel == sink(3))
+                            .all(|(_, sample)| *sample == Sample::ZERO)
+                    );
+                    if let Absent::One(absent) = absent {
+                        assert!(
+                            block[absent]
+                                .iter()
+                                .all(|(_, sample)| *sample == Sample::ZERO)
+                        );
+                    }
+                    assert_eq!(block[0].len(), 4);
+                    assert_eq!(block[12].len(), 5);
+                    assert_eq!(block[12][0].0, block[12][1].0);
+                }
+            }
+        }
+    }
 
     #[test]
     fn block_iterator_keeps_duplicate_entry_order_and_missing_positions() {
