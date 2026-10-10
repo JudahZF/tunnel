@@ -9,44 +9,68 @@ use crate::constants::{BYTES_PER_SAMPLE, COMMIT_ALIGNMENT};
 /// Nanoseconds in one second.
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
-/// Uses a u32 quotient seed only after checking its exact product and remainder.
-/// Any failed check retains full-range integer division.
-#[inline]
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "The approximate seed is range-checked and accepted only after exact product and remainder checks"
-)]
-fn div_rem_bounded(numerator: u64, denominator: u32) -> (u64, u64) {
-    let bounded = (|| {
-        if denominator == 0 {
-            return None;
-        }
-        let seed = (numerator as f64) / f64::from(denominator);
-        if !(0.0..4_294_967_296.0).contains(&seed) {
-            return None;
-        }
-        let mut quotient = seed as u32;
-        let denominator = u64::from(denominator);
-        let mut product = u64::from(quotient).checked_mul(denominator)?;
-        for _ in 0..2 {
-            if product > numerator {
-                quotient = quotient.checked_sub(1)?;
-                product -= denominator;
-            } else if numerator - product >= denominator {
-                quotient = quotient.checked_add(1)?;
-                product = product.checked_add(denominator)?;
-            }
-        }
-        let remainder = numerator.checked_sub(product)?;
-        (remainder < denominator).then_some((u64::from(quotient), remainder))
-    })();
-    bounded.unwrap_or_else(|| {
-        let denominator = u64::from(denominator);
-        (numerator / denominator, numerator % denominator)
-    })
+/// ⌊n / d⌋ by one 64 × 64-bit multiply-high, exact for every `n` below
+/// 2^`bits`, for a divisor `d` fixed at compile time. A target without an
+/// integer divider (Cortex-A9) calls a ~100-instruction library routine for
+/// a 64-bit division by most constants.
+///
+/// With m = ⌈2^(64+s) / d⌉ = (2^(64+s) + e) / d and 0 ≤ e < d:
+/// n·m / 2^(64+s) = n / d + n·e / (d·2^(64+s)). The shift s is the smallest
+/// with d·2^bits ≤ 2^(64+s), so n·e < 2^(64+s): the excess stays below 1/d,
+/// so below the next multiple of 1/d, and the floor is ⌊n / d⌋.
+#[derive(Clone, Copy, Debug)]
+pub struct Reciprocal {
+    magic: u64,
+    shift: u32,
+    bits: u32,
 }
+
+impl Reciprocal {
+    /// The reciprocal of `divisor` for dividends below 2^`bits`.
+    ///
+    /// # Panics
+    ///
+    /// When `divisor` is 0, `bits` is above 64, or m does not fit in 64
+    /// bits (`bits` too large for this divisor). Use it in a `const`, so
+    /// a bad pair fails the build.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the magic is checked to fit in 64 bits first"
+    )]
+    pub const fn new(divisor: u64, bits: u32) -> Self {
+        assert!(divisor > 0 && bits <= 64);
+        let divisor = divisor as u128;
+        let mut shift = 0;
+        while divisor << bits > 1 << (64 + shift) {
+            shift += 1;
+        }
+        let magic = (1_u128 << (64 + shift)).div_ceil(divisor);
+        assert!(
+            magic <= u64::MAX as u128,
+            "dividend too wide for a 64-bit magic"
+        );
+        Self {
+            magic: magic as u64,
+            shift,
+            bits,
+        }
+    }
+
+    /// ⌊n / d⌋. `n` is below 2^`bits` (checked in debug builds).
+    #[inline]
+    #[must_use]
+    pub const fn quotient(self, n: u64) -> u64 {
+        debug_assert!(self.bits == 64 || n >> self.bits == 0);
+        ((n as u128 * self.magic as u128) >> 64) as u64 >> self.shift
+    }
+}
+
+/// Every rate is 375 × 2^k Hz: m / R = (m >> k) / 375, a dividend below 2^57.
+const PER_375: Reciprocal = Reciprocal::new(375, 57);
+
+/// 10^9 = 1 953 125 × 2^9: n / 10^9 = (n >> 9) / 1 953 125, below 2^55.
+pub(crate) const PER_SECOND: Reciprocal = Reciprocal::new(1_953_125, 55);
 
 /// Errors of the PTP time and media time conversions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -94,6 +118,23 @@ impl SampleRate {
             96_000 => Some(Self::Hz96000),
             _ => None,
         }
+    }
+
+    /// Returns (⌊`samples` / R⌋, `samples` mod R): the whole seconds of a
+    /// sample count and the samples after them. Exact for every value,
+    /// with no division ([`Reciprocal`]).
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the remainder is below R, which fits in 32 bits"
+    )]
+    pub fn div_rem(self, samples: u64) -> (u64, u32) {
+        let shift = match self {
+            Self::Hz48000 => 7,
+            Self::Hz96000 => 8,
+        };
+        let seconds = PER_375.quotient(samples >> shift);
+        (seconds, (samples - seconds * u64::from(self.hz())) as u32)
     }
 }
 
@@ -177,6 +218,37 @@ impl PacketTime {
     pub fn payload_len(self, channels: u16) -> usize {
         BYTES_PER_SAMPLE * usize::from(self.samples()) * usize::from(channels)
     }
+
+    /// Every N is 3 × 2^k: k.
+    const fn shift(self) -> u32 {
+        match self {
+            Self::N3 => 0,
+            Self::N6 => 1,
+            Self::N12 => 2,
+            Self::N24 => 3,
+        }
+    }
+
+    /// Returns `samples` mod N with no division: with s = q × 2^k + low,
+    /// s mod (3 × 2^k) = (q mod 3) × 2^k + low, and mod 3 by a constant
+    /// needs no division routine on a target without an integer divider.
+    pub fn remainder(self, samples: u64) -> u64 {
+        let k = self.shift();
+        (((samples >> k) % 3) << k) | (samples & ((1 << k) - 1))
+    }
+
+    /// Returns the largest multiple of N at or below `samples`.
+    pub fn floor(self, samples: u64) -> u64 {
+        samples - self.remainder(samples)
+    }
+
+    /// Returns ⌈`samples` / N⌉, the packets that hold `samples` samples:
+    /// ⌈⌈s / 2^k⌉ / 3⌉.
+    pub fn div_ceil(self, samples: u64) -> u64 {
+        let k = self.shift();
+        let packets = (samples >> k) + u64::from(samples & ((1 << k) - 1) != 0);
+        packets.div_ceil(3)
+    }
 }
 
 impl<C> Encode<C> for PacketTime {
@@ -244,21 +316,24 @@ impl MediaTime {
     /// Returns true when this is a packet boundary of packet time N: a
     /// multiple of N. Implements the check of [TIME-03].
     pub fn is_packet_aligned(self, packet_time: PacketTime) -> bool {
-        self.0.is_multiple_of(u64::from(packet_time.samples()))
+        packet_time.remainder(self.0) == 0
     }
 
     /// Returns the timestamp of the packet that holds this sample: packet k
     /// holds samples k × N to k × N + N − 1 ([TIME-03]).
     #[must_use]
     pub fn packet_floor(self, packet_time: PacketTime) -> Self {
-        Self(self.0 - self.0 % u64::from(packet_time.samples()))
+        Self(packet_time.floor(self.0))
     }
 
     /// Returns the first packet boundary at or after this media time
     /// ([TIME-03]), or `None` on overflow.
     #[must_use]
     pub fn packet_ceil(self, packet_time: PacketTime) -> Option<Self> {
-        ceil_to(self.0, u64::from(packet_time.samples())).map(Self)
+        match packet_time.remainder(self.0) {
+            0 => Some(self),
+            rem => self.checked_add(u64::from(packet_time.samples()) - rem),
+        }
     }
 
     /// Returns true when this is a valid commit time: a multiple of 24
@@ -287,15 +362,14 @@ impl MediaTime {
     /// [`TimeError::SecondsOutOfRange`] when s does not fit in 48 bits. This
     /// can happen at 48 kHz for m ≥ 2^48 × 48 000.
     pub fn instant(self, rate: SampleRate) -> Result<PtpTimestamp, TimeError> {
-        let rate = rate.hz();
-        let (seconds, remainder) = div_rem_bounded(self.0, rate);
-        // r < R ≤ 96 000, so r × 10^9 < 2^47 and ns < 10^9.
-        let (fraction, remainder) = div_rem_bounded(remainder * NANOS_PER_SECOND, rate);
-        let nanoseconds = fraction + u64::from(remainder != 0);
-        PtpTimestamp::new(
-            seconds,
-            u32::try_from(nanoseconds).map_err(|_| TimeError::NanosecondsOutOfRange)?,
-        )
+        let (seconds, r) = rate.div_rem(self.0);
+        // r × 10^9 / R = r × (3 × 10^9 / R) / 3 with an integer 3 × 10^9 / R,
+        // and r × (3 × 10^9 / R) < 3 × 10^9 < 2^32: the ceiling in u32.
+        let nanoseconds = match rate {
+            SampleRate::Hz48000 => (r * 62_500).div_ceil(3),
+            SampleRate::Hz96000 => (r * 31_250).div_ceil(3),
+        };
+        PtpTimestamp::new(seconds, nanoseconds)
     }
 }
 
@@ -363,12 +437,17 @@ impl PtpTimestamp {
     /// [`TimeError::MediaTimeOverflow`] when m does not fit in 64 bits. This
     /// can happen at 96 kHz for s ≥ 192 153 584 101 141.
     pub fn to_media_time(self, rate: SampleRate) -> Result<MediaTime, TimeError> {
-        let rate = u64::from(rate.hz());
-        // ns < 10^9 and R ≤ 96 000, so ns × R < 2^47.
-        let (fraction, _) = div_rem_bounded(u64::from(self.nanoseconds) * rate, 1_000_000_000);
+        // ns × R / 10^9 = ns × 3 / 31 250 at 96 kHz and half that at 48 kHz
+        // (⌊⌊x / 31 250⌋ / 2⌋ = ⌊x / 62 500⌋), and ns × 3 < 3 × 10^9 < 2^32.
+        // One constant divisor: the compiler merges two into a division call.
+        let at_96k = self.nanoseconds * 3 / 31_250;
+        let fraction = match rate {
+            SampleRate::Hz48000 => at_96k >> 1,
+            SampleRate::Hz96000 => at_96k,
+        };
         self.seconds
-            .checked_mul(rate)
-            .and_then(|whole| whole.checked_add(fraction))
+            .checked_mul(u64::from(rate.hz()))
+            .and_then(|whole| whole.checked_add(u64::from(fraction)))
             .map(MediaTime)
             .ok_or(TimeError::MediaTimeOverflow)
     }
@@ -386,7 +465,8 @@ impl PtpTimestamp {
     /// bits.
     pub fn from_nanos(nanos: u128) -> Result<Self, TimeError> {
         if let Ok(nanos) = u64::try_from(nanos) {
-            let (seconds, nanoseconds) = div_rem_bounded(nanos, 1_000_000_000);
+            let seconds = PER_SECOND.quotient(nanos >> 9);
+            let nanoseconds = nanos - seconds * NANOS_PER_SECOND;
             return Self::new(
                 seconds,
                 u32::try_from(nanoseconds).map_err(|_| TimeError::NanosecondsOutOfRange)?,
@@ -560,38 +640,215 @@ mod tests {
         );
     }
 
-    /// The float-seeded quotient and remainder always equal integer division,
-    /// on both sides of the u32 seed range and at the conversion divisors.
+    /// A xorshift64 sequence: reproducible test inputs.
+    fn inputs(mut state: u64) -> impl Iterator<Item = u64> {
+        core::iter::repeat_with(move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        })
+    }
+
+    /// Checks a [`Reciprocal`] against integer division: every dividend up
+    /// to 2d, the dividends k·d + {0, 1, d − 1} of the 20 000 largest
+    /// quotients (the error term n·e grows with n, so the top of the range
+    /// is where an exactness bound fails first), every power of two ± 1 and
+    /// its neighbouring multiples, and 100 000 random dividends.
+    fn check_reciprocal(divisor: u64, bits: u32) {
+        let reciprocal = Reciprocal::new(divisor, bits);
+        let max = if bits == 64 {
+            u64::MAX
+        } else {
+            (1 << bits) - 1
+        };
+        let check = |n: u64| {
+            if n <= max {
+                assert_eq!(reciprocal.quotient(n), n / divisor, "{n} / {divisor}");
+            }
+        };
+        (0..=2 * divisor.min(100_000)).for_each(check);
+        let top = max / divisor;
+        for q in top.saturating_sub(20_000)..=top {
+            for offset in [0, 1, divisor - 1] {
+                check(q * divisor + offset.min(max - q * divisor));
+            }
+        }
+        for k in 0..bits {
+            let power = 1_u64 << k;
+            for n in [power - 1, power, power + 1] {
+                check(n);
+                let below = n - n % divisor;
+                check(below);
+                check(below.saturating_sub(1));
+                check(below.saturating_add(divisor));
+            }
+        }
+        inputs(divisor ^ u64::from(bits))
+            .take(100_000)
+            .for_each(|n| check(n & max));
+    }
+
+    /// The reciprocals of the conversions, and divisors that stress the
+    /// exactness bound (a small and a large odd divisor at the widest
+    /// dividends that a 64-bit magic allows).
     #[test]
-    fn bounded_division_equals_integer_division() {
-        for denominator in [1_u32, 3, 48_000, 96_000, 1_000_000_000, u32::MAX] {
-            let d = u64::from(denominator);
-            for quotient in [
-                0,
-                1,
-                12_345,
-                u64::from(u32::MAX) - 1,
-                u64::from(u32::MAX),
-                1 << 32,
-            ] {
-                for offset in [0, 1, d - 1] {
-                    let Some(numerator) =
-                        quotient.checked_mul(d).and_then(|n| n.checked_add(offset))
-                    else {
+    fn reciprocals_equal_integer_division() {
+        check_reciprocal(375, 57);
+        check_reciprocal(1_953_125, 55);
+        check_reciprocal(244_140_625, 52);
+        check_reciprocal(3, 63);
+        check_reciprocal(4_294_967_291, 63);
+        check_reciprocal(1 << 20, 63);
+    }
+
+    /// [`SampleRate::div_rem`] is the integer quotient and remainder, for
+    /// every value class: small, around whole seconds, wide and random.
+    #[test]
+    fn rate_div_rem_equals_integer_division() {
+        for rate in SampleRate::ALL {
+            let r = u64::from(rate.hz());
+            let expect = |m: u64| (m / r, u32::try_from(m % r).unwrap());
+            let whole = (0..64).filter_map(|k| (1_u64 << k).checked_mul(r));
+            let samples = (0..3 * r)
+                .chain((0..100_000).map(|k| u64::MAX - k))
+                .chain(whole.flat_map(|m| [m - 1, m, m.saturating_add(1)]))
+                .chain(inputs(r).take(100_000));
+            for m in samples {
+                assert_eq!(rate.div_rem(m), expect(m), "{m} at {r} Hz");
+            }
+        }
+    }
+
+    /// The exact [TIME-02] formula for instant(m) in 128-bit arithmetic.
+    fn reference_instant(m: u64, rate: SampleRate) -> Result<PtpTimestamp, TimeError> {
+        let r = u128::from(rate.hz());
+        let (s, rem) = (u128::from(m) / r, u128::from(m) % r);
+        let ns = (rem * u128::from(NANOS_PER_SECOND)).div_ceil(r);
+        PtpTimestamp::new(u64::try_from(s).unwrap(), u32::try_from(ns).unwrap())
+    }
+
+    /// instant(m) equals the 128-bit formula for every sample of whole
+    /// seconds at the bottom, at today's times, at 2^47 seconds and at the
+    /// largest seconds field, and for random media times (including those
+    /// beyond the 48-bit seconds field).
+    #[test]
+    fn instant_equals_the_exact_formula() {
+        for rate in SampleRate::ALL {
+            let r = u64::from(rate.hz());
+            let last = (u64::MAX / r).min(PtpTimestamp::MAX_SECONDS);
+            for seconds in [0, 1, S, 1 << 47, last - 1, last] {
+                for rem in 0..r {
+                    let Some(m) = seconds.checked_mul(r).and_then(|m| m.checked_add(rem)) else {
                         continue;
                     };
-                    assert_eq!(
-                        div_rem_bounded(numerator, denominator),
-                        (numerator / d, numerator % d),
-                        "{numerator}/{denominator}"
-                    );
+                    assert_eq!(MediaTime(m).instant(rate), reference_instant(m, rate));
                 }
             }
-            assert_eq!(
-                div_rem_bounded(u64::MAX, denominator),
-                (u64::MAX / d, u64::MAX % d)
-            );
+            for m in inputs(r).take(200_000).chain([u64::MAX, u64::MAX - 1]) {
+                assert_eq!(MediaTime(m).instant(rate), reference_instant(m, rate));
+            }
         }
-        assert_eq!(div_rem_bounded(0, u32::MAX), (0, 0));
+    }
+
+    /// The exact [TIME-02] formula for the media time of a PTP time, in
+    /// 128-bit arithmetic.
+    fn reference_media(seconds: u64, ns: u32, rate: SampleRate) -> Result<MediaTime, TimeError> {
+        let r = u128::from(rate.hz());
+        let m = u128::from(seconds) * r + u128::from(ns) * r / u128::from(NANOS_PER_SECOND);
+        u64::try_from(m)
+            .map(MediaTime)
+            .map_err(|_| TimeError::MediaTimeOverflow)
+    }
+
+    /// The media time of a PTP time equals the 128-bit formula for every
+    /// nanosecond value. Both are non-decreasing in ns and the reference
+    /// is a step function, so checking at both sides of each of its R
+    /// steps per second (ns = ⌈f × 10^9 / R⌉ and the one before) covers
+    /// every ns of a second; random times and the overflow edge besides.
+    #[test]
+    fn to_media_time_equals_the_exact_formula() {
+        for rate in SampleRate::ALL {
+            let r = u64::from(rate.hz());
+            let check = |seconds: u64, ns: u32| {
+                assert_eq!(
+                    ptp(seconds, ns).to_media_time(rate),
+                    reference_media(seconds, ns, rate),
+                    "{seconds} s {ns} ns"
+                );
+            };
+            for f in 0..r {
+                let step = u32::try_from((f * NANOS_PER_SECOND).div_ceil(r)).unwrap();
+                for seconds in [0, S, PtpTimestamp::MAX_SECONDS] {
+                    check(seconds, step);
+                    check(seconds, step.saturating_sub(1));
+                }
+            }
+            check(S, 999_999_999);
+            let overflow = u64::MAX / r;
+            for seconds in [overflow - 1, overflow, overflow + 1] {
+                if seconds <= PtpTimestamp::MAX_SECONDS {
+                    check(seconds, 0);
+                    check(seconds, 999_999_999);
+                }
+            }
+            for n in inputs(r).take(200_000) {
+                check(
+                    (n >> 16) & PtpTimestamp::MAX_SECONDS,
+                    u32::try_from(n % NANOS_PER_SECOND).unwrap(),
+                );
+            }
+        }
+    }
+
+    /// The nanoseconds since the epoch split into whole seconds and
+    /// nanoseconds exactly: around whole seconds near 0, near the 48-bit
+    /// seconds limit and at the 64-bit edge, and at random.
+    #[test]
+    fn from_nanos_splits_exactly() {
+        let check = |nanos: u64| {
+            let expect = PtpTimestamp::new(
+                nanos / NANOS_PER_SECOND,
+                u32::try_from(nanos % NANOS_PER_SECOND).unwrap(),
+            );
+            assert_eq!(
+                PtpTimestamp::from_nanos(u128::from(nanos)),
+                expect,
+                "{nanos}"
+            );
+        };
+        let edge = u64::MAX / NANOS_PER_SECOND;
+        for seconds in (0..1_000).chain(edge - 1_000..=edge) {
+            for offset in [0, 1, NANOS_PER_SECOND - 1] {
+                if let Some(nanos) = (seconds * NANOS_PER_SECOND).checked_add(offset) {
+                    check(nanos);
+                }
+            }
+        }
+        inputs(NANOS_PER_SECOND).take(200_000).for_each(check);
+        check(u64::MAX);
+    }
+
+    /// The packet-time helpers equal integer arithmetic by N.
+    #[test]
+    fn packet_time_arithmetic_equals_integer_arithmetic() {
+        for packet_time in PacketTime::ALL {
+            let n = u64::from(packet_time.samples());
+            for value in (0..1_000)
+                .chain(u64::MAX - 1_000..=u64::MAX)
+                .chain(inputs(n).take(10_000))
+            {
+                assert_eq!(packet_time.remainder(value), value % n);
+                assert_eq!(packet_time.floor(value), value - value % n);
+                assert_eq!(packet_time.div_ceil(value), value.div_ceil(n));
+                let time = MediaTime(value);
+                assert_eq!(time.is_packet_aligned(packet_time), value % n == 0);
+                assert_eq!(time.packet_floor(packet_time).0, value - value % n);
+                assert_eq!(
+                    time.packet_ceil(packet_time).map(|t| t.0),
+                    ceil_to(value, n)
+                );
+            }
+        }
     }
 }

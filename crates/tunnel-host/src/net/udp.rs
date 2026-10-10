@@ -468,8 +468,7 @@ impl Net for UdpNet {
         Ok(received.map(|popped| received_on(path, popped)))
     }
 
-    /// Lends a datagram that lies whole in its reader's ring; copies only
-    /// one that wraps the ring's end.
+    /// Lends each datagram where it lies in its reader's ring: no copy.
     fn recv_until_with(
         &mut self,
         socket: SocketId,

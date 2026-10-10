@@ -12,8 +12,10 @@
 //!   [`DrainWatermark`]. The clock reads cost a system call on the board,
 //!   so it reads the clocks a few times per drain, not per datagram.
 //!
-//! The ring holds each datagram's metadata; its bytes go into a byte ring
-//! next to it, so only the received length is copied.
+//! Each slot of the ring ([`tunnel_os::ring`]) has a window of
+//! [`MAX_DATAGRAM`] bytes. The `recvmmsg` readers receive straight into the
+//! windows of the free slots, and the consumer reads each datagram where it
+//! lies: no copy on either side.
 
 use std::io;
 use std::net::{SocketAddr, SocketAddrV4, UdpSocket};
@@ -23,7 +25,7 @@ use std::task::Waker;
 use std::thread;
 use std::time::Duration;
 
-use rtrb::{Consumer, Producer, RingBuffer};
+use tunnel_os::ring::{self, Consumer, Producer};
 use tunnel_types::Instant;
 
 use crate::clock::Clock;
@@ -163,11 +165,10 @@ const ERRORS_BEFORE_REST: u32 = 64;
 #[cfg(windows)]
 const WSAEMSGSIZE: i32 = 10_040;
 
-/// One received datagram in a ring slot. Its `len` bytes follow those of
-/// the slot before it in the byte ring.
+/// One received datagram in a ring slot; the ring keeps its length and
+/// bytes.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Slot {
-    pub(super) len: usize,
     pub(super) from: SocketAddrV4,
     /// The software receive timestamp on the host's monotonic clock.
     pub(super) at: Instant,
@@ -175,29 +176,23 @@ pub(super) struct Slot {
     pub(super) mapping: Option<ClockMapping>,
 }
 
-/// The reader thread's end of the two rings of a [`Reader`]. Neither ring
-/// allocates after it is made.
+/// The reader thread's end of the ring of a [`Reader`]. The ring
+/// allocates only when it is made.
 #[derive(Debug)]
 pub(super) struct Queue {
-    slots: Producer<Slot>,
-    bytes: Producer<u8>,
+    ring: Producer<Slot>,
 }
 
 impl Queue {
-    /// Rings for `slots` datagrams of up to [`MAX_DATAGRAM`] bytes, and
-    /// their consumer ends.
-    pub(super) fn new(slots: usize) -> (Self, Consumer<Slot>, Consumer<u8>) {
-        let (slot_producer, slot_consumer) = RingBuffer::new(slots);
-        let (byte_producer, byte_consumer) = RingBuffer::new(slots * MAX_DATAGRAM);
-        let queue = Self {
-            slots: slot_producer,
-            bytes: byte_producer,
-        };
-        (queue, slot_consumer, byte_consumer)
+    /// A ring for `slots` datagrams of up to [`MAX_DATAGRAM`] bytes, and
+    /// its consumer end.
+    pub(super) fn new(slots: usize) -> (Self, Consumer<Slot>) {
+        let (ring, consumer) = ring::datagram_ring(slots, MAX_DATAGRAM);
+        (Self { ring }, consumer)
     }
 
-    /// Queues one datagram, copying only `data`. False when the ring is
-    /// full: the datagram is dropped, as a full socket buffer drops it.
+    /// Queues one datagram, copying `data`. False when the ring is full:
+    /// the datagram is dropped, as a full socket buffer drops it.
     pub(super) fn push(
         &mut self,
         from: SocketAddrV4,
@@ -205,22 +200,41 @@ impl Queue {
         mapping: Option<ClockMapping>,
         data: &[u8],
     ) -> bool {
-        let slot = Slot {
-            len: data.len(),
-            from,
-            at,
-            mapping,
-        };
-        // The bytes go first, so a slot that the consumer sees has its
-        // bytes. With a free slot the byte ring has room for a datagram.
-        !self.slots.is_full()
-            && self.bytes.push_entire_slice(data).is_ok()
-            && self.slots.push(slot).is_ok()
+        self.ring.push(data, Slot { from, at, mapping })
+    }
+
+    /// Takes up to [`tunnel_os::batch::BATCH`] queued datagrams of
+    /// `socket`, each straight into the window of a free slot; then
+    /// [`Self::keep`] queues them. Datagrams beyond the free slots are
+    /// taken too, with their bytes discarded: [`Self::had_room`] is false
+    /// for them.
+    #[cfg(target_os = "linux")]
+    fn receive(
+        &mut self,
+        socket: &UdpSocket,
+        messages: &mut [tunnel_os::batch::Message; tunnel_os::batch::BATCH],
+    ) -> io::Result<usize> {
+        let discard = std::iter::repeat_with(|| -> &mut [u8] { &mut [] });
+        tunnel_os::batch::recv_batch(socket, self.ring.windows().chain(discard), messages)
+    }
+
+    /// Whether datagram `index` of the last [`Self::receive`] got a window.
+    #[cfg(target_os = "linux")]
+    fn had_room(&self, index: usize) -> bool {
+        index < self.ring.lent()
+    }
+
+    /// Queues datagram `index` of the last [`Self::receive`], its `len`
+    /// bytes in place. Indices go up; one that is skipped is dropped.
+    #[cfg(target_os = "linux")]
+    fn keep(&mut self, index: usize, len: usize, slot: Slot) -> bool {
+        self.ring.queue(index, len, slot)
     }
 
     /// The ring's slots.
+    #[cfg(target_os = "linux")]
     fn capacity(&self) -> usize {
-        self.slots.buffer().capacity()
+        self.ring.capacity()
     }
 }
 
@@ -234,7 +248,6 @@ pub(super) type Popped = (usize, SocketAddrV4, Instant, Option<ClockMapping>);
 pub(super) struct Reader {
     pub(super) socket: Arc<UdpSocket>,
     ring: Consumer<Slot>,
-    bytes: Consumer<u8>,
     stop: Arc<AtomicBool>,
     /// The watermark of a batched reader.
     pub(super) drained: Option<DrainWatermark>,
@@ -283,7 +296,7 @@ impl Reader {
         let drained = batch.as_ref().map(|(_, drained)| drained.clone());
         socket.set_read_timeout(Some(READ_TIMEOUT))?;
         let socket = Arc::new(socket);
-        let (queue, ring, bytes) = Queue::new(slots);
+        let (queue, ring) = Queue::new(slots);
         let stop = Arc::new(AtomicBool::new(false));
         let port = socket.local_addr()?.port();
         let name = format!("tunnel-rx-{port}");
@@ -334,7 +347,6 @@ impl Reader {
         Ok(Self {
             socket,
             ring,
-            bytes,
             stop,
             drained,
         })
@@ -344,48 +356,29 @@ impl Reader {
     /// Returns its copied length, source, timestamp and captured mapping.
     /// Never blocks and makes no system call.
     pub(super) fn pop_into(&mut self, buf: &mut [u8]) -> Option<Popped> {
-        let slot = *self.ring.peek().ok()?;
-        let bytes = self.bytes.read_chunk(slot.len).ok()?;
-        let len = slot.len.min(buf.len());
-        let (first, second) = bytes.as_slices();
-        let head = len.min(first.len());
-        buf[..head].copy_from_slice(&first[..head]);
-        buf[head..len].copy_from_slice(&second[..len - head]);
-        bytes.commit_all();
-        let _ = self.ring.pop();
-        Some((len, slot.from, slot.at, slot.mapping))
+        self.ring.pop_with(|slot, bytes| {
+            let len = bytes.len().min(buf.len());
+            buf[..len].copy_from_slice(&bytes[..len]);
+            (len, slot.from, slot.at, slot.mapping)
+        })
     }
 
-    /// Lends the next queued datagram to `take`, then releases its slot:
-    /// straight from the ring when its bytes lie whole there, else copied
-    /// into `buf` (one that wraps the ring's end). False when none is
-    /// queued. Never blocks and makes no system call.
+    /// Lends the next queued datagram to `take` where it lies in the ring,
+    /// cut to `buf`'s length as [`Self::pop_into`] would copy it, then
+    /// releases its slot. False when none is queued. Never blocks and
+    /// makes no system call.
     pub(super) fn pop_with(&mut self, buf: &mut [u8], take: impl FnOnce(Popped, &[u8])) -> bool {
-        let Ok(&slot) = self.ring.peek() else {
-            return false;
-        };
-        let Ok(bytes) = self.bytes.read_chunk(slot.len) else {
-            return false;
-        };
-        let len = slot.len.min(buf.len());
-        let popped = (len, slot.from, slot.at, slot.mapping);
-        match bytes.as_slices() {
-            (whole, []) => take(popped, &whole[..len]),
-            (first, second) => {
-                let head = len.min(first.len());
-                buf[..head].copy_from_slice(&first[..head]);
-                buf[head..len].copy_from_slice(&second[..len - head]);
-                take(popped, &buf[..len]);
-            }
-        }
-        bytes.commit_all();
-        let _ = self.ring.pop();
-        true
+        self.ring
+            .pop_with(|slot, bytes| {
+                let len = bytes.len().min(buf.len());
+                take((len, slot.from, slot.at, slot.mapping), &bytes[..len]);
+            })
+            .is_some()
     }
 
     /// The receive timestamp of the next queued datagram.
     pub(super) fn next_arrival(&self) -> Option<Instant> {
-        self.ring.peek().ok().map(|slot| slot.at)
+        self.ring.peek().map(|slot| slot.at)
     }
 }
 
@@ -462,8 +455,7 @@ impl Read {
     /// measured delay, which the servo's minimum filters reject.
     #[cfg(target_os = "linux")]
     fn run_stamped(mut self) {
-        use tunnel_os::batch::{BATCH, Message, recv_batch, wait_readable};
-        let mut staged = vec![[0; MAX_DATAGRAM]; BATCH].into_boxed_slice();
+        use tunnel_os::batch::{BATCH, Message, wait_readable};
         let mut messages = [Message::default(); BATCH];
         let mut errors = 0;
         while !self.stop.load(Ordering::Acquire) {
@@ -476,11 +468,7 @@ impl Read {
                     continue;
                 }
             }
-            let taken = match recv_batch(
-                &*self.socket,
-                staged.iter_mut().map(|data| &mut data[..]),
-                &mut messages,
-            ) {
+            let taken = match self.queue.receive(&self.socket, &mut messages) {
                 Ok(taken) => taken,
                 Err(error) if is_per_datagram(&error) || is_transient(&error) => continue,
                 Err(_) => {
@@ -499,7 +487,11 @@ impl Read {
             if offset.is_none() {
                 self.counters.add(|c| &c.wide_offsets, 1);
             }
-            for (message, data) in messages[..taken].iter().zip(&staged) {
+            for (index, message) in messages[..taken].iter().enumerate() {
+                if !self.queue.had_room(index) {
+                    self.counters.add(|c| &c.ring_full, 1);
+                    continue;
+                }
                 if message.truncated {
                     self.counters.add(|c| &c.too_long, 1);
                     continue;
@@ -514,7 +506,10 @@ impl Read {
                     },
                     |(stamp, offset)| host_time(stamp, offset).min(now),
                 );
-                if !self.queue.push(from, at, mapping, &data[..message.len]) {
+                if !self
+                    .queue
+                    .keep(index, message.len, Slot { from, at, mapping })
+                {
                     self.counters.add(|c| &c.ring_full, 1);
                 } else if let Some(waker) = &self.waker {
                     waker.wake_by_ref();
@@ -685,8 +680,8 @@ fn host_time(stamp: Duration, offset: i128) -> Instant {
 /// The state of a batched reader between drains.
 #[cfg(target_os = "linux")]
 struct Drain {
-    /// One `recvmmsg` batch, before it goes into the ring.
-    staged: Box<[[u8; MAX_DATAGRAM]]>,
+    /// The datagrams of one `recvmmsg` batch, whose bytes went straight
+    /// into the ring.
     messages: [tunnel_os::batch::Message; tunnel_os::batch::BATCH],
     offset: Offset,
     /// The mapping `steps` at the previous drain start. Every datagram of
@@ -700,7 +695,6 @@ struct Drain {
 impl Drain {
     fn new(clock: &dyn Clock, ptp: Option<&PtpClock>) -> Self {
         Self {
-            staged: vec![[0; MAX_DATAGRAM]; tunnel_os::batch::BATCH].into_boxed_slice(),
             messages: [tunnel_os::batch::Message::default(); tunnel_os::batch::BATCH],
             offset: Offset::default(),
             steps: capture(clock, ptp).1.map(|mapping| mapping.steps),
@@ -726,11 +720,7 @@ impl Drain {
         // `recvmmsg` calls per drain: room for a full ring of datagrams. A
         // drain that ends here leaves datagrams queued.
         for _ in 0..read.queue.capacity().div_ceil(tunnel_os::batch::BATCH) {
-            let taken = match tunnel_os::batch::recv_batch(
-                &*read.socket,
-                self.staged.iter_mut().map(|data| &mut data[..]),
-                &mut self.messages,
-            ) {
+            let taken = match read.queue.receive(&read.socket, &mut self.messages) {
                 Ok(taken) => taken,
                 Err(error) if is_per_datagram(&error) => continue,
                 Err(_) => {
@@ -758,7 +748,11 @@ impl Drain {
                         || after_offset.is_some_and(|sample| is_jump(offset, sample));
                     (!jumped).then_some(offset)
                 });
-                for (message, data) in self.messages[..taken].iter().zip(&self.staged) {
+                for (index, message) in self.messages[..taken].iter().enumerate() {
+                    if !read.queue.had_room(index) {
+                        counters.add(|c| &c.ring_full, 1);
+                        continue;
+                    }
                     if message.truncated {
                         counters.add(|c| &c.too_long, 1);
                         continue;
@@ -778,7 +772,10 @@ impl Drain {
                     // erred; it is never later than the watermark source.
                     let at = at.min(start).max(self.last);
                     self.last = at;
-                    if !read.queue.push(from, at, mapping, &data[..message.len]) {
+                    if !read
+                        .queue
+                        .keep(index, message.len, Slot { from, at, mapping })
+                    {
                         counters.add(|c| &c.ring_full, 1);
                     }
                 }
@@ -853,21 +850,18 @@ mod tests {
     }
 
     #[test]
-    fn borrowed_slot_copy_keeps_metadata_truncation_tail_and_ring_wrap() {
+    fn lent_datagrams_keep_metadata_and_truncation_across_ring_wraps() {
         let socket = Arc::new(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap());
-        let (mut queue, ring, bytes) = Queue::new(3);
+        let (mut queue, ring) = Queue::new(3);
         let mut reader = Reader {
             socket,
             ring,
-            bytes,
             stop: Arc::new(AtomicBool::new(false)),
             drained: None,
         };
         let mut ordinal = 0_u8;
-        let (mut lent, mut copies) = (0, 0);
         assert_eq!(reader.pop_into(&mut []), None);
-        // The byte ring holds 3 × MAX_DATAGRAM: these lengths wrap it at
-        // many offsets.
+        // 30 datagrams through 3 slots: each window is reused 10 times.
         for payload_len in [0, 1, 17, MAX_DATAGRAM - 1, MAX_DATAGRAM] {
             for buffer_len in [0, 1, 19, MAX_DATAGRAM - 1, MAX_DATAGRAM, MAX_DATAGRAM + 17] {
                 let data: [u8; MAX_DATAGRAM] = std::array::from_fn(|index| {
@@ -883,41 +877,35 @@ mod tests {
                     steps: u32::from(ordinal),
                 });
                 assert!(queue.push(from, at, mapping, &data[..payload_len]));
-                assert_eq!(queue.slots.slots(), 2);
+                assert_eq!(queue.ring.free(), 2);
                 let mut buffer = vec![0xa5; buffer_len];
                 let len = payload_len.min(buffer_len);
                 assert_eq!(reader.pop_into(&mut buffer), Some((len, from, at, mapping)));
                 assert_eq!(&buffer[..len], &data[..len]);
                 assert!(buffer[len..].iter().all(|&byte| byte == 0xa5));
                 // The whole datagram is released, also a truncated tail.
-                assert_eq!(queue.slots.slots(), 3);
-                assert_eq!(queue.bytes.slots(), 3 * MAX_DATAGRAM);
+                assert_eq!(queue.ring.free(), 3);
                 assert_eq!(reader.pop_into(&mut buffer), None);
-                // The same datagram again, lent: from the ring unless it
-                // wraps the ring's end, then from the buffer.
+                // The same datagram again, lent where it lies in the ring,
+                // never through the buffer.
                 assert!(queue.push(from, at, mapping, &data[..payload_len]));
                 let range = buffer.as_ptr_range();
                 assert!(reader.pop_with(&mut buffer, |popped, bytes| {
                     assert_eq!(popped, (len, from, at, mapping));
                     assert_eq!(bytes, &data[..len]);
-                    if len > 0 {
-                        let in_buffer = range.contains(&bytes.as_ptr());
-                        *if in_buffer { &mut copies } else { &mut lent } += 1;
-                    }
+                    assert!(len == 0 || !range.contains(&bytes.as_ptr()));
                 }));
-                assert_eq!(queue.slots.slots(), 3);
-                assert_eq!(queue.bytes.slots(), 3 * MAX_DATAGRAM);
+                assert_eq!(queue.ring.free(), 3);
                 assert!(!reader.pop_with(&mut buffer, |_, _| panic!("nothing queued")));
                 ordinal += 1;
             }
         }
-        assert!(lent > 0 && copies > 0, "lent {lent}, copied {copies}");
     }
 
     /// A full ring refuses a datagram without touching the queued ones.
     #[test]
     fn full_ring_refuses_and_keeps_order() {
-        let (mut queue, mut ring, mut bytes) = Queue::new(2);
+        let (mut queue, mut ring) = Queue::new(2);
         let from = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1);
         for (index, len) in [MAX_DATAGRAM, 3].into_iter().enumerate() {
             let fill = u8::try_from(index).unwrap() + 1;
@@ -925,14 +913,79 @@ mod tests {
         }
         assert!(!queue.push(from, Instant::ZERO, None, &[9]));
         for (fill, len) in [(1, MAX_DATAGRAM), (2, 3)] {
-            let slot = ring.pop().unwrap();
-            assert_eq!(slot.len, len);
-            let chunk = bytes.read_chunk(len).unwrap();
-            let (first, second) = chunk.as_slices();
-            assert!(first.iter().chain(second).all(|&byte| byte == fill));
-            chunk.commit_all();
+            let bytes = ring.pop_with(|_, bytes| bytes.to_vec()).unwrap();
+            assert_eq!(bytes, vec![fill; len]);
         }
-        assert!(ring.pop().is_err() && bytes.is_empty());
+        assert!(ring.is_empty());
+    }
+
+    /// `recvmmsg` straight into the ring: a datagram longer than a window
+    /// is skipped and the next one moves into its slot, and datagrams
+    /// beyond the free slots are taken without room.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn receive_fills_the_free_windows_in_place() {
+        use tunnel_os::batch::{BATCH, Message};
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let sender = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let (mut queue, mut ring) = Queue::new(4);
+        assert!(queue.push(
+            SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1),
+            Instant::ZERO,
+            None,
+            &[0]
+        ));
+        let sent: Vec<Vec<u8>> = (1..=6_u8)
+            .map(|n| {
+                vec![
+                    n;
+                    if n == 2 {
+                        MAX_DATAGRAM + 1
+                    } else {
+                        100 * usize::from(n)
+                    }
+                ]
+            })
+            .collect();
+        for datagram in &sent {
+            sender
+                .send_to(datagram, socket.local_addr().unwrap())
+                .unwrap();
+        }
+        thread::sleep(Duration::from_millis(20));
+        let mut messages = [Message::default(); BATCH];
+        let taken = queue.receive(&socket, &mut messages).unwrap();
+        assert_eq!(taken, 6);
+        let mut kept = Vec::new();
+        for (index, message) in messages[..taken].iter().enumerate() {
+            let room = queue.had_room(index);
+            assert_eq!(room, index < 3, "{index}");
+            assert_eq!(message.truncated, index == 1 || !room, "{index}");
+            if room && !message.truncated {
+                let from = message.from.unwrap();
+                let at = Instant::from_nanos(u64::try_from(index).unwrap());
+                assert!(queue.keep(
+                    index,
+                    message.len,
+                    Slot {
+                        from,
+                        at,
+                        mapping: None
+                    }
+                ));
+                kept.push(index);
+            }
+        }
+        assert_eq!(kept, [0, 2]);
+        assert_eq!(ring.pop_with(|_, bytes| bytes.to_vec()), Some(vec![0]));
+        for index in kept {
+            let (at, bytes) = ring
+                .pop_with(|slot, bytes| (slot.at, bytes.to_vec()))
+                .unwrap();
+            assert_eq!(at, Instant::from_nanos(u64::try_from(index).unwrap()));
+            assert_eq!(bytes, sent[index]);
+        }
+        assert!(ring.is_empty());
     }
 
     /// A host clock that gives scripted reads.

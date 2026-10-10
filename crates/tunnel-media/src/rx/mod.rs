@@ -75,7 +75,7 @@ impl InternalTime {
                 PtpTimestamp::from_nanos(handoff.as_nanos().saturating_sub(internal.as_nanos()))
             }
             Self::Host { cycle } => timestamp
-                .checked_add(latency - latency % u64::from(cycle.samples()))
+                .checked_add(cycle.floor(latency))
                 .ok_or(TimeError::MediaTimeOverflow)?
                 .instant(rate),
         }

@@ -88,4 +88,4 @@ pub use request::{
 };
 pub use status::{DeviceCounters, LinkState, RxMore, RxStats, Status};
 pub use table::{Change, ClockRole, DeviceTable, Stage, StageChanges, TableVersion};
-pub use time::{MediaTime, PacketTime, PtpTimestamp, SampleRate, TimeError};
+pub use time::{MediaTime, PacketTime, PtpTimestamp, Reciprocal, SampleRate, TimeError};

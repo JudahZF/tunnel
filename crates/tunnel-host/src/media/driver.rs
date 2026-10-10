@@ -796,8 +796,7 @@ impl Media {
     /// lateness ([ROUTE-62], [PROF-39]). With no empty buffer it skips the
     /// report and keeps the margins and the lateness for the next one.
     fn report(&mut self, c: MediaTime, end: MediaTime, io: &mut Io) {
-        let rate = u64::from(self.rate.hz());
-        if c.0 / rate == end.0 / rate {
+        if self.rate.div_rem(c.0).0 == self.rate.div_rem(end.0).0 {
             return;
         }
         let Ok(mut stats) = io.empties.pop() else {

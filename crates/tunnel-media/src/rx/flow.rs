@@ -776,7 +776,7 @@ impl RxFlow {
                 .map_or(last.saturating_add(1), |end| {
                     end.min(last.saturating_add(1))
                 });
-            let count = stop.saturating_sub(cursor).div_ceil(samples);
+            let count = map.flow.packet_time.div_ceil(stop.saturating_sub(cursor));
             if count == 0 {
                 break;
             }

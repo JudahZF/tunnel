@@ -2,6 +2,8 @@
 
 use core::time::Duration;
 
+use crate::time::PER_SECOND;
+
 /// Nanoseconds in one microsecond.
 const NANOS_PER_MICRO: u64 = 1_000;
 
@@ -73,9 +75,16 @@ impl Instant {
     }
 
     /// Returns the time from `earlier` to this instant, or zero when
-    /// `earlier` is later.
+    /// `earlier` is later. Splits the nanoseconds into seconds without a
+    /// division ([`crate::Reciprocal`]): a cycle measures its lateness so.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the nanoseconds after the whole seconds are below 10^9"
+    )]
     pub const fn saturating_since(self, earlier: Self) -> Duration {
-        Duration::from_nanos(self.0.saturating_sub(earlier.0))
+        let nanos = self.0.saturating_sub(earlier.0);
+        let seconds = PER_SECOND.quotient(nanos >> 9);
+        Duration::new(seconds, (nanos - seconds * 1_000_000_000) as u32)
     }
 }
 
@@ -104,5 +113,24 @@ mod tests {
             Instant::ZERO.saturating_since(Instant::from_nanos(5)),
             Duration::ZERO
         );
+    }
+
+    /// The division-free split equals `Duration::from_nanos` around whole
+    /// seconds, at the 64-bit edge and for spread-out values.
+    #[test]
+    fn saturating_since_equals_the_nanosecond_duration() {
+        let second = 1_000_000_000_u64;
+        let edge = u64::MAX / second;
+        let around = (0..2_000).chain(edge - 2_000..=edge).flat_map(|s| {
+            [0, 1, second - 1].map(move |offset| (s * second).saturating_add(offset))
+        });
+        let spread = (0..64).flat_map(|k| [(1_u64 << k) - 1, 1 << k, (1 << k) + 1]);
+        for nanos in around.chain(spread).chain([u64::MAX]) {
+            assert_eq!(
+                Instant::from_nanos(nanos).saturating_since(Instant::ZERO),
+                Duration::from_nanos(nanos),
+                "{nanos}"
+            );
+        }
     }
 }
