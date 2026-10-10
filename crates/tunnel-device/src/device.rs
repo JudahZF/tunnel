@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use tunnel_host::audio::AudioApp;
 use tunnel_host::clock::Clock;
+use tunnel_host::media::packet::PacketBackend;
 use tunnel_host::media::types::MediaStats;
 use tunnel_host::net::NetError;
 use tunnel_host::product::port::ProductPort;
@@ -17,7 +18,7 @@ use tunnel_types::{
     ClockState, DeviceId, Epoch, Grandmaster, LinkState, SampleRate, SystemId, TableVersion,
 };
 
-use crate::assembly::assemble;
+use crate::assembly::assemble_with;
 use crate::client::{Client, ClientConfig, ClientError, ClientIdentity, Credentials};
 use crate::config::DeviceConfig;
 use crate::control::{StatusCell, read_cell};
@@ -126,6 +127,36 @@ impl Device {
         state_dir: &Path,
         app: Box<dyn AudioApp>,
     ) -> Result<Self, DeviceError> {
+        Self::start_with(config, state_dir, app, None)
+    }
+
+    /// As [`Device::start`], with a native packet RX backend
+    /// (`tunnel_host::media::packet`). `backend.control` chooses the owner
+    /// of each complete table at Stage, before the final `StageAck`, and
+    /// arms it at Commit; `backend.packet` takes the datagrams of the
+    /// tables that it owns on the network thread, before the CPU receiver.
+    /// `app` runs while the CPU owns the current table. The device's
+    /// endpoints, capabilities and every other worker are the same as
+    /// with [`Device::start`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Device::start`].
+    pub fn start_with_packet_rx(
+        config: DeviceConfig,
+        state_dir: &Path,
+        app: Box<dyn AudioApp>,
+        backend: PacketBackend,
+    ) -> Result<Self, DeviceError> {
+        Self::start_with(config, state_dir, app, Some(backend))
+    }
+
+    fn start_with(
+        config: DeviceConfig,
+        state_dir: &Path,
+        app: Box<dyn AudioApp>,
+        backend: Option<PacketBackend>,
+    ) -> Result<Self, DeviceError> {
         let store = Arc::new(FileStore::open(state_dir).map_err(|source| StoreError::Io {
             key: StoreKey::DeviceId,
             source,
@@ -134,7 +165,14 @@ impl Device {
         let mut runtime = ThreadRuntime::new(config.interfaces);
         let discovery = MdnsDiscovery::new(interface)?;
         let shared: Arc<dyn Store> = store.clone();
-        let parts = assemble(&mut runtime, config, shared, Box::new(discovery), app)?;
+        let parts = assemble_with(
+            &mut runtime,
+            config,
+            shared,
+            Box::new(discovery),
+            app,
+            backend,
+        )?;
         Ok(Self {
             id: parts.device,
             runtime,

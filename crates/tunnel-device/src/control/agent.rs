@@ -10,13 +10,14 @@ use tunnel_control::{
     InboundRequest, MatchedResponse, Message, ReadRequest, StageAck, StatusAck, SystemSeed,
     read_chunk, register_destinations,
 };
+use tunnel_host::media::packet::Discard;
 use tunnel_host::product::messages::ProductCommand;
 use tunnel_host::ptp::messages::{PtpCommand, PtpEvent, PtpStatus};
 use tunnel_host::records::{self, AcceptedEpoch, LastMaster, MasterList};
 use tunnel_host::store::{StoreError, StoreKey};
 use tunnel_product::{Location, LookupResult};
 use tunnel_ptp::{Authority, ClockConfig, StoredClock};
-use tunnel_routing::device::{CommitReply, DeviceOutput, DeviceRouting};
+use tunnel_routing::device::{CommitReply, DeviceOutput, DeviceRouting, StagedTxn};
 use tunnel_routing::preflight::ForeignSource;
 use tunnel_routing::status::{STATUS_INTERVAL, StatusAssembler};
 use tunnel_routing::table::{DeviceContext, empty_table, required_rx_buffer, restore_table};
@@ -190,7 +191,25 @@ impl ControlDriver {
         // The media handle refuses only when the network thread is stalled;
         // the next commit then carries the table again.
         let _ = self.media.start(member.rate);
-        let _ = self.media.commit(&table, MediaTime(0));
+        match &mut self.rx {
+            Some(rx) => {
+                if self.agent.is_some() {
+                    // A new system replaces every table of the old one.
+                    rx.stop();
+                }
+                let backend = rx.start(&table, member.rate);
+                if self
+                    .media
+                    .commit_with(&table, MediaTime(0), backend)
+                    .is_err()
+                {
+                    rx.start_failed(&table);
+                }
+            }
+            None => {
+                let _ = self.media.commit(&table, MediaTime(0));
+            }
+        }
         self.ptp.commands.send(match start {
             ClockStart::Listen(stored) => PtpCommand::Start { config, stored },
             ClockStart::Create { priority2 } => PtpCommand::CreateSystem { config, priority2 },
@@ -391,6 +410,9 @@ impl ControlDriver {
         });
         self.ptp.commands.send(PtpCommand::Stop);
         self.media.stop();
+        if let Some(rx) = &mut self.rx {
+            rx.stop();
+        }
         self.product.commands.send(ProductCommand::Stop);
         self.adoption.release();
         self.agent = None;
@@ -427,13 +449,16 @@ impl ControlDriver {
     }
 
     /// One Stage chunk with the master's `epoch` ([ROUTE-51], [ROUTE-52]).
-    /// Also the master's own stage, chunk by chunk ([CTL-37]).
+    /// Also the master's own stage, chunk by chunk ([CTL-37]). With a
+    /// packet backend, the validated table of the last chunk goes to it
+    /// before the device stages it, so the `StageAck` follows its answer.
     pub(super) fn stage(
         &mut self,
         now: Instant,
         epoch: Epoch,
         chunk: &tunnel_types::Stage,
     ) -> Result<u32, ErrorCode> {
+        let mono = now;
         let now = self.routing_now(now);
         let endpoints = self.declared_endpoints();
         let (Some(agent), Some(member)) = (self.agent.as_mut(), self.member.as_ref()) else {
@@ -446,7 +471,18 @@ impl ControlDriver {
             rx_buffer_samples: required_rx_buffer(member.rate),
             max_table_bytes: MAX_TABLE_BYTES,
         };
-        agent.routing.on_stage(now, epoch, chunk, &context)
+        let rate = member.rate;
+        let rx = &mut self.rx;
+        let result = agent
+            .routing
+            .on_stage_checked(now, epoch, chunk, &context, |candidate| {
+                rx.as_mut()
+                    .map_or(Ok(()), |rx| rx.stage(mono, rate, candidate))
+            });
+        if let Some(rx) = rx {
+            rx.sync(agent.routing.staged(), Discard::Superseded);
+        }
+        result
     }
 
     /// Stage from the master: `StageAck` with the next offset, or Error.
@@ -484,8 +520,22 @@ impl ControlDriver {
             CommitReply::Wait | CommitReply::UnknownTxn => None,
         };
         if let Some(table) = table {
-            // Stage validation has checked the layout ([ROUTE-52]).
-            let _ = self.media.commit(table, at);
+            match &mut self.rx {
+                // The participant hands the table to media and arms its
+                // owner; it reports every failure to the backend.
+                Some(rx) => {
+                    let target = match agent.routing.staged() {
+                        Some(StagedTxn::CommitWait(target, _)) => target,
+                        // A late commit swapped at once.
+                        _ => table.version,
+                    };
+                    rx.commit(now, target, at, table, &mut self.media);
+                }
+                // Stage validation has checked the layout ([ROUTE-52]).
+                None => {
+                    let _ = self.media.commit(table, at);
+                }
+            }
         }
         reply
     }
@@ -543,6 +593,9 @@ impl ControlDriver {
         let Some(agent) = self.agent.as_mut() else {
             return;
         };
+        if let Some(rx) = &mut self.rx {
+            rx.swapped(table.version, at);
+        }
         let old = std::mem::replace(&mut agent.committed, table);
         let table = &agent.committed;
         agent.table_snapshot = agent.table_snapshot.wrapping_add(1);
@@ -620,10 +673,12 @@ impl ControlDriver {
                 self.grandmaster = grandmaster;
                 if let Some(agent) = &mut self.agent {
                     agent.routing.on_grandmaster(grandmaster);
+                    let accepted = agent.routing.accepted_master();
+                    self.sync_rx(Discard::Authority);
                     // With no accepted master, the device stops talking to
                     // the old one. A Register output (ROUTE-09 last row)
                     // starts again in the settle that follows.
-                    if agent.routing.accepted_master().is_none() {
+                    if accepted.is_none() {
                         self.stop_registration();
                     }
                 }
@@ -902,7 +957,14 @@ impl ControlDriver {
         let Some(agent) = &mut self.agent else {
             return;
         };
+        // An arming that reaches T fails before the swap at T.
+        if let Some(rx) = &mut self.rx {
+            rx.run(routing_now, &mut self.media);
+        }
         agent.routing.poll(routing_now);
+        if let Some(rx) = &mut self.rx {
+            rx.sync(agent.routing.staged(), Discard::Expired);
+        }
         match &mut agent.registration {
             Registration::Registering { .. } => self.send_register(now),
             Registration::Registered {

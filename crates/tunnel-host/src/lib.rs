@@ -18,7 +18,8 @@
 //! - [`ptp::driver::PtpDriver`]: the clock state machine on the PTP
 //!   sockets; it disciplines the software PTP clock ([`ptp_clock`]).
 //! - [`media::driver::MediaDriver`]: the host cycle (09 section 4.6) on the
-//!   real-time network thread, with the app's [`audio::AudioApp`].
+//!   real-time network thread, with the app's [`audio::AudioApp`], and an
+//!   optional native packet RX backend ([`media::packet`]).
 //! - [`product::driver::ProductDriver`]: the product channel.
 //!
 //! # Real time
@@ -36,7 +37,8 @@
 //! [`clock`], [`ptp_clock`], [`net`] (the trait and its types), [`config`],
 //! [`store`], [`records`], [`random`], [`link`], [`runtime`] (the trait),
 //! [`ptp::messages`], [`product::messages`], [`product::port`],
-//! [`media::types`], [`media::handle`] and [`audio`] (the API).
+//! [`media::types`], [`media::handle`], [`media::packet`] and [`audio`]
+//! (the API).
 
 pub mod audio;
 pub mod clock;

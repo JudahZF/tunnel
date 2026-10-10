@@ -11,6 +11,7 @@ use tunnel_control::{
     MasterStep, MatchedResponse, Message, ReadProgress, ReadRequest, StageAck, StageWriter,
     StatusAck, WriteProgress, read_chunk,
 };
+use tunnel_host::media::packet::Discard;
 use tunnel_host::ptp::messages::PtpCommand;
 use tunnel_host::records;
 use tunnel_routing::Now;
@@ -190,6 +191,7 @@ impl ControlDriver {
             status_due: now.saturating_add(STATUS_INTERVAL),
             taking_status: false,
         });
+        self.sync_rx(Discard::Authority);
         self.stop_registration();
     }
 
@@ -502,6 +504,7 @@ impl ControlDriver {
                 if let Some(agent) = &mut self.agent {
                     agent.routing.on_cancel(txn);
                 }
+                self.sync_rx(Discard::Cancel);
                 self.with_master(now, |master, now| master.on_cancel_done(now, own, txn));
             }
             MasterAction::Cancel { device, txn } => self.send_command(
@@ -523,6 +526,7 @@ impl ControlDriver {
                 if let Some(agent) = &mut self.agent {
                     agent.routing.take_master_role(epoch);
                 }
+                self.sync_rx(Discard::Authority);
             }
         }
     }

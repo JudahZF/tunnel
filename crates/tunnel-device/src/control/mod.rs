@@ -23,7 +23,11 @@
 //! - persistence through `tunnel_host::records` ([ROUTE-30]);
 //! - mDNS advertising ([DISC-01] to [DISC-04]);
 //! - the wiring to the data plane: PTP commands and events, media commits
-//!   and joins, product starts, endpoint changes and lookups.
+//!   and joins, product starts, endpoint changes and lookups;
+//! - with a packet backend ([`ControlDriver::with_packet_rx`]), its checked
+//!   participant in Stage and Commit (`rx`): it chooses the owner of each
+//!   staged table before the final `StageAck`, and arms it when the device
+//!   accepts the Commit.
 //!
 //! The work is split by side: `agent` is the device side (06 sections 3 to
 //! 8 on the device, 05 sections 9.2 to 11), `master` is the master runtime
@@ -31,6 +35,7 @@
 
 mod agent;
 mod master;
+mod rx;
 
 use std::collections::BTreeMap;
 use std::net::SocketAddrV4;
@@ -45,6 +50,7 @@ use tunnel_control::{
 };
 use tunnel_host::driver::Driver;
 use tunnel_host::media::handle::MediaHandle;
+use tunnel_host::media::packet::{Discard, RxControl};
 use tunnel_host::media::types::MediaStats;
 use tunnel_host::net::{BindAt, BindSpec, MAX_DATAGRAM, Net, SocketId};
 use tunnel_host::product::messages::ProductControlEnds;
@@ -208,6 +214,8 @@ pub struct ControlDriver {
     socket_dscp: Dscp,
     advertised: Option<ServiceInstance>,
     published: StatusCell,
+    /// The packet backend's participant in Stage and Commit.
+    rx: Option<rx::Participant>,
 }
 
 impl std::fmt::Debug for ControlDriver {
@@ -216,6 +224,7 @@ impl std::fmt::Debug for ControlDriver {
             .field("id", &self.id)
             .field("adopted", &self.member.is_some())
             .field("master", &self.master.is_some())
+            .field("rx", &self.rx)
             .finish_non_exhaustive()
     }
 }
@@ -231,6 +240,30 @@ impl ControlDriver {
     /// [`DeviceError::Net`] when the control port cannot be bound
     /// ([PROF-29]), and [`DeviceError::Store`].
     pub fn new(net: &mut dyn Net, setup: ControlSetup) -> Result<Self, DeviceError> {
+        Self::build(net, setup, None)
+    }
+
+    /// As [`Self::new`], with the control half of a packet backend: it
+    /// chooses the owner of each table at Stage and arms it at Commit
+    /// (`tunnel_host::media::packet`). The media handle must belong to a
+    /// media driver with the packet half.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn with_packet_rx(
+        net: &mut dyn Net,
+        setup: ControlSetup,
+        control: Box<dyn RxControl>,
+    ) -> Result<Self, DeviceError> {
+        Self::build(net, setup, Some(rx::Participant::new(control)))
+    }
+
+    fn build(
+        net: &mut dyn Net,
+        setup: ControlSetup,
+        rx: Option<rx::Participant>,
+    ) -> Result<Self, DeviceError> {
         let ControlSetup {
             config,
             device_id,
@@ -309,6 +342,7 @@ impl ControlDriver {
             socket_dscp: Dscp::CS0,
             advertised: None,
             published,
+            rx,
         };
         driver.restore()?;
         driver.publish();
@@ -474,6 +508,7 @@ impl ControlDriver {
                 if let Some(agent) = &mut self.agent {
                     agent.routing.on_cancel(cancel.txn);
                 }
+                self.sync_rx(Discard::Cancel);
                 Some(Message::Ack)
             }
             Message::Register(_)
@@ -704,7 +739,16 @@ impl ControlDriver {
         if let Some(runtime) = &self.master {
             consider(runtime.next_deadline());
         }
+        consider(self.rx.as_ref().and_then(rx::Participant::next_deadline));
         deadline.max(now)
+    }
+
+    /// Tells the packet backend when the device routing has discarded the
+    /// staged transaction that the backend accepted.
+    fn sync_rx(&mut self, why: Discard) {
+        if let (Some(rx), Some(agent)) = (&mut self.rx, &self.agent) {
+            rx.sync(agent.routing.staged(), why);
+        }
     }
 
     /// When to wake for media time `media`.

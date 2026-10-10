@@ -15,6 +15,7 @@ use tunnel_routing::table::required_rx_buffer;
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
 use tunnel_types::{Dscp, FlowId, MediaTime, PacketTime, SampleRate};
 
+use crate::media::packet::RxBackend;
 use crate::media::types::MediaStats;
 
 /// Room in the command ring. The network thread empties it every cycle.
@@ -81,6 +82,14 @@ pub(crate) struct Media {
     pub(crate) steps: u32,
     /// The largest cycle lateness since the last report ([PROF-39]).
     pub(crate) max_lateness: Duration,
+    /// The owner of each table's RX flows.
+    pub(crate) owners: Owners,
+    /// The owner that presents: the current table's, or the CPU while
+    /// the packet backend reports a fault.
+    pub(crate) owner: RxBackend,
+    /// The packet backend reported [`crate::media::packet::Health::Fault`]
+    /// at the end of the last cycle.
+    pub(crate) fault: bool,
 }
 
 impl Media {
@@ -105,6 +114,102 @@ impl Media {
             next: None,
             steps: 0,
             max_lateness: Duration::ZERO,
+            owners: Owners::default(),
+            owner: RxBackend::Cpu,
+            fault: false,
+        }
+    }
+}
+
+/// The owner of the RX flows of one table, from its commit time.
+#[derive(Debug, Default)]
+pub(crate) struct Segment {
+    /// T of the table.
+    pub(crate) from: MediaTime,
+    pub(crate) backend: RxBackend,
+    /// The table's RX flow IDs, in order.
+    pub(crate) flows: Vec<FlowId>,
+    /// 2 L + N of the table's largest RX flow, in samples: how long after
+    /// the next table's T datagrams of this table still come, late or for
+    /// their lost decisions ([TIME-47]).
+    pub(crate) retain: u64,
+}
+
+impl Segment {
+    fn owns(&self, flow: FlowId) -> bool {
+        self.backend == RxBackend::Packet && self.flows.binary_search(&flow).is_ok()
+    }
+}
+
+/// The owners of the retained previous table, the current table and the
+/// committed next table. A datagram takes the owner of the table that
+/// applies to its timestamp ([WIRE-26]): the next table from its T, the
+/// previous one before the current T.
+#[derive(Debug, Default)]
+pub(crate) struct Owners {
+    pub(crate) previous: Option<Segment>,
+    pub(crate) current: Segment,
+    pub(crate) next: Option<Segment>,
+}
+
+impl Owners {
+    /// True when the packet backend owns datagrams of `flow` with
+    /// timestamp `time`.
+    pub(crate) fn packet_owns(&self, flow: FlowId, time: MediaTime) -> bool {
+        let table = match (&self.next, &self.previous) {
+            (Some(next), _) if time >= next.from => next,
+            (_, Some(previous)) if time < self.current.from => previous,
+            _ => &self.current,
+        };
+        table.owns(flow)
+    }
+
+    /// True when the packet backend owns `flow` in the current table.
+    pub(crate) fn owns_now(&self, flow: FlowId) -> bool {
+        self.current.owns(flow)
+    }
+
+    /// The next table becomes current at the first cycle `c` at or after
+    /// its T; the previous one goes once its datagrams can no longer come.
+    pub(crate) fn advance(&mut self, c: MediaTime, retire: &mut impl FnMut(Segment)) {
+        if self.next.as_ref().is_some_and(|next| c >= next.from)
+            && let Some(next) = self.next.take()
+        {
+            let previous = std::mem::replace(&mut self.current, next);
+            if let Some(older) = self.previous.replace(previous) {
+                retire(older);
+            }
+        }
+        let end = |previous: &Segment| self.current.from.0.saturating_add(previous.retain);
+        if self
+            .previous
+            .as_ref()
+            .is_some_and(|previous| c.0 >= end(previous))
+            && let Some(previous) = self.previous.take()
+        {
+            retire(previous);
+        }
+    }
+
+    /// A committed table: the next table from its T.
+    pub(crate) fn commit(&mut self, table: Segment, retire: &mut impl FnMut(Segment)) {
+        if let Some(replaced) = self.next.replace(table) {
+            retire(replaced);
+        }
+    }
+
+    /// Gives the table with commit time `at` another owner.
+    pub(crate) fn set_backend(&mut self, at: MediaTime, backend: RxBackend) {
+        for table in [
+            self.previous.as_mut(),
+            Some(&mut self.current),
+            self.next.as_mut(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|table| table.from == at)
+        {
+            table.backend = backend;
         }
     }
 }
@@ -126,6 +231,8 @@ pub(crate) struct Commit {
     pub(crate) cycle: PacketTime,
     /// The table's media DSCP, `system-config` key 4.
     pub(crate) dscp: Dscp,
+    /// The owner of the table's RX flows from T.
+    pub(crate) owner: Segment,
 }
 
 /// From the control thread to the network thread.
@@ -135,6 +242,8 @@ pub(crate) enum Command {
     Replace(Box<Media>),
     /// Apply a committed table.
     Commit(Box<Commit>),
+    /// Give the table with this commit time another owner.
+    Backend { at: MediaTime, backend: RxBackend },
 }
 
 /// From the network thread back to the control thread, to be dropped
@@ -147,6 +256,7 @@ pub(crate) enum Garbage {
     PreparedTx(PreparedTx),
     Commit(Box<Commit>),
     Media(Box<Media>),
+    Segment(Segment),
 }
 
 /// An empty telemetry buffer with room for every RX flow.

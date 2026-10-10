@@ -23,6 +23,7 @@ use super::{
     BindAt, BindSpec, Interfaces, MAX_DATAGRAM, Memberships, Net, NetError, Received, SocketId,
 };
 use crate::clock::Clock;
+use crate::ptp_clock::PtpClock;
 
 /// The TTL of unicast datagrams (02 section 4, [WIRE-05]).
 const UNICAST_TTL: u32 = 64;
@@ -88,6 +89,9 @@ const MSG_DONTWAIT: i32 = 0;
 ///   the reader over through a wait-free ring.
 /// - The DSCP of received datagrams is not read (`dscp: None`): that needs
 ///   `IP_RECVTOS` control messages.
+/// - A socket bound with [`Net::bind_with_mapping`] reads the PTP mapping
+///   in its reader thread and in the reader of each of its groups, with the
+///   receive timestamp.
 /// - Link state comes from the OS on Linux (`/proc/net/route` and
 ///   `/sys/class/net`), read at most every 250 ms.
 pub struct UdpNet {
@@ -124,6 +128,8 @@ struct Bound {
     local: SocketAddrV4,
     wake: bool,
     precise: bool,
+    /// The clock whose mapping the readers capture with each timestamp.
+    ptp: Option<PtpClock>,
     main: Reader,
     /// The group sockets. A [`Net::memberships`] handle reserves room for
     /// its groups, so taking one over does not allocate.
@@ -207,6 +213,7 @@ impl UdpNet {
         &self,
         socket: Socket,
         slots: usize,
+        ptp: Option<PtpClock>,
         wake: bool,
         precise: bool,
     ) -> io::Result<Reader> {
@@ -214,9 +221,51 @@ impl UdpNet {
             UdpSocket::from(socket),
             slots,
             Arc::clone(&self.clock),
+            ptp,
             wake.then(|| self.waker.clone()),
             precise,
         )
+    }
+
+    fn bind_socket(&mut self, spec: BindSpec, ptp: Option<PtpClock>) -> Result<SocketId, NetError> {
+        let (path, address) = match spec.at {
+            BindAt::Path(path) => (
+                Some(path),
+                self.interfaces
+                    .get(path)
+                    .ok_or(NetError::NoInterface(path))?
+                    .address,
+            ),
+            BindAt::Loopback => (None, Ipv4Addr::LOCALHOST),
+        };
+        let at = SocketAddrV4::new(address, spec.port);
+        let bind_error = |source| NetError::Bind { at, source };
+        let socket = open(spec, address).map_err(bind_error)?;
+        socket.bind(&at.into()).map_err(bind_error)?;
+        let local = socket
+            .local_addr()
+            .ok()
+            .and_then(|local| local.as_socket_ipv4())
+            .unwrap_or(at);
+        let slots = if spec.wake { WAKE_SLOTS } else { CYCLE_SLOTS };
+        let main = self
+            .reader(socket, slots, ptp.clone(), spec.wake, spec.precise)
+            .map_err(bind_error)?;
+        self.next += 1;
+        self.sockets.insert(
+            self.next,
+            Bound {
+                path,
+                local,
+                wake: spec.wake,
+                precise: spec.precise,
+                ptp,
+                main,
+                groups: Vec::new(),
+                handed: None,
+            },
+        );
+        Ok(SocketId(self.next))
     }
 }
 
@@ -277,43 +326,15 @@ impl Net for UdpNet {
     }
 
     fn bind(&mut self, spec: &BindSpec) -> Result<SocketId, NetError> {
-        let (path, address) = match spec.at {
-            BindAt::Path(path) => (
-                Some(path),
-                self.interfaces
-                    .get(path)
-                    .ok_or(NetError::NoInterface(path))?
-                    .address,
-            ),
-            BindAt::Loopback => (None, Ipv4Addr::LOCALHOST),
-        };
-        let at = SocketAddrV4::new(address, spec.port);
-        let bind_error = |source| NetError::Bind { at, source };
-        let socket = open(*spec, address).map_err(bind_error)?;
-        socket.bind(&at.into()).map_err(bind_error)?;
-        let local = socket
-            .local_addr()
-            .ok()
-            .and_then(|local| local.as_socket_ipv4())
-            .unwrap_or(at);
-        let slots = if spec.wake { WAKE_SLOTS } else { CYCLE_SLOTS };
-        let main = self
-            .reader(socket, slots, spec.wake, spec.precise)
-            .map_err(bind_error)?;
-        self.next += 1;
-        self.sockets.insert(
-            self.next,
-            Bound {
-                path,
-                local,
-                wake: spec.wake,
-                precise: spec.precise,
-                main,
-                groups: Vec::new(),
-                handed: None,
-            },
-        );
-        Ok(SocketId(self.next))
+        self.bind_socket(*spec, None)
+    }
+
+    fn bind_with_mapping(
+        &mut self,
+        spec: &BindSpec,
+        clock: &PtpClock,
+    ) -> Result<SocketId, NetError> {
+        self.bind_socket(*spec, Some(clock.clone()))
     }
 
     fn local_addr(&self, socket: SocketId) -> Result<SocketAddrV4, NetError> {
@@ -371,6 +392,7 @@ impl Net for UdpNet {
                 at: slot.at,
                 path,
                 dscp: None,
+                mapping: slot.mapping,
             }
         }))
     }
@@ -381,11 +403,11 @@ impl Net for UdpNet {
             return Ok(());
         }
         let (interface, port) = (*bound.local.ip(), bound.local.port());
-        let (wake, precise) = (bound.wake, bound.precise);
+        let (wake, precise, ptp) = (bound.wake, bound.precise, bound.ptp.clone());
         let tos = SockRef::from(&*bound.main.socket).tos_v4()?;
         let receiver = group_socket(group, interface, port, tos)?;
         let slots = if wake { WAKE_SLOTS } else { GROUP_SLOTS };
-        let reader = self.reader(receiver, slots, wake, precise)?;
+        let reader = self.reader(receiver, slots, ptp, wake, precise)?;
         self.socket_mut(socket)?.groups.push((group, reader));
         Ok(())
     }
@@ -421,6 +443,7 @@ impl Net for UdpNet {
         });
         Ok(Box::new(UdpMemberships {
             clock,
+            ptp: bound.ptp.clone(),
             waker: bound.wake.then_some(net_waker),
             interface: *bound.local.ip(),
             port: bound.local.port(),
@@ -452,6 +475,7 @@ impl Net for UdpNet {
 /// and the reader comes back here to be dropped.
 pub struct UdpMemberships {
     clock: Arc<dyn Clock>,
+    ptp: Option<PtpClock>,
     waker: Option<Waker>,
     interface: Ipv4Addr,
     port: u16,
@@ -499,6 +523,7 @@ impl Memberships for UdpMemberships {
             UdpSocket::from(group_socket(group, self.interface, self.port, self.tos)?),
             slots,
             Arc::clone(&self.clock),
+            self.ptp.clone(),
             self.waker.clone(),
             self.precise,
         )?;

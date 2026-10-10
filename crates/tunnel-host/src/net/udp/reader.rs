@@ -1,6 +1,7 @@
 //! The reader thread of one OS socket: it blocks in `recv`, takes the
-//! software receive timestamp at once, and hands the datagram over through
-//! a lock-free ring ([PROF-13], [PROF-34], [PROF-36]).
+//! software receive timestamp at once (with the PTP mapping current at it,
+//! when asked), and hands the datagram over through a lock-free ring
+//! ([PROF-13], [PROF-34], [PROF-36]).
 
 use std::io;
 use std::net::{Shutdown, SocketAddr, SocketAddrV4, UdpSocket};
@@ -16,7 +17,8 @@ use tunnel_types::Instant;
 
 use crate::clock::Clock;
 use crate::driver::Period;
-use crate::net::MAX_DATAGRAM;
+use crate::net::{MAX_DATAGRAM, capture};
+use crate::ptp_clock::{ClockMapping, PtpClock};
 use crate::runtime::priority;
 
 /// How long a blocked `recv` waits before the thread looks at its stop
@@ -39,6 +41,8 @@ pub(super) struct Slot {
     pub(super) from: SocketAddrV4,
     /// The software receive timestamp on the host's monotonic clock.
     pub(super) at: Instant,
+    /// The PTP mapping captured with `at` (`Received::mapping`).
+    pub(super) mapping: Option<ClockMapping>,
     pub(super) data: [u8; MAX_DATAGRAM],
 }
 
@@ -55,11 +59,13 @@ impl Reader {
     /// Starts the reader thread of `socket` with a ring of `slots`
     /// datagrams. Each arrival wakes `waker`, when given. A `precise`
     /// reader runs at raised priority, below the network thread, so its
-    /// timestamps follow the arrival closely ([PROF-13], [PROF-34]).
+    /// timestamps follow the arrival closely ([PROF-13], [PROF-34]). With
+    /// `ptp`, each timestamp comes with the PTP mapping current at it.
     pub(super) fn spawn(
         socket: UdpSocket,
         slots: usize,
         clock: Arc<dyn Clock>,
+        ptp: Option<PtpClock>,
         waker: Option<Waker>,
         precise: bool,
     ) -> io::Result<Self> {
@@ -73,6 +79,7 @@ impl Reader {
             ring: producer,
             stop: Arc::clone(&stop),
             clock,
+            ptp,
             waker,
             precise,
         };
@@ -109,6 +116,7 @@ struct Read {
     ring: Producer<Slot>,
     stop: Arc<AtomicBool>,
     clock: Arc<dyn Clock>,
+    ptp: Option<PtpClock>,
     waker: Option<Waker>,
     precise: bool,
 }
@@ -152,7 +160,7 @@ impl Read {
                 }
             };
             errors = 0;
-            let at = self.clock.now();
+            let (at, mapping) = capture(&*self.clock, self.ptp.as_ref());
             let SocketAddr::V4(from) = from else {
                 continue;
             };
@@ -166,6 +174,7 @@ impl Read {
                     len,
                     from,
                     at,
+                    mapping,
                     data,
                 })
                 .is_ok()

@@ -24,9 +24,38 @@ use std::num::NonZeroU8;
 
 use tunnel_types::{Dscp, Instant, Interface, Path};
 
+use crate::clock::Clock;
+use crate::ptp_clock::{ClockMapping, PtpClock};
+
 /// The largest UDP payload that a [`Net`] returns: the IPv4 MTU of 1500
 /// bytes less the IPv4 and UDP headers. A longer datagram is dropped.
 pub const MAX_DATAGRAM: usize = 1472;
+
+/// Reads of the PTP mapping around one receive timestamp before the reader
+/// gives up: each retry needs a new publication between two reads that are
+/// a clock read apart, and the PTP driver publishes a few times a second.
+const CAPTURE_TRIES: usize = 4;
+
+/// The receive timestamp and the PTP mapping that was current at it
+/// ([`Received::mapping`]). The mapping is read before and after the clock;
+/// only a mapping that both reads saw is returned, so it was the published
+/// one at the timestamp. `None` after [`CAPTURE_TRIES`] races.
+fn capture(clock: &dyn Clock, ptp: Option<&PtpClock>) -> (Instant, Option<ClockMapping>) {
+    let Some(ptp) = ptp else {
+        return (clock.now(), None);
+    };
+    let mut before = ptp.mapping();
+    let mut at = clock.now();
+    for _ in 0..CAPTURE_TRIES {
+        let after = ptp.mapping();
+        if after == before {
+            return (at, Some(after));
+        }
+        before = after;
+        at = clock.now();
+    }
+    (at, None)
+}
 
 /// A socket of one [`Net`]. It is valid only for the net that bound it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -131,6 +160,12 @@ pub struct Received {
     pub path: Option<Path>,
     /// The DSCP of the IPv4 header, when the platform reads it (08 PF-6).
     pub dscp: Option<Dscp>,
+    /// The PTP mapping that was current at `at`, captured with it by the
+    /// receiver of a socket bound with [`Net::bind_with_mapping`]. It never
+    /// changes while the datagram waits, so a later clock step or rate
+    /// change does not relabel it. `None` for other sockets, and when the
+    /// capture raced with publications too often.
+    pub mapping: Option<ClockMapping>,
 }
 
 /// A network error.
@@ -179,6 +214,20 @@ pub trait Net {
     /// [`NetError::Bind`] when the address and port cannot be bound, and
     /// [`NetError::NoInterface`] for a path that the host does not have.
     fn bind(&mut self, spec: &BindSpec) -> Result<SocketId, NetError>;
+
+    /// As [`Net::bind`], and each datagram of the socket and of its
+    /// multicast groups carries the mapping of `clock` that was current at
+    /// its receive timestamp ([`Received::mapping`]). The receiver takes
+    /// both together, where it takes the timestamp.
+    ///
+    /// # Errors
+    ///
+    /// As [`Net::bind`].
+    fn bind_with_mapping(
+        &mut self,
+        spec: &BindSpec,
+        clock: &PtpClock,
+    ) -> Result<SocketId, NetError>;
 
     /// The bound address of a socket: its port when it was bound with
     /// port 0.
@@ -277,4 +326,73 @@ pub trait Net {
     ///
     /// [`NetError::UnknownSocket`], or the OS error.
     fn set_multicast_ttl(&mut self, socket: SocketId, ttl: NonZeroU8) -> Result<(), NetError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+
+    use tunnel_ptp::FrequencyAdjust;
+    use tunnel_types::PtpTimestamp;
+
+    use super::*;
+    use crate::ptp_clock::PtpClockWriter;
+
+    /// A host clock whose reads race with mapping publications: each of
+    /// the first `races` reads publishes a new rate.
+    struct Racing {
+        writer: Mutex<PtpClockWriter>,
+        races: AtomicU64,
+        reads: AtomicU64,
+    }
+
+    impl Clock for Racing {
+        fn now(&self) -> Instant {
+            let read = self.reads.fetch_add(1, Ordering::Relaxed) + 1;
+            let now = Instant::from_nanos(read * 1_000);
+            if self.races.load(Ordering::Relaxed) >= read {
+                let mut writer = self.writer.lock().unwrap();
+                writer.set_frequency(now, FrequencyAdjust(i64::try_from(read).unwrap()));
+            }
+            now
+        }
+
+        fn utc(&self) -> Duration {
+            Duration::ZERO
+        }
+    }
+
+    /// The receive timestamp gets the mapping that was published both
+    /// before and after it was read; publications in between make the
+    /// capture read again, a bounded number of times, and then give no
+    /// mapping rather than a guessed one.
+    #[test]
+    fn capture_pairs_the_timestamp_with_the_mapping_current_at_it() {
+        for races in 0..=CAPTURE_TRIES as u64 + 1 {
+            let mut writer = PtpClockWriter::new();
+            writer.set_time(Instant::ZERO, PtpTimestamp::new(1, 0).unwrap());
+            let ptp = writer.reader();
+            let clock = Racing {
+                writer: Mutex::new(writer),
+                races: AtomicU64::new(races),
+                reads: AtomicU64::new(0),
+            };
+            let (at, mapping) = capture(&clock, Some(&ptp));
+            if races < CAPTURE_TRIES as u64 {
+                // The timestamp of the first read that no publication
+                // followed, and the mapping published before it.
+                assert_eq!(at, Instant::from_nanos((races + 1) * 1_000));
+                let mapping = mapping.expect("a stable mapping");
+                assert_eq!(mapping, ptp.mapping());
+                assert_eq!(mapping.rate_ppt, i64::try_from(races).unwrap());
+            } else {
+                assert_eq!(mapping, None, "{races} races");
+            }
+        }
+        let (at, mapping) = capture(&crate::clock::SystemClock::new(), None);
+        assert_eq!(mapping, None);
+        assert!(at < Instant::from_nanos(1_000_000_000));
+    }
 }

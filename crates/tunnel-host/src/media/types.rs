@@ -6,6 +6,8 @@ use std::time::Duration;
 use tunnel_media::FlowError;
 use tunnel_types::{DeviceCounters, EndpointDecl, PacketTime, RxStats};
 
+use super::packet::PacketStats;
+
 /// What the media driver needs to know about its device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MediaConfig {
@@ -43,6 +45,10 @@ pub struct MediaStats {
     /// one is a free on the network thread ([PROF-36]): the control thread
     /// did not collect in time.
     pub garbage_overruns: u64,
+    /// The packet seam, when the driver has a packet backend. The RX
+    /// values of the flows that it owns come from the backend
+    /// (`PacketRx::flow_stats`), and `counters` adds its counters.
+    pub packet: Option<PacketStats>,
 }
 
 /// Why the media handle did not take a change.

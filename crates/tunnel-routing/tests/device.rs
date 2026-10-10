@@ -7,7 +7,7 @@ mod common;
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 use common::{ch, dev, ep, grandmaster, hardware};
-use tunnel_routing::device::{CommitReply, DeviceOutput, DeviceRouting};
+use tunnel_routing::device::{CommitReply, DeviceOutput, DeviceRouting, StageCandidate, StagedTxn};
 use tunnel_routing::table::{
     DeviceContext, StageError, empty_table, required_rx_buffer, restore_table, validate_stage,
 };
@@ -318,6 +318,26 @@ impl Rig {
     }
 
     fn stage_bytes(&mut self, txn: u32, bytes: &[u8]) -> Result<Vec<u32>, ErrorCode> {
+        self.stage_bytes_checked(txn, bytes, &mut |_| Ok(()))
+    }
+
+    /// As [`Self::stage`], with the data plane's check of the last chunk.
+    fn stage_checked(
+        &mut self,
+        txn: u32,
+        changes: Vec<Change>,
+        check: &mut dyn FnMut(&StageCandidate<'_>) -> Result<(), ErrorCode>,
+    ) -> Result<Vec<u32>, ErrorCode> {
+        let bytes = cbor::encode(&StageChanges(changes));
+        self.stage_bytes_checked(txn, &bytes, check)
+    }
+
+    fn stage_bytes_checked(
+        &mut self,
+        txn: u32,
+        bytes: &[u8],
+        check: &mut dyn FnMut(&StageCandidate<'_>) -> Result<(), ErrorCode>,
+    ) -> Result<Vec<u32>, ErrorCode> {
         let caps = hardware();
         let endpoints = endpoints();
         let ctx = DeviceContext {
@@ -337,7 +357,13 @@ impl Rig {
                 offset: u32::try_from(offset).unwrap(),
                 data: data.to_vec(),
             };
-            acks.push(self.device.on_stage(self.now, EPOCH, &chunk, &ctx)?);
+            acks.push(self.device.on_stage_checked(
+                self.now,
+                EPOCH,
+                &chunk,
+                &ctx,
+                |candidate| check(candidate),
+            )?);
         }
         Ok(acks)
     }
@@ -508,6 +534,67 @@ fn commit_wait_holds() {
     rig.device.on_grandmaster(Some(grandmaster(9, 4, true)));
     rig.poll(20, 960);
     assert!(rig.device.table().rx.is_empty());
+}
+
+/// [ROUTE-51] with a data plane check: it sees the complete validated
+/// table of the last chunk only, with the target version (Stage epoch,
+/// txn) while the table still carries the committed version. A refusal
+/// stages and joins nothing. An accepted transaction is staged until its
+/// Commit; in `COMMIT_WAIT` no Cancel, change of master or expiry
+/// discards it, and it swaps at T.
+#[test]
+fn checked_stage_and_commit_wait_lifecycle() {
+    let mut rig = Rig::new(committed());
+    rig.outputs();
+    let changes = vec![Change::PutRx(rx(8, GROUP_8, 1))];
+    let mut seen = Vec::new();
+    let refused = rig.stage_checked(2, changes.clone(), &mut |candidate| {
+        seen.push((
+            candidate.target,
+            candidate.table.version,
+            candidate.committed.version,
+            candidate.table.rx.len(),
+        ));
+        Err(ErrorCode::Busy)
+    });
+    assert_eq!(refused, Err(ErrorCode::Busy));
+    let old = rig.device.table().version;
+    let target = |txn| TableVersion {
+        epoch: EPOCH,
+        txn: TxnId(txn),
+    };
+    assert_eq!(seen, [(target(2), old, old, 2)]);
+    assert_eq!(rig.device.staged(), None);
+    assert!(rig.outputs().is_empty(), "a refused table joins no group");
+    let now = rig.at(10, 900);
+    assert_eq!(
+        rig.device.on_commit(now, TxnId(2), MediaTime(960)),
+        CommitReply::UnknownTxn
+    );
+
+    rig.stage_checked(3, changes, &mut |_| Ok(())).unwrap();
+    assert_eq!(rig.device.staged(), Some(StagedTxn::Staged(target(3))));
+    assert_eq!(
+        rig.outputs(),
+        [DeviceOutput::Join {
+            path: Path::A,
+            group: GROUP_8
+        }]
+    );
+    let now = rig.at(20, 900);
+    assert_eq!(
+        rig.device.on_commit(now, TxnId(3), MediaTime(960)),
+        CommitReply::Wait
+    );
+    let waiting = Some(StagedTxn::CommitWait(target(3), MediaTime(960)));
+    assert_eq!(rig.device.staged(), waiting);
+    rig.device.on_cancel(TxnId(3));
+    rig.device.on_grandmaster(Some(grandmaster(9, 4, true)));
+    rig.poll(6_000, 959);
+    assert_eq!(rig.device.staged(), waiting);
+    rig.poll(6_010, 960);
+    assert_eq!(rig.device.staged(), None);
+    assert_eq!(rig.device.table().version, target(3));
 }
 
 /// [ROUTE-10]: a new accepted master discards a staged transaction, leaves

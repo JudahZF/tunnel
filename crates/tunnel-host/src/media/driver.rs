@@ -1,6 +1,8 @@
 //! The media driver: the host cycle on the network thread.
 
 pub(crate) mod handoff;
+#[cfg(test)]
+mod packet_tests;
 
 use std::fmt;
 use std::num::NonZeroU8;
@@ -8,12 +10,13 @@ use std::task::Waker;
 use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use tunnel_media::{Arrival, InternalTime, Sample, TxFlow};
+use tunnel_media::{Arrival, InternalTime, MediaHeader, Sample, TxFlow};
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
-use tunnel_types::{EndpointKind, Instant, MediaTime, Path};
+use tunnel_types::{DeviceCounters, EndpointKind, Instant, MediaTime, Path};
 
 use self::handoff::{Capacity, Command, Commit, Garbage, Media, REPORTS};
 use super::handle::MediaHandle;
+use super::packet::{Admit, Health, PacketRx, PacketStats, RxBackend, RxCycle, RxPacket};
 use super::types::{MediaConfig, MediaStats};
 use crate::audio::{AudioApp, AudioBuffers, AudioLayout};
 use crate::driver::{Driver, Period};
@@ -50,6 +53,19 @@ const RETRY: Duration = Duration::from_millis(1);
 /// what arrives, presents nothing and sends nothing ([TIME-37]). When the
 /// clock steps, it discards the buffered samples, restarts every TX flow
 /// and starts the cycle grid again on the new timeline ([TIME-36]).
+///
+/// # Packet backend
+///
+/// With [`Self::new_with_packet_rx`], a [`PacketRx`] can own the RX flows
+/// of a table ([`MediaHandle::commit_with`]). Its media sockets capture
+/// the PTP mapping with each receive timestamp ([`Net::bind_with_mapping`]),
+/// and every datagram is converted with its own captured mapping, never
+/// with the cycle's. A datagram that the backend owns, by flow ID and
+/// timestamp, goes to it unchanged before the CPU receiver; every other
+/// datagram goes to the CPU receiver. While the backend owns the current
+/// table, the cycle skips the CPU receiver's time and presentation, the
+/// audio buffers and the app, and TX flows send silence. Every cycle still
+/// runs, receives, sends, takes commands and reports.
 pub struct MediaDriver {
     clock: PtpClock,
     audio: Audio,
@@ -79,6 +95,10 @@ struct Io {
     send_errors: u64,
     /// [`MediaStats::garbage_overruns`].
     garbage_overruns: u64,
+    /// The packet backend.
+    backend: Option<Box<dyn PacketRx>>,
+    /// [`MediaStats::packet`].
+    packet_stats: PacketStats,
 }
 
 impl fmt::Debug for MediaDriver {
@@ -109,6 +129,35 @@ impl MediaDriver {
         clock: PtpClock,
         app: Box<dyn AudioApp>,
     ) -> Result<(Self, MediaHandle), NetError> {
+        Self::build(net, waker, config, clock, app, None)
+    }
+
+    /// As [`Self::new`], with a packet backend: tables committed with
+    /// [`RxBackend::Packet`] give their RX datagrams to `packet`. `app` runs
+    /// while the CPU owns the current table.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn new_with_packet_rx(
+        net: &mut dyn Net,
+        waker: Waker,
+        config: MediaConfig,
+        clock: PtpClock,
+        app: Box<dyn AudioApp>,
+        packet: Box<dyn PacketRx>,
+    ) -> Result<(Self, MediaHandle), NetError> {
+        Self::build(net, waker, config, clock, app, Some(packet))
+    }
+
+    fn build(
+        net: &mut dyn Net,
+        waker: Waker,
+        config: MediaConfig,
+        clock: PtpClock,
+        app: Box<dyn AudioApp>,
+        backend: Option<Box<dyn PacketRx>>,
+    ) -> Result<(Self, MediaHandle), NetError> {
         let MediaConfig {
             port,
             endpoints,
@@ -128,7 +177,7 @@ impl MediaDriver {
             .zip([Path::A, Path::B])
         {
             if interfaces.get(path).is_some() {
-                let socket = net.bind(&BindSpec {
+                let spec = BindSpec {
                     at: BindAt::Path(path),
                     port,
                     dscp: DSCP_MEDIA_DEFAULT,
@@ -136,7 +185,11 @@ impl MediaDriver {
                     dont_fragment: true,
                     wake: false,
                     precise: true,
-                })?;
+                };
+                let socket = match backend {
+                    Some(_) => net.bind_with_mapping(&spec, &clock)?,
+                    None => net.bind(&spec)?,
+                };
                 *groups = Some(net.memberships(socket, capacity.groups())?);
                 *slot = Some(socket);
             }
@@ -165,6 +218,8 @@ impl MediaDriver {
                 empties,
                 send_errors: 0,
                 garbage_overruns: 0,
+                backend,
+                packet_stats: PacketStats::default(),
             },
             commands: command_reader,
             media: None,
@@ -217,6 +272,10 @@ impl MediaDriver {
             match command {
                 Command::Replace(media) => {
                     if let Some(old) = self.media.replace(media) {
+                        if old.owner != RxBackend::Cpu {
+                            // The new media state starts with the CPU.
+                            self.io.packet_stats.switches += 1;
+                        }
                         self.io.retire(Garbage::Media(old));
                     }
                 }
@@ -224,6 +283,11 @@ impl MediaDriver {
                     Some(media) => media.commit(commit, &mut self.io),
                     None => self.io.retire(Garbage::Commit(commit)),
                 },
+                Command::Backend { at, backend } => {
+                    if let Some(media) = self.media.as_deref_mut() {
+                        media.owners.set_backend(at, backend);
+                    }
+                }
             }
         }
     }
@@ -281,6 +345,8 @@ impl Media {
             self.receiver
                 .set_internal_time(InternalTime::Host { cycle: size });
         }
+        let owner = self.owner_at(c, io, &mut audio.buffers);
+        let cpu = owner == RxBackend::Cpu;
         let frames = self.cycle.samples();
         let valid = mapping.valid;
         // Step 6, measured at the start: actual start time − c / rate.
@@ -294,8 +360,8 @@ impl Media {
         // hands off the packet's first sample ([PROF-15]), so a datagram
         // that came later is late here or due in a later cycle.
         let until = start.filter(|_| valid).unwrap_or(Instant::MAX);
-        io.receive(net, mapping, valid, until, &mut self.receiver);
-        if let Ok(start) = c.instant(self.rate) {
+        self.receive(net, mapping, valid, until, io);
+        if cpu && let Ok(start) = c.instant(self.rate) {
             self.receiver
                 .advance_retiring(start, &mut |item| io.retire(Garbage::Retired(item)));
         }
@@ -307,28 +373,31 @@ impl Media {
             layout,
             buffers,
         } = audio;
-        buffers.clear();
-        if valid {
-            // Overflow leaves the cleared buffers at zero, with no callbacks.
-            let _ = self
-                .receiver
-                .present_block(c, self.cycle, |sink, offset, block| {
-                    if let Some(samples) = layout
-                        .index(sink, EndpointKind::Sink)
-                        .and_then(|index| buffers.sink_mut(index))
-                    {
-                        for (sample, target) in block.zip(samples[offset..].iter_mut()) {
-                            *target = sample.get();
+        if cpu {
+            buffers.clear();
+            if valid {
+                // Overflow leaves the cleared buffers at zero, with no
+                // callbacks.
+                let _ = self
+                    .receiver
+                    .present_block(c, self.cycle, |sink, offset, block| {
+                        if let Some(samples) = layout
+                            .index(sink, EndpointKind::Sink)
+                            .and_then(|index| buffers.sink_mut(index))
+                        {
+                            for (sample, target) in block.zip(samples[offset..].iter_mut()) {
+                                *target = sample.get();
+                            }
                         }
-                    }
-                });
-        }
+                    });
+            }
 
-        // Step 4: the app takes the sinks and gives the sources, with
-        // media timestamps c to c + B − 1 ([TIME-38]).
-        let mut block = buffers.block(layout, c, usize::from(frames));
-        block.clock = Some(*mapping);
-        app.process(&mut block);
+            // Step 4: the app takes the sinks and gives the sources, with
+            // media timestamps c to c + B − 1 ([TIME-38]).
+            let mut block = buffers.block(layout, c, usize::from(frames));
+            block.clock = Some(*mapping);
+            app.process(&mut block);
+        }
 
         // Step 5: every packet whose samples are now complete
         // ([TIME-39], [PROF-16]).
@@ -361,6 +430,16 @@ impl Media {
             }
         }
 
+        if let Some(backend) = io.backend.as_deref_mut() {
+            let cycle = RxCycle {
+                start: c,
+                size: self.cycle,
+                mapping: *mapping,
+                owner,
+            };
+            self.fault = backend.cycle(&cycle) == Health::Fault;
+        }
+
         let Some(end) = c.checked_add(u64::from(frames)) else {
             self.next = None;
             return;
@@ -375,6 +454,124 @@ impl Media {
         }
         self.report(c, end, io);
         self.next = Some(end);
+    }
+
+    /// Step 2 of [PROF-38]: every datagram that arrived by `until` goes to
+    /// the receiver with its arrival time on the PTP clock ([TIME-42]).
+    /// While time is not valid they are dropped ([TIME-37]).
+    ///
+    /// With a packet backend, each datagram's arrival comes from the
+    /// mapping that its reader captured with the timestamp. The backend
+    /// gets the datagrams that it owns, also while the cycle's time is not
+    /// valid: their own mapping decides. The CPU receiver drops a datagram
+    /// whose mapping belongs to another timeline than its samples.
+    fn receive(
+        &mut self,
+        net: &mut dyn Net,
+        mapping: &ClockMapping,
+        valid: bool,
+        until: Instant,
+        io: &mut Io,
+    ) {
+        let Io {
+            sockets,
+            packet: buffer,
+            backend,
+            packet_stats: stats,
+            ..
+        } = io;
+        for (socket, path) in sockets.iter().copied().zip([Path::A, Path::B]) {
+            let Some(socket) = socket else {
+                continue;
+            };
+            while let Ok(Some(received)) = net.recv_until(socket, buffer, until) {
+                let datagram = &buffer[..received.len];
+                let interface = received.path.unwrap_or(path);
+                let Some(backend) = backend.as_deref_mut() else {
+                    let Some(time) = mapping.ptp(received.at).filter(|_| valid) else {
+                        continue;
+                    };
+                    let arrival = Arrival {
+                        time,
+                        interface,
+                        dscp: received.dscp,
+                    };
+                    self.receiver.receive(datagram, &arrival);
+                    continue;
+                };
+                let captured = received
+                    .mapping
+                    .filter(|captured| captured.valid)
+                    .and_then(|captured| Some((captured, captured.ptp(received.at)?)));
+                let owned = MediaHeader::decode(datagram).ok().filter(|header| {
+                    !self.fault && self.owners.packet_owns(header.flow, header.timestamp)
+                });
+                if let Some(header) = owned {
+                    let Some((captured, time)) = captured else {
+                        stats.unmapped += 1;
+                        continue;
+                    };
+                    let packet = RxPacket {
+                        datagram,
+                        header,
+                        received: received.at,
+                        mapping: captured,
+                        arrival: Arrival {
+                            time,
+                            interface,
+                            dscp: received.dscp,
+                        },
+                    };
+                    match backend.receive(&packet) {
+                        Admit::Queued => stats.forwarded += 1,
+                        Admit::Full => stats.full += 1,
+                    }
+                    continue;
+                }
+                if !valid {
+                    continue;
+                }
+                let Some((captured, time)) = captured else {
+                    stats.unmapped += 1;
+                    continue;
+                };
+                if captured.steps != self.steps {
+                    stats.stale += 1;
+                    continue;
+                }
+                let arrival = Arrival {
+                    time,
+                    interface,
+                    dscp: received.dscp,
+                };
+                self.receiver.receive(datagram, &arrival);
+            }
+        }
+    }
+
+    /// Moves the table owners on to cycle `c`, and returns the owner that
+    /// presents it: the current table's, or the CPU without a backend or
+    /// while it reports a fault.
+    fn owner_at(&mut self, c: MediaTime, io: &mut Io, buffers: &mut AudioBuffers) -> RxBackend {
+        self.owners
+            .advance(c, &mut |table| io.retire(Garbage::Segment(table)));
+        let owner = match io.backend {
+            Some(_) if !self.fault => self.owners.current.backend,
+            _ => RxBackend::Cpu,
+        };
+        if owner != self.owner {
+            // A cold switch: the new owner has none of the old one's
+            // samples, and the CPU receiver never presents what it held
+            // before the backend took over. TX flows send silence while
+            // the app does not run.
+            io.packet_stats.switches += 1;
+            if owner == RxBackend::Packet {
+                self.receiver.clock_step();
+                buffers.clear();
+            }
+            self.owner = owner;
+        }
+        owner
     }
 
     /// Moves TX flows whose last packet is out to the garbage ring.
@@ -402,13 +599,25 @@ impl Media {
             return;
         };
         stats.rx.clear();
+        let packet = self.owner == RxBackend::Packet;
         for flow in self.receiver.flows_mut() {
             if stats.rx.len() == stats.rx.capacity() {
                 break;
             }
-            stats.rx.push(flow.report());
+            // One owner per counter: the backend's values for its flows.
+            let owned = io
+                .backend
+                .as_deref_mut()
+                .filter(|_| packet && self.owners.owns_now(flow.id()))
+                .and_then(|backend| backend.flow_stats(flow.id()));
+            stats.rx.push(owned.unwrap_or_else(|| flow.report()));
         }
         stats.counters = self.receiver.counters();
+        if let Some(backend) = io.backend.as_deref_mut() {
+            stats.counters = add(stats.counters, backend.counters());
+            io.packet_stats.owner = self.owner;
+            stats.packet = Some(io.packet_stats);
+        }
         stats.cycle = Some(self.cycle);
         stats.max_lateness = std::mem::take(&mut self.max_lateness);
         stats.send_errors = io.send_errors;
@@ -423,6 +632,19 @@ impl Media {
     fn commit(&mut self, mut commit: Box<Commit>, io: &mut Io) {
         let at = commit.at;
         let mut retire = |item| io.retire(item);
+        self.owners
+            .commit(std::mem::take(&mut commit.owner), &mut |table| {
+                retire(Garbage::Segment(table));
+            });
+        if self.owner == RxBackend::Packet
+            && let Some(start) = self.next.and_then(|c| c.instant(self.rate).ok())
+        {
+            // The cycle does not move the CPU receiver's time while the
+            // backend owns the flows: free the removed flows that are done
+            // before new ones take their room.
+            self.receiver
+                .advance_retiring(start, &mut |item| retire(Garbage::Retired(item)));
+        }
         for prepared in commit.rx.drain(..) {
             // Full only when removed flows still drain and the new table
             // adds more than the capabilities allow: the flow is lost, the
@@ -476,35 +698,6 @@ impl Io {
         }
     }
 
-    /// Step 2 of [PROF-38]: every datagram that arrived by `until` goes to
-    /// the receiver with its arrival time on the PTP clock ([TIME-42]).
-    /// While time is not valid they are dropped ([TIME-37]).
-    fn receive(
-        &mut self,
-        net: &mut dyn Net,
-        mapping: &ClockMapping,
-        valid: bool,
-        until: Instant,
-        receiver: &mut tunnel_media::Receiver,
-    ) {
-        for (socket, path) in self.sockets.into_iter().zip([Path::A, Path::B]) {
-            let Some(socket) = socket else {
-                continue;
-            };
-            while let Ok(Some(received)) = net.recv_until(socket, &mut self.packet, until) {
-                let Some(time) = mapping.ptp(received.at).filter(|_| valid) else {
-                    continue;
-                };
-                let arrival = Arrival {
-                    time,
-                    interface: received.path.unwrap_or(path),
-                    dscp: received.dscp,
-                };
-                receiver.receive(&self.packet[..received.len], &arrival);
-            }
-        }
-    }
-
     /// Hands an object back to the control thread to be freed there. When
     /// the control thread has stopped taking them and the ring is full, the
     /// object is freed here, the lesser harm, and counted.
@@ -512,6 +705,17 @@ impl Io {
         if self.garbage.push(item).is_err() {
             self.garbage_overruns += 1;
         }
+    }
+}
+
+/// The sum of two counter sets: the CPU receiver's and the packet
+/// backend's.
+const fn add(a: DeviceCounters, b: DeviceCounters) -> DeviceCounters {
+    DeviceCounters {
+        invalid: a.invalid.wrapping_add(b.invalid),
+        unknown_flow: a.unknown_flow.wrapping_add(b.unknown_flow),
+        wrong_generation: a.wrong_generation.wrapping_add(b.wrong_generation),
+        path_mismatch: a.path_mismatch.wrapping_add(b.path_mismatch),
     }
 }
 

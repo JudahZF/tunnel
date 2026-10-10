@@ -20,7 +20,9 @@
 //!   [`crate::net::Net::link_up`] reports it.
 //! - Each host has its own monotonic clock ([`HostClock`]): an offset and a
 //!   drift against virtual time, so PTP has real work. Timestamps are exact
-//!   in the receiving host's clock.
+//!   in the receiving host's clock. A socket bound with
+//!   [`Net::bind_with_mapping`] reads the PTP mapping when the datagram
+//!   reaches it, with the timestamp.
 //! - All randomness comes from one seeded generator, so a run repeats.
 
 mod clock;
@@ -42,6 +44,7 @@ use super::{
     BindAt, BindSpec, Interfaces, MAX_DATAGRAM, Memberships, Net, NetError, Received, SocketId,
 };
 use crate::clock::Clock;
+use crate::ptp_clock::{ClockMapping, PtpClock};
 use crate::random::SeededRandom;
 
 /// The one-way delay of the loopback interface.
@@ -394,34 +397,7 @@ impl Drop for SimHost {
 }
 
 impl SimHost {
-    /// Runs `action` on the socket if this view bound it.
-    fn with_socket<T>(
-        &self,
-        socket: SocketId,
-        action: impl FnOnce(&mut SimSocket) -> T,
-    ) -> Result<T, NetError> {
-        let mut world = self.net.world();
-        world
-            .sockets
-            .get_mut(&socket.0)
-            .filter(|bound| bound.view == self.view)
-            .map(action)
-            .ok_or(NetError::UnknownSocket(socket))
-    }
-}
-
-impl Net for SimHost {
-    fn interfaces(&self) -> Interfaces {
-        self.net.world().host(self.host).spec.interfaces
-    }
-
-    fn link_up(&self, path: Path) -> bool {
-        let world = self.net.world();
-        let host = world.host(self.host);
-        host.spec.interfaces.get(path).is_some() && host.up[path_index(path)]
-    }
-
-    fn bind(&mut self, spec: &BindSpec) -> Result<SocketId, NetError> {
+    fn bind_socket(&mut self, spec: BindSpec, ptp: Option<PtpClock>) -> Result<SocketId, NetError> {
         let mut world = self.net.world();
         let address = match spec.at {
             BindAt::Path(path) => {
@@ -463,11 +439,51 @@ impl Net for SimHost {
                 port,
                 dscp: spec.dscp,
                 waker: spec.wake.then(|| self.waker.clone()),
+                ptp,
                 queue: VecDeque::new(),
                 groups: BTreeSet::new(),
             },
         );
         Ok(SocketId(id))
+    }
+
+    /// Runs `action` on the socket if this view bound it.
+    fn with_socket<T>(
+        &self,
+        socket: SocketId,
+        action: impl FnOnce(&mut SimSocket) -> T,
+    ) -> Result<T, NetError> {
+        let mut world = self.net.world();
+        world
+            .sockets
+            .get_mut(&socket.0)
+            .filter(|bound| bound.view == self.view)
+            .map(action)
+            .ok_or(NetError::UnknownSocket(socket))
+    }
+}
+
+impl Net for SimHost {
+    fn interfaces(&self) -> Interfaces {
+        self.net.world().host(self.host).spec.interfaces
+    }
+
+    fn link_up(&self, path: Path) -> bool {
+        let world = self.net.world();
+        let host = world.host(self.host);
+        host.spec.interfaces.get(path).is_some() && host.up[path_index(path)]
+    }
+
+    fn bind(&mut self, spec: &BindSpec) -> Result<SocketId, NetError> {
+        self.bind_socket(*spec, None)
+    }
+
+    fn bind_with_mapping(
+        &mut self,
+        spec: &BindSpec,
+        clock: &PtpClock,
+    ) -> Result<SocketId, NetError> {
+        self.bind_socket(*spec, Some(clock.clone()))
     }
 
     fn local_addr(&self, socket: SocketId) -> Result<SocketAddrV4, NetError> {
@@ -543,6 +559,7 @@ impl Net for SimHost {
                         at: queued.at,
                         path: queued.path,
                         dscp: Some(queued.dscp),
+                        mapping: queued.mapping,
                     }
                 })
         })
@@ -666,6 +683,8 @@ struct SimSocket {
     dscp: Dscp,
     /// The view's waker, when the socket was bound with `wake: true`.
     waker: Option<Waker>,
+    /// The clock whose mapping is read with each receive timestamp.
+    ptp: Option<PtpClock>,
     queue: VecDeque<Queued>,
     groups: BTreeSet<Ipv4Addr>,
 }
@@ -676,6 +695,8 @@ struct Queued {
     from: SocketAddrV4,
     /// The receive timestamp in the receiving host's clock.
     at: Instant,
+    /// The PTP mapping at `at` (`Received::mapping`).
+    mapping: Option<ClockMapping>,
     path: Option<Path>,
     dscp: Dscp,
 }
@@ -874,6 +895,9 @@ impl World {
                     bytes: packet.bytes.clone(),
                     from: packet.from,
                     at,
+                    // One thread runs the simulation: nothing publishes
+                    // between the timestamp and this read.
+                    mapping: socket.ptp.as_ref().map(PtpClock::mapping),
                     path: packet.path,
                     dscp: packet.dscp,
                 });

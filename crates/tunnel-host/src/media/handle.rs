@@ -9,7 +9,8 @@ use tunnel_media::{FlowError, PreparedRx, PreparedTx};
 use tunnel_routing::table::required_rx_buffer;
 use tunnel_types::{DeviceTable, FlowId, FlowRx, FlowTx, MediaTime, Path, SampleRate};
 
-use super::driver::handoff::{Capacity, Command, Commit, DEFAULT_CYCLE, Garbage, Media};
+use super::driver::handoff::{Capacity, Command, Commit, DEFAULT_CYCLE, Garbage, Media, Segment};
+use super::packet::RxBackend;
 use super::types::{MediaError, MediaStats};
 use crate::net::Memberships;
 
@@ -126,6 +127,26 @@ impl MediaHandle {
     /// [`MediaError::NotStarted`], [`MediaError::Busy`], and
     /// [`MediaError::Layout`]. On an error nothing changes.
     pub fn commit(&mut self, table: &DeviceTable, at: MediaTime) -> Result<(), MediaError> {
+        self.commit_with(table, at, RxBackend::Cpu)
+    }
+
+    /// As [`Self::commit`], and `backend` owns the table's RX flows from
+    /// `at`: datagrams with a timestamp at or after `at` go to it, and it
+    /// presents from the first cycle at or after `at`. The CPU receiver
+    /// gets the table's flows also when it does not own them, so a later
+    /// change of owner needs no new layout.
+    ///
+    /// With no packet backend in the driver, the CPU owns every table.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::commit`].
+    pub fn commit_with(
+        &mut self,
+        table: &DeviceTable,
+        at: MediaTime,
+        backend: RxBackend,
+    ) -> Result<(), MediaError> {
         self.collect();
         let running = self.running.as_ref().ok_or(MediaError::NotStarted)?;
         if !at.is_commit_aligned() {
@@ -170,6 +191,24 @@ impl MediaHandle {
                 .min()
                 .unwrap_or(DEFAULT_CYCLE),
             dscp: table.system_config.dscp_media,
+            owner: Segment {
+                from: at,
+                backend,
+                // The table holds each flow ID once ([ROUTE-52]).
+                flows: {
+                    let mut flows: Vec<FlowId> = table.rx.iter().map(|flow| flow.id).collect();
+                    flows.sort_unstable();
+                    flows
+                },
+                retain: table
+                    .rx
+                    .iter()
+                    .map(|flow| {
+                        2 * u64::from(flow.declared_latency) + u64::from(flow.packet_time.samples())
+                    })
+                    .max()
+                    .unwrap_or(0),
+            },
         };
         self.send(Command::Commit(Box::new(commit)))?;
         if let Some(running) = &mut self.running {
@@ -184,6 +223,22 @@ impl MediaHandle {
                 .map(|flow| (flow.id, flow.clone()))
                 .collect();
         }
+        Ok(())
+    }
+
+    /// Gives the table committed at `at` another owner, from `at` or at
+    /// once when `at` has passed. The control driver uses it when the
+    /// packet backend could not arm a table: the CPU owns it instead. The
+    /// switch is cold: the new owner has none of the old one's samples.
+    ///
+    /// # Errors
+    ///
+    /// [`MediaError::NotStarted`] and [`MediaError::Busy`].
+    pub fn set_backend(&mut self, at: MediaTime, backend: RxBackend) -> Result<(), MediaError> {
+        self.collect();
+        self.running.as_ref().ok_or(MediaError::NotStarted)?;
+        self.send(Command::Backend { at, backend })?;
+        self.waker.wake_by_ref();
         Ok(())
     }
 

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tunnel_host::audio::AudioApp;
 use tunnel_host::driver::DriverClass;
 use tunnel_host::media::driver::MediaDriver;
+use tunnel_host::media::packet::PacketBackend;
 use tunnel_host::media::types::MediaConfig;
 use tunnel_host::product::driver::ProductDriver;
 use tunnel_host::product::port::ProductPort;
@@ -64,6 +65,23 @@ pub(crate) fn assemble<R: Runtime>(
     discovery: Box<dyn Discovery>,
     app: Box<dyn AudioApp>,
 ) -> Result<Parts, DeviceError> {
+    assemble_with(runtime, config, store, discovery, app, None)
+}
+
+/// As [`assemble`], with an optional packet backend: its packet half goes
+/// to the media driver and its control half to the control driver. The
+/// same four workers run either way.
+pub(crate) fn assemble_with<R: Runtime>(
+    runtime: &mut R,
+    config: DeviceConfig,
+    store: Arc<dyn Store>,
+    discovery: Box<dyn Discovery>,
+    app: Box<dyn AudioApp>,
+    backend: Option<PacketBackend>,
+) -> Result<Parts, DeviceError> {
+    let (packet, rx_control) = backend.map_or((None, None), |backend| {
+        (Some(backend.packet), Some(backend.control))
+    });
     let device = device_id(runtime, &config, &*store)?;
     let spec = |name, class| WorkerSpec { name, class };
     let mut ptp_worker = runtime.worker(spec("tunnel-ptp", DriverClass::Normal))?;
@@ -86,18 +104,20 @@ pub(crate) fn assemble<R: Runtime>(
             store: Arc::clone(&store),
         },
     )?;
-    let (media, media_handle) = MediaDriver::new(
-        &mut media_worker.net,
-        media_worker.waker.clone(),
-        MediaConfig {
-            port: config.ports.media,
-            endpoints: config.endpoints.clone(),
-            max_tx_flows: config.capabilities.max_tx_flows,
-            max_rx_flows: config.capabilities.max_rx_flows,
-        },
-        clock.clone(),
-        app,
-    )?;
+    let media_config = MediaConfig {
+        port: config.ports.media,
+        endpoints: config.endpoints.clone(),
+        max_tx_flows: config.capabilities.max_tx_flows,
+        max_rx_flows: config.capabilities.max_rx_flows,
+    };
+    let net = &mut media_worker.net;
+    let waker = media_worker.waker.clone();
+    let (media, media_handle) = match packet {
+        Some(packet) => {
+            MediaDriver::new_with_packet_rx(net, waker, media_config, clock.clone(), app, packet)?
+        }
+        None => MediaDriver::new(net, waker, media_config, clock.clone(), app)?,
+    };
     let product = ProductDriver::new(
         &mut product_worker.net,
         config.ports.product,
@@ -105,20 +125,23 @@ pub(crate) fn assemble<R: Runtime>(
         clock.clone(),
         runtime.random(),
     )?;
-    let control = ControlDriver::new(
-        &mut control_worker.net,
-        ControlSetup {
-            config,
-            device_id: device,
-            store,
-            ptp: ptp_control,
-            media: media_handle,
-            product: product_control,
-            clock: clock.clone(),
-            discovery,
-            random: runtime.random(),
-        },
-    )?;
+    let setup = ControlSetup {
+        config,
+        device_id: device,
+        store,
+        ptp: ptp_control,
+        media: media_handle,
+        product: product_control,
+        clock: clock.clone(),
+        discovery,
+        random: runtime.random(),
+    };
+    let control = match rx_control {
+        Some(rx_control) => {
+            ControlDriver::with_packet_rx(&mut control_worker.net, setup, rx_control)?
+        }
+        None => ControlDriver::new(&mut control_worker.net, setup)?,
+    };
     let status = control.published();
     let workers = vec![
         ptp_worker.id(),

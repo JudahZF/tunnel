@@ -115,6 +115,39 @@ struct Staged {
     sets_clock_role: bool,
 }
 
+/// A complete validated Stage, before the device accepts it
+/// ([`DeviceRouting::on_stage_checked`]).
+#[derive(Clone, Copy, Debug)]
+pub struct StageCandidate<'a> {
+    /// The version that the table takes at its swap: the Stage's epoch and
+    /// transaction. `table.version` is still the committed version.
+    pub target: TableVersion,
+    /// The result table ([ROUTE-52]).
+    pub table: &'a DeviceTable,
+    /// The committed table.
+    pub committed: &'a DeviceTable,
+}
+
+/// The staged transaction, when there is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StagedTxn {
+    /// Validated and staged: a Cancel, the expiry or a change of authority
+    /// can still discard it.
+    Staged(TableVersion),
+    /// Committed and waiting for T (`COMMIT_WAIT`): nothing discards it.
+    CommitWait(TableVersion, MediaTime),
+}
+
+impl Staged {
+    /// The version that the table takes at the swap.
+    const fn version(&self) -> TableVersion {
+        TableVersion {
+            epoch: self.epoch,
+            txn: self.txn,
+        }
+    }
+}
+
 /// A group that the device keeps joined until media time `until`, for the
 /// old map of a removed flow ([WIRE-21], [ROUTE-54]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,6 +234,18 @@ impl DeviceRouting {
         match &self.staging {
             Staging::CommitWait { staged, at } => Some((&staged.table, *at)),
             _ => None,
+        }
+    }
+
+    /// The staged or committing transaction, with the version that its
+    /// table takes at the swap. `None` while idle or receiving chunks.
+    pub fn staged(&self) -> Option<StagedTxn> {
+        match &self.staging {
+            Staging::Staged(staged) => Some(StagedTxn::Staged(staged.version())),
+            Staging::CommitWait { staged, at } => {
+                Some(StagedTxn::CommitWait(staged.version(), *at))
+            }
+            Staging::Idle | Staging::Receiving { .. } => None,
         }
     }
 
@@ -311,6 +356,26 @@ impl DeviceRouting {
         chunk: &Stage,
         ctx: &DeviceContext<'_>,
     ) -> Result<u32, ErrorCode> {
+        self.on_stage_checked(now, epoch, chunk, ctx, |_| Ok(()))
+    }
+
+    /// As [`Self::on_stage`], and `check` sees the complete validated
+    /// table of the last chunk before the device stages it: the data plane
+    /// prepares for it there. An error from `check` refuses the Stage like
+    /// a validation error: nothing is staged, no group is joined, and the
+    /// error is the reply.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::on_stage`], and the error of `check`.
+    pub fn on_stage_checked(
+        &mut self,
+        now: Now,
+        epoch: Epoch,
+        chunk: &Stage,
+        ctx: &DeviceContext<'_>,
+        check: impl FnOnce(&StageCandidate<'_>) -> Result<(), ErrorCode>,
+    ) -> Result<u32, ErrorCode> {
         if matches!(self.staging, Staging::CommitWait { .. }) {
             return Err(ErrorCode::Busy);
         }
@@ -351,7 +416,7 @@ impl DeviceRouting {
         if end < chunk.total {
             return Ok(end);
         }
-        self.finish_stage(ctx).map(|()| chunk.total)
+        self.finish_stage(ctx, check).map(|()| chunk.total)
     }
 
     /// ROUTE-13: a transaction ID that is not higher than the last staged
@@ -364,8 +429,13 @@ impl DeviceRouting {
         staged || committed
     }
 
-    /// Decodes and validates a complete stage.
-    fn finish_stage(&mut self, ctx: &DeviceContext<'_>) -> Result<(), ErrorCode> {
+    /// Decodes and validates a complete stage, and stages it when `check`
+    /// accepts it.
+    fn finish_stage(
+        &mut self,
+        ctx: &DeviceContext<'_>,
+        check: impl FnOnce(&StageCandidate<'_>) -> Result<(), ErrorCode>,
+    ) -> Result<(), ErrorCode> {
         let Staging::Receiving {
             epoch,
             txn,
@@ -383,6 +453,11 @@ impl DeviceRouting {
                 _ => ErrorCode::Malformed,
             })?;
         let table = validate_stage(&self.table, &decoded.0, ctx).map_err(StageError::code)?;
+        check(&StageCandidate {
+            target: TableVersion { epoch, txn },
+            table: &table,
+            committed: &self.table,
+        })?;
         self.staging = Staging::Staged(Staged {
             epoch,
             txn,
@@ -482,11 +557,9 @@ impl DeviceRouting {
     /// Swaps in a staged table at T ([ROUTE-53]). Groups that only the old
     /// table used stay joined until T + L of the old RX half ([WIRE-21]).
     fn swap(&mut self, staged: Staged, at: MediaTime) {
+        let version = staged.version();
         let mut table = staged.table;
-        table.version = TableVersion {
-            epoch: staged.epoch,
-            txn: staged.txn,
-        };
+        table.version = version;
         if !staged.sets_clock_role {
             table.clock_role = self.table.clock_role;
         }
