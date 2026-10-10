@@ -521,10 +521,10 @@ impl ClockMachine {
     }
 
     /// Reports the link state of a path. A link-up after every path was
-    /// down restarts listening (row 4). A link-down drops the Announce
-    /// records of the path; the parent port moves to the other path or the
-    /// clock enters holdover ([AB-19], [AB-20]). While every link is down
-    /// the device does not claim.
+    /// down restarts listening (row 4; row 4a for a master). A link-down
+    /// drops the Announce records of the path; the parent port moves to the
+    /// other path or the clock enters holdover ([AB-19], [AB-20]). While
+    /// every link is down the device does not claim.
     pub fn set_link(&mut self, now: Instant, path: Path, up: bool) {
         if !self.port_configured(path) {
             return;
@@ -1083,6 +1083,13 @@ impl ClockMachine {
                     self.claim(now);
                 }
             }
+            ClockState::Master if self.listen_until.is_some_and(|until| now >= until) => {
+                // Row 4b: no other master in T_listen. Same epoch, same
+                // authority: no rebuild.
+                self.listen_until = None;
+                self.announce_due = Some(now);
+                self.sync_due = Some(now);
+            }
             ClockState::Claiming if self.settle_until.is_some_and(|until| now >= until) => {
                 // Row 15, but not while every link is down ([TIME-51]): the
                 // device stays claiming until link-up, and row 4 applies.
@@ -1215,15 +1222,17 @@ impl ClockMachine {
         self.push(Output::Authority(Authority::NewEpoch { epoch }));
     }
 
-    /// Row 4: listen before claim after a link-up ([TIME-26]).
+    /// Row 4: listen before claim after a link-up ([TIME-26]). Row 4a: a
+    /// master keeps its authority and epoch, and listens with no Announce
+    /// or Sync. A better or newer master makes it follow (rows 16 and 17).
     fn listen(&mut self, now: Instant) {
-        if self.state == ClockState::Master {
-            self.push(Output::Authority(Authority::Stop));
-        }
         self.stop_master_duties();
+        self.listen_until = Some(now.saturating_add(T_LISTEN));
+        if self.state == ClockState::Master {
+            return;
+        }
         self.forget_parent();
         self.hold_frequency();
-        self.listen_until = Some(now.saturating_add(T_LISTEN));
         self.set_state(ClockState::Listening);
     }
 

@@ -305,6 +305,44 @@ fn master_restart_restores_its_table() {
     assert_eq!((table(sim.store(a)).tx, table(sim.store(b)).rx), before);
 }
 
+/// 02 section 7.4 row 4a, [ROUTE-29]: the sink of a point-to-point link
+/// loses power. The master's only link goes down, and comes up twice while
+/// the sink boots (its PHY, then its OS), long before the sink's software
+/// registers. The master keeps its authority and epoch, so it does not
+/// rebuild: the routes and both flow halves survive the 60 s pending hold
+/// of [ROUTE-23], and no transaction runs.
+#[test]
+fn sink_reboot_on_a_point_to_point_link_keeps_the_routes() {
+    let (mut sim, a, b, client, _) = routed_pair(9);
+    let epoch = sim.status(a).accepted_epoch;
+    let version = sim.status(b).table_version;
+    let before = (table(sim.store(a)).tx, table(sim.store(b)).rx);
+    let link = |sim: &SimSystem, up: bool| {
+        for device in [a, b] {
+            sim.net()
+                .set_link_up(sim.host(device), tunnel_types::Path::A, up);
+        }
+    };
+
+    sim.power_off(b);
+    link(&sim, false);
+    sim.run_for(Duration::from_secs(10));
+    link(&sim, true);
+    sim.run_for(Duration::from_secs(4));
+    link(&sim, false);
+    sim.run_for(Duration::from_secs(1));
+    link(&sim, true);
+    sim.run_for(Duration::from_secs(90));
+    sim.power_on(b, Box::new(Silence)).unwrap();
+    settle(&mut sim, a, &[b]);
+    sim.run_for(Duration::from_secs(5));
+
+    assert_eq!(sim.status(a).accepted_epoch, epoch);
+    assert_eq!(routes(&mut sim, &client).len(), 2);
+    assert_eq!(sim.status(b).table_version, version);
+    assert_eq!((table(sim.store(a)).tx, table(sim.store(b)).rx), before);
+}
+
 /// [ROUTE-17], [ROUTE-18], [ROUTE-19]: the master names a backup, then
 /// hands the master role to it. The backup claims at T, starts authority
 /// with a new epoch, and the old master follows it and registers.

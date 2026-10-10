@@ -244,7 +244,7 @@ This state machine runs on every adopted device. It is written for a sans-IO imp
 | locked | Follows a parent. Offset within bound A. | SLAVE | No | `locked` |
 | holdover | Lost the parent's Sync. Free-runs at the last frequency. | SLAVE or LISTENING | No | `holdover` |
 | claiming | PTP master. Waits T_settle before it takes authority. | MASTER | Yes, established = 0 | `claiming` |
-| master | PTP master and Tunnel master. | MASTER | Yes, established = 1 | `master` |
+| master | PTP master and Tunnel master. | MASTER | Yes, established = 1 (not for T_listen after a link-up, row 4a) | `master` |
 
 ### 7.2 Variables
 
@@ -286,7 +286,9 @@ Foreign master records:
 | 1 | off | Adoption completes ([06](06-discovery-and-adoption.md)) | | Start T_listen | listening |
 | 2 | off | Create system ([06](06-discovery-and-adoption.md)) | Master-capable | E_s := 1. E_m := 1. priority1 := 1, stored. Set the clock from the local real-time clock (as TAI). time_valid := true. Start authority. | master |
 | 3 | any except off | Release ([06](06-discovery-and-adoption.md)) | | Stop PTP. time_valid := false. | off |
-| 4 | power-on, or any state except off | Boot with a stored system key, or link-up (at least one path up after all paths were down) | | If master or claiming: stop authority, stop sending Announce and Sync. Start T_listen. | listening |
+| 4 | power-on, or any state except off and master | Boot with a stored system key, or link-up (at least one path up after all paths were down) | | If claiming: stop sending Announce and Sync. Start T_listen. | listening |
+| 4a | master | Link-up (at least one path up after all paths were down) | | Stop sending Announce and Sync. Keep authority and E_m. Start T_listen. | master |
+| 4b | master | T_listen of row 4a expires | | Send Announce and Sync again, with the same E_m. | master |
 | 5 | listening | BMCA selects F | | If priority1 = 1: priority1 := 128, stored. parent := F. | acquiring |
 | 6 | listening | T_listen expires | Master-capable, and BMCA recommends own clock | If not time_valid: set the clock from the local real-time clock, time_valid := true. Start T_settle. | claiming |
 | 7 | listening | T_listen expires | Not master-capable | None. Keep listening. | listening |
@@ -315,7 +317,7 @@ Notes:
 
 **[TIME-25]** Every adopted device MUST implement the transitions in section 7.4 with the timer values in section 7.3.
 
-**[TIME-51]** While every link of a device is down, rows 6, 13 and 15 MUST NOT fire. A device in the claiming or master state stays in it until link-up, and row 4 then applies. A device that hears nothing because its links are down MUST NOT claim and take a new epoch: it would store that epoch as E_acc (ROUTE-11), and later force the real master to a new epoch and a rebuild.
+**[TIME-51]** While every link of a device is down, rows 6, 13 and 15 MUST NOT fire. A device in the claiming or master state stays in it until link-up, and row 4 (claiming) or row 4a (master) then applies. A device that hears nothing because its links are down MUST NOT claim and take a new epoch: it would store that epoch as E_acc (ROUTE-11), and later force the real master to a new epoch and a rebuild.
 
 **[TIME-52]** Epoch 2^32 − 1 is the last epoch. A device MUST NOT take an epoch above it, and MUST NOT wrap. When the new epoch would be above 2^32 − 1: row 15 does not fire (the device stays claiming, with no authority), rows 18 and 19 do not change E_m, and the master does not raise its epoch for ROUTE-12 ([05](05-authority-and-routing.md)). A system that reaches this epoch gets no new master; the operator creates a new system ([06-discovery-and-adoption.md](06-discovery-and-adoption.md)). In practice only a holder of the system key can push the epoch this far.
 
@@ -404,7 +406,7 @@ Informative: a hardware-class oscillator that holds its frequency to 0.05 ppm dr
 | Loss, no backup | As above, but the claimers all have priority1 = 128. BMCA picks the best by clockAccuracy (hardware class first), then priority2, then device ID. | As above. Any interruption between remaining devices is under 1 s. |
 | Fresh system | The device that creates the system enters the master state at once with epoch 1 (row 2). Its clock starts from its real-time clock. No other device has the system key, so there is no election. | No audio until devices are adopted. |
 | Split, then rejoin | Each part can elect its own master. When the networks join, the masters hear each other. The higher epoch wins. The master with the lower epoch steps down and follows (row 17). Followers of the higher-epoch master ignore the lower one (TIME-22, check 8). Followers of the lower-epoch master lose its Sync and move to the higher-epoch master. If the epochs are equal, BMCA keeps one master (row 16 for the other) and the remaining master moves to a new epoch (row 18). The remaining master then reads the tables of the devices that join it ([05](05-authority-and-routing.md)). | The followers of the master that lost may need a clock step if the two timescales drifted more than S apart. They then have a short dropout. |
-| Master link loss | The master's links go down: followers act as in "Loss". At link-up the old master listens (row 4). It hears the new master, sets priority1 from 1 to 128, and follows. | As in "Loss". |
+| Master link loss | The master's links go down: followers act as in "Loss". At link-up the old master listens with no Announce (row 4a). It hears the new master, which is established with a higher epoch, sets priority1 from 1 to 128, and follows (row 17). If it hears no other master in T_listen, for example because the only peer of a point-to-point link restarted, it stays master with the same epoch (row 4b): no new epoch and no rebuild ([05](05-authority-and-routing.md) ROUTE-29). | As in "Loss". |
 
 **[TIME-50]** A master change MUST NOT interrupt media between devices that stay in the system, except when a device must step its clock (row 9). When the system has no backup master, any interruption MUST be shorter than 1 s.
 

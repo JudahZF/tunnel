@@ -1175,6 +1175,53 @@ fn pending_after_reconcile_is_cleaned_up_later() {
     assert_eq!(sim.table(D).rx[0].id, flow(51));
 }
 
+/// [ROUTE-23]: while the cleanup transaction stages, the master's next
+/// deadline is its stage timer, not the cleanup time that has passed, so a
+/// caller that sleeps until the deadline does not spin.
+#[test]
+fn a_running_cleanup_is_not_due_again() {
+    let mut sim = Sim::new();
+    let mut table = empty_table(SampleRate::Hz96000, true);
+    table.active_endpoints = vec![ep(0x21)];
+    table.rx = vec![FlowRx {
+        id: flow(41),
+        generation: Generation(0),
+        packet_time: PacketTime::N3,
+        channel_count: 2,
+        map: vec![RxMap {
+            position: 0,
+            sink: ch(ep(0x21), 0),
+        }],
+        declared_latency: 16,
+        sender: dev(9),
+        group_a: None,
+        group_b: None,
+    }];
+    sim.add(
+        D,
+        node(
+            hardware(),
+            [10, 0, 0, 2],
+            vec![decl(ep(0x21), EndpointKind::Sink, 16)],
+            table,
+        ),
+    );
+    sim.register(D);
+    sim.advance(61_900);
+    assert_eq!(
+        sim.table(D).rx.len(),
+        1,
+        "the half from device 9 is pending"
+    );
+
+    // The cleanup is due at 62 s; its Stage to D gets no answer.
+    sim.nodes.get_mut(&dev(D)).unwrap().silent = true;
+    sim.advance(200);
+    assert_eq!(sim.stages.last().map(|(d, _)| *d), Some(dev(D)));
+    let now = sim.now.mono;
+    assert!(sim.master.next_deadline().is_some_and(|due| due > now));
+}
+
 /// [ROUTE-68] to [ROUTE-70]: `ResolveEndpoint` and Query; the preflight
 /// endpoint is hidden.
 #[test]

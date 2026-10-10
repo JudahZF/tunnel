@@ -1029,7 +1029,14 @@ impl Master {
             .iter()
             .filter(|(d, e)| **d != self.own && e.online)
             .map(|(_, e)| e.last_heard.saturating_add(DEVICE_LOST));
-        let cleanup = self.pending_due.values().min().copied();
+        // The cleanup waits for the transaction in flight; its due time
+        // must not keep the caller polling until then.
+        let cleanup = self
+            .pending_due
+            .values()
+            .min()
+            .copied()
+            .filter(|_| self.phase == Phase::Idle && self.in_flight.is_none());
         let handover = self.handed_over.map(|handover| handover.deadline);
         [
             stage,

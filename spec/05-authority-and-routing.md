@@ -75,7 +75,7 @@ When the master moves to a new epoch, it MUST stop a transaction in STAGING with
 
 ## 4. Election
 
-**[ROUTE-14]** The clock state machine of [02-timing.md](02-timing.md) section 7.4 decides when a device takes and gives up the master role. "Start authority" (02 rows 2 and 15) means ROUTE-15. "Stop authority" (02 rows 4, 16 and 17) means ROUTE-16. A device has authority only in the master state. In the claiming state it sends Announce but no control commands (02 TIME-27).
+**[ROUTE-14]** The clock state machine of [02-timing.md](02-timing.md) section 7.4 decides when a device takes and gives up the master role. "Start authority" (02 rows 2 and 15) means ROUTE-15. "Stop authority" (02 rows 16 and 17) means ROUTE-16. A device has authority only in the master state. In the claiming state it sends Announce but no control commands (02 TIME-27).
 
 **[ROUTE-15]** To start authority, a device MUST do these steps in order:
 

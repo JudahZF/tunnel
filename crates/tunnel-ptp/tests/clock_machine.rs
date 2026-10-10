@@ -985,6 +985,40 @@ fn master_link_loss() {
     );
 }
 
+/// 02 section 7.4 rows 4a and 4b, [TIME-26]: a master whose only link
+/// goes down and up while no other master exists (the peer of a
+/// point-to-point link restarts) keeps its authority and its epoch. It
+/// sends no Announce for `T_listen` after link-up, then announces again.
+#[test]
+fn lone_master_keeps_authority_over_a_link_flap() {
+    let mut sim = Sim::new();
+    let master = sim.create_system(&config(1, true, false));
+    sim.run_until(2 * SECOND);
+
+    let down = Instant::from_nanos(sim.now);
+    sim.nodes[master].machine.set_link(down, Path::A, false);
+    sim.drain(master);
+    sim.run_for(3 * SECOND);
+    let up = sim.now;
+    sim.nodes[master]
+        .machine
+        .set_link(Instant::from_nanos(up), Path::A, true);
+    sim.drain(master);
+    sim.run_for(3 * SECOND);
+
+    let node = &sim.nodes[master];
+    assert_eq!(node.authority(), [Authority::Start { epoch: Epoch(1) }]);
+    assert_eq!(node.machine.state(), ClockState::Master);
+    assert_eq!(node.machine.master_epoch(), Some(Epoch(1)));
+    let after: Vec<u64> = node
+        .sent(MessageType::Announce)
+        .map(|(at, ..)| at)
+        .filter(|at| *at >= up)
+        .collect();
+    assert!(!after.is_empty());
+    assert!(after.iter().all(|at| *at >= up + SECOND));
+}
+
 /// [TIME-51]: a claimer whose only link goes down before `T_settle` expires
 /// takes no epoch and no authority, and listens again at link-up (row 4).
 #[test]
