@@ -81,10 +81,44 @@ pub(super) struct Counters {
     too_long: AtomicU64,
     recv_errors: AtomicU64,
     wide_offsets: AtomicU64,
-    pub(super) receive_buffer: AtomicUsize,
+    receive_buffer: AtomicUsize,
+}
+
+/// The counters of every reader of the process. They outlive the sockets,
+/// so a diagnostic window never sees them go back.
+static TOTALS: Counters = Counters {
+    drains: AtomicU64::new(0),
+    missed_ticks: AtomicU64::new(0),
+    ring_full: AtomicU64::new(0),
+    stamp_fallback: AtomicU64::new(0),
+    stale_steps: AtomicU64::new(0),
+    too_long: AtomicU64::new(0),
+    recv_errors: AtomicU64::new(0),
+    wide_offsets: AtomicU64::new(0),
+    receive_buffer: AtomicUsize::new(0),
+};
+
+/// The reader counters of the whole process, cumulative since it started
+/// ([`ReaderStats`]); `receive_buffer` is that of the last media socket
+/// bound. Each counter is atomic; the set is not one snapshot.
+pub fn reader_diagnostics() -> ReaderStats {
+    TOTALS.snapshot()
 }
 
 impl Counters {
+    /// Adds `by` to one counter of the socket and to the process total.
+    fn add(&self, counter: fn(&Self) -> &AtomicU64, by: u64) {
+        if by > 0 {
+            counter(self).fetch_add(by, Ordering::Relaxed);
+            counter(&TOTALS).fetch_add(by, Ordering::Relaxed);
+        }
+    }
+
+    pub(super) fn set_receive_buffer(&self, size: usize) {
+        self.receive_buffer.store(size, Ordering::Relaxed);
+        TOTALS.receive_buffer.store(size, Ordering::Relaxed);
+    }
+
     pub(super) fn snapshot(&self) -> ReaderStats {
         let read = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         ReaderStats {
@@ -98,12 +132,6 @@ impl Counters {
             wide_offsets: read(&self.wide_offsets),
             receive_buffer: self.receive_buffer.load(Ordering::Relaxed),
         }
-    }
-}
-
-fn count(counter: &AtomicU64, by: u64) {
-    if by > 0 {
-        counter.fetch_add(by, Ordering::Relaxed);
     }
 }
 
@@ -392,7 +420,7 @@ impl Read {
                 // Any other error: after many in a row, rest a little, so a
                 // broken socket does not spin.
                 Err(_) => {
-                    count(&self.counters.recv_errors, 1);
+                    self.counters.add(|c| &c.recv_errors, 1);
                     errors += 1;
                     if errors >= ERRORS_BEFORE_REST {
                         errors = 0;
@@ -410,7 +438,7 @@ impl Read {
                 break;
             }
             if !self.queue.push(from, at, mapping, &data[..len]) {
-                count(&self.counters.ring_full, 1);
+                self.counters.add(|c| &c.ring_full, 1);
             } else if let Some(waker) = &self.waker {
                 waker.wake_by_ref();
             }
@@ -448,12 +476,12 @@ impl Read {
             let now = start.as_nanos();
             let missed = now.saturating_sub(tick) / period;
             if missed > 0 {
-                count(&self.counters.missed_ticks, missed);
+                self.counters.add(|c| &c.missed_ticks, missed);
                 offset = offset_at(start);
             }
             tick = (now / period).saturating_add(1).saturating_mul(period);
             let complete = drain.run(&mut self, start, mapping);
-            count(&self.counters.drains, 1);
+            self.counters.add(|c| &c.drains, 1);
             if complete {
                 drained.publish(Instant::from_nanos(now.saturating_sub(guard)));
             }
@@ -572,7 +600,7 @@ impl Drain {
         let sample = |at: Instant| {
             let sample = realtime_offset(&*read.clock, at, realtime_nanos);
             if sample.is_none() {
-                count(&counters.wide_offsets, 1);
+                counters.add(|c| &c.wide_offsets, 1);
             }
             sample
         };
@@ -589,7 +617,7 @@ impl Drain {
                 Ok(taken) => taken,
                 Err(error) if is_per_datagram(&error) => continue,
                 Err(_) => {
-                    count(&counters.recv_errors, 1);
+                    counters.add(|c| &c.recv_errors, 1);
                     return false;
                 }
             };
@@ -604,7 +632,7 @@ impl Drain {
                 .zip(steps)
                 .is_some_and(|(before, after)| before != after)
             {
-                count(&counters.stale_steps, taken as u64);
+                counters.add(|c| &c.stale_steps, taken as u64);
             } else {
                 // The offset of the batch's stamps, unless it jumped around
                 // them or the reader has no sample yet.
@@ -615,7 +643,7 @@ impl Drain {
                 });
                 for (message, data) in self.messages[..taken].iter().zip(&self.staged) {
                     if message.truncated {
-                        count(&counters.too_long, 1);
+                        counters.add(|c| &c.too_long, 1);
                         continue;
                     }
                     let Some(from) = message.from else {
@@ -623,7 +651,7 @@ impl Drain {
                     };
                     let at = message.stamp.zip(offset).map_or_else(
                         || {
-                            count(&counters.stamp_fallback, 1);
+                            counters.add(|c| &c.stamp_fallback, 1);
                             start
                         },
                         |(stamp, offset)| host_time(stamp, offset),
@@ -634,7 +662,7 @@ impl Drain {
                     let at = at.min(start).max(self.last);
                     self.last = at;
                     if !read.queue.push(from, at, mapping, &data[..message.len]) {
-                        count(&counters.ring_full, 1);
+                        counters.add(|c| &c.ring_full, 1);
                     }
                 }
             }

@@ -10,7 +10,6 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::num::NonZeroU8;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::task::Waker;
 use std::time::Duration;
 
@@ -19,6 +18,7 @@ use socket2::{Domain, Protocol, SockRef, Socket, Type};
 use tunnel_types::{Dscp, Instant, Path};
 
 use self::links::Link;
+pub use self::reader::reader_diagnostics;
 use self::reader::{Counters, Options, Reader};
 use super::{
     BatchSpec, BindAt, BindSpec, DrainWatermark, Interfaces, MAX_DATAGRAM, Memberships, Net,
@@ -256,7 +256,7 @@ impl UdpNet {
         let counters = Arc::new(Counters::default());
         if is_media(spec.wake, spec.batch) {
             let size = size_media_buffer(&socket).map_err(bind_error)?;
-            counters.receive_buffer.store(size, Ordering::Relaxed);
+            counters.set_receive_buffer(size);
         }
         let main = Reader::spawn(
             UdpSocket::from(socket),

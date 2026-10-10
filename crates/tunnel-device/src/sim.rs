@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use tunnel_host::audio::AudioApp;
 use tunnel_host::audio::apps::Silence;
+use tunnel_host::media::packet::PacketBackend;
 use tunnel_host::net::Interfaces;
 use tunnel_host::net::sim::{HostClock, HostId, HostSpec, SimNet};
 use tunnel_host::product::port::ProductPort;
@@ -15,7 +16,7 @@ use tunnel_host::runtime::{Runtime, WorkerId};
 use tunnel_host::store::MemoryStore;
 use tunnel_types::{DeviceId, ErrorCode, Instant, Interface, SampleRate, SystemId};
 
-use crate::assembly::assemble;
+use crate::assembly::{assemble, assemble_with};
 use crate::client::{Client, ClientConfig, ClientError, ClientIdentity, Credentials, Pending};
 use crate::config::DeviceConfig;
 use crate::control::{StatusCell, read_cell};
@@ -119,6 +120,29 @@ impl SimSystem {
     ///
     /// The [`DeviceError`] of the assembly.
     pub fn add_device(&mut self, spec: SimDeviceSpec) -> Result<DeviceIndex, DeviceError> {
+        self.add_device_with(spec, None)
+    }
+
+    /// As [`SimSystem::add_device`], with a packet backend, as
+    /// [`crate::Device::start_with_packet_rx`] starts it. A power cycle
+    /// restarts the device without it.
+    ///
+    /// # Errors
+    ///
+    /// The [`DeviceError`] of the assembly.
+    pub fn add_device_with_packet_rx(
+        &mut self,
+        spec: SimDeviceSpec,
+        backend: PacketBackend,
+    ) -> Result<DeviceIndex, DeviceError> {
+        self.add_device_with(spec, Some(backend))
+    }
+
+    fn add_device_with(
+        &mut self,
+        spec: SimDeviceSpec,
+        backend: Option<PacketBackend>,
+    ) -> Result<DeviceIndex, DeviceError> {
         let SimDeviceSpec { config, clock, app } = spec;
         let host = self.scheduler.net().add_host(HostSpec {
             name: config.info.name.clone(),
@@ -126,12 +150,13 @@ impl SimSystem {
             clock,
         });
         let store = MemoryStore::new();
-        let parts = assemble(
+        let parts = assemble_with(
             &mut self.scheduler.host(host),
             config.clone(),
             Arc::new(store.clone()),
             Box::new(self.hub.join()),
             app,
+            backend,
         )?;
         self.devices.push(SimDevice {
             host,

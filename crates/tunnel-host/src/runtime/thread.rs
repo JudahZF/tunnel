@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use tunnel_types::Instant;
 
-pub use tunnel_os::{DiagnosticThreadRole, apply_zybo_diagnostic_thread_policy};
+pub use tunnel_os::{
+    DiagnosticThreadRole, ZyboPlacement, apply_zybo_diagnostic_thread_policy, set_zybo_placement,
+};
 
 use super::priority::{self, Promotion};
 use super::{Runtime, RuntimeError, Worker, WorkerId, WorkerSpec};

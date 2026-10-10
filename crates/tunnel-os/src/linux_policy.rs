@@ -3,7 +3,7 @@
 use std::io;
 use std::mem::{size_of, zeroed};
 
-use crate::DiagnosticThreadRole;
+use crate::{DiagnosticThreadRole, ZyboPlacement};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Policy {
@@ -12,46 +12,49 @@ struct Policy {
     priority: libc::c_int,
 }
 
-const fn policy(role: DiagnosticThreadRole) -> Policy {
-    match role {
-        DiagnosticThreadRole::Output => Policy {
-            mask: 1,
+const fn policy(placement: ZyboPlacement, role: DiagnosticThreadRole) -> Policy {
+    const fn fifo(mask: u8, priority: libc::c_int) -> Policy {
+        Policy {
+            mask,
             scheduler: libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK,
-            priority: 85,
-        },
-        DiagnosticThreadRole::Media => Policy {
-            mask: 2,
-            scheduler: libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK,
-            priority: 80,
-        },
-        DiagnosticThreadRole::PreciseReader => Policy {
-            mask: 1,
-            scheduler: libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK,
-            priority: 70,
-        },
-        DiagnosticThreadRole::Control | DiagnosticThreadRole::PtpReader => Policy {
-            mask: 1,
-            scheduler: libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK,
-            priority: 90,
-        },
-        DiagnosticThreadRole::Ordinary => Policy {
+            priority,
+        }
+    }
+    match (placement, role) {
+        (_, DiagnosticThreadRole::Ordinary) => Policy {
             mask: 3,
             scheduler: libc::SCHED_OTHER,
             priority: 0,
         },
+        (ZyboPlacement::Clock90, DiagnosticThreadRole::Output) => fifo(1, 85),
+        (ZyboPlacement::Clock90, DiagnosticThreadRole::Media) => fifo(2, 80),
+        (ZyboPlacement::Clock90, DiagnosticThreadRole::PreciseReader) => fifo(1, 70),
+        (
+            ZyboPlacement::Clock90,
+            DiagnosticThreadRole::Control | DiagnosticThreadRole::PtpReader,
+        ) => fifo(1, 90),
+        (ZyboPlacement::Frame, DiagnosticThreadRole::PtpReader) => fifo(1, 80),
+        (ZyboPlacement::Frame, DiagnosticThreadRole::Control) => fifo(1, 40),
+        (ZyboPlacement::Frame, DiagnosticThreadRole::PreciseReader) => fifo(2, 72),
+        (ZyboPlacement::Frame, DiagnosticThreadRole::Media) => fifo(2, 70),
+        (ZyboPlacement::Frame, DiagnosticThreadRole::Output) => fifo(2, 68),
     }
 }
 
-pub(super) fn apply(role: DiagnosticThreadRole, enabled: bool) -> io::Result<()> {
-    apply_when_enabled(role, enabled, set_current)
+pub(super) fn apply(
+    role: DiagnosticThreadRole,
+    placement: ZyboPlacement,
+    enabled: bool,
+) -> io::Result<()> {
+    apply_when_enabled(policy(placement, role), enabled, set_current)
 }
 
 fn apply_when_enabled(
-    role: DiagnosticThreadRole,
+    request: Policy,
     enabled: bool,
     set: impl FnOnce(Policy) -> io::Result<()>,
 ) -> io::Result<()> {
-    if enabled { set(policy(role)) } else { Ok(()) }
+    if enabled { set(request) } else { Ok(()) }
 }
 
 fn set_current(request: Policy) -> io::Result<()> {
@@ -117,66 +120,62 @@ mod tests {
     use super::*;
 
     #[test]
-    fn role_policy_pins_the_control_group_to_cpu0_and_only_media_to_cpu1() {
+    fn clock90_pins_the_control_group_to_cpu0_and_only_media_to_cpu1() {
         let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
-        assert_eq!(
-            policy(DiagnosticThreadRole::Output),
-            Policy {
-                mask: 1,
-                scheduler: fifo,
-                priority: 85
-            }
-        );
-        assert_eq!(
-            policy(DiagnosticThreadRole::Media),
-            Policy {
-                mask: 2,
-                scheduler: fifo,
-                priority: 80
-            }
-        );
-        assert_eq!(
-            policy(DiagnosticThreadRole::PreciseReader),
-            Policy {
-                mask: 1,
-                scheduler: fifo,
-                priority: 70
-            }
-        );
-        assert_eq!(
-            policy(DiagnosticThreadRole::Control),
-            Policy {
-                mask: 1,
-                scheduler: fifo,
-                priority: 90
-            }
-        );
-        assert_eq!(
-            policy(DiagnosticThreadRole::PtpReader),
-            Policy {
-                mask: 1,
-                scheduler: fifo,
-                priority: 90
-            }
-        );
-        assert_eq!(
-            policy(DiagnosticThreadRole::Ordinary),
-            Policy {
-                mask: 3,
-                scheduler: libc::SCHED_OTHER,
-                priority: 0
-            }
-        );
+        let table = [
+            (DiagnosticThreadRole::Output, 1, fifo, 85),
+            (DiagnosticThreadRole::Media, 2, fifo, 80),
+            (DiagnosticThreadRole::PreciseReader, 1, fifo, 70),
+            (DiagnosticThreadRole::Control, 1, fifo, 90),
+            (DiagnosticThreadRole::PtpReader, 1, fifo, 90),
+            (DiagnosticThreadRole::Ordinary, 3, libc::SCHED_OTHER, 0),
+        ];
+        for (role, mask, scheduler, priority) in table {
+            assert_eq!(
+                policy(ZyboPlacement::Clock90, role),
+                Policy {
+                    mask,
+                    scheduler,
+                    priority
+                },
+                "{role:?}"
+            );
+        }
+    }
+
+    /// Plan H S5: NAPI 85 (outside) > PTP readers 80 > control group 40 on
+    /// CPU0; reader 72 > media 70 > output 68 on CPU1.
+    #[test]
+    fn frame_placement_moves_the_media_chain_to_cpu1_below_ptp() {
+        let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
+        let table = [
+            (DiagnosticThreadRole::PtpReader, 1, fifo, 80),
+            (DiagnosticThreadRole::Control, 1, fifo, 40),
+            (DiagnosticThreadRole::PreciseReader, 2, fifo, 72),
+            (DiagnosticThreadRole::Media, 2, fifo, 70),
+            (DiagnosticThreadRole::Output, 2, fifo, 68),
+            (DiagnosticThreadRole::Ordinary, 3, libc::SCHED_OTHER, 0),
+        ];
+        for (role, mask, scheduler, priority) in table {
+            assert_eq!(
+                policy(ZyboPlacement::Frame, role),
+                Policy {
+                    mask,
+                    scheduler,
+                    priority
+                },
+                "{role:?}"
+            );
+        }
     }
 
     #[test]
     fn disabled_profile_does_not_call_the_os_and_refusal_is_preserved() {
-        apply_when_enabled(DiagnosticThreadRole::Output, false, |_| {
-            panic!("disabled setter called")
-        })
-        .unwrap();
-        let error = apply_when_enabled(DiagnosticThreadRole::Media, true, |request| {
-            assert_eq!(request, policy(DiagnosticThreadRole::Media));
+        let output = policy(ZyboPlacement::Clock90, DiagnosticThreadRole::Output);
+        apply_when_enabled(output, false, |_| panic!("disabled setter called")).unwrap();
+        let media = policy(ZyboPlacement::Frame, DiagnosticThreadRole::Media);
+        let error = apply_when_enabled(media, true, |request| {
+            assert_eq!(request, media);
             Err(io::Error::from_raw_os_error(libc::EPERM))
         })
         .unwrap_err();

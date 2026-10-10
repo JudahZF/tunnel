@@ -209,6 +209,9 @@ fn ring_full_is_counted() {
     let taken = u64::try_from(take_all(&mut net, socket).len()).unwrap();
     // The batched ring of a media socket has 256 slots.
     assert_eq!((taken, stats.ring_full), (256, total - 256));
+    // The process total keeps them after the socket closes (other tests add more).
+    drop(net);
+    assert!(tunnel_host::net::udp::reader_diagnostics().ring_full >= stats.ring_full);
 }
 
 /// A `CLOCK_REALTIME` jump against the host clock around a drain makes
