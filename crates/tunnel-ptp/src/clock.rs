@@ -24,8 +24,8 @@ use core::net::Ipv4Addr;
 use core::time::Duration;
 
 use tunnel_types::constants::{
-    ANNOUNCE_INTERVAL, PTP_EVENT_PORT, PTP_GENERAL_PORT, PTP_MULTICAST_GROUP, SYNC_INTERVAL,
-    T_LISTEN, T_SETTLE,
+    ANNOUNCE_INTERVAL, PTP_EVENT_PORT, PTP_GENERAL_PORT, PTP_MULTICAST_GROUP, SYNC_DITHER,
+    SYNC_INTERVAL, T_LISTEN, T_SETTLE,
 };
 use tunnel_types::{
     ClockRole, ClockState, ControlAddresses, DeviceId, Epoch, Grandmaster, Instant, LatencyClass,
@@ -71,8 +71,9 @@ pub struct ClockConfig {
     /// The TAI − UTC offset in seconds, if the device knows it. It sets
     /// currentUtcOffset and currentUtcOffsetValid ([TIME-21]).
     pub utc_offset: Option<i16>,
-    /// A random seed from the caller. It spaces `Delay_Req` messages
-    /// (clause 9.5.11.2).
+    /// A random seed from the caller, different on each device. It spaces
+    /// `Delay_Req` messages ([TIME-09]) and dithers Sync messages
+    /// ([TIME-53]).
     pub seed: u64,
 }
 
@@ -351,7 +352,11 @@ pub struct ClockMachine {
     listen_until: Option<Instant>,
     settle_until: Option<Instant>,
     announce_due: Option<Instant>,
+    /// The next Sync: its grid point plus a random dither ([TIME-53]).
     sync_due: Option<Instant>,
+    /// The grid point of `sync_due`. `None` starts a new grid at
+    /// `sync_due`.
+    sync_grid: Option<Instant>,
     random: u64,
     outputs: VecDeque<Output>,
     reported: Option<Grandmaster>,
@@ -391,6 +396,7 @@ impl ClockMachine {
             settle_until: None,
             announce_due: None,
             sync_due: None,
+            sync_grid: None,
             random,
             outputs: VecDeque::new(),
             reported: None,
@@ -456,6 +462,7 @@ impl ClockMachine {
         machine.set_state(ClockState::Master);
         machine.announce_due = Some(now);
         machine.sync_due = Some(now);
+        machine.sync_grid = None;
         Ok(machine)
     }
 
@@ -510,7 +517,13 @@ impl ClockMachine {
                 self.send_announces(clock);
             }
             if let Some(due) = self.sync_due.filter(|&due| now >= due) {
-                self.sync_due = Some(next_due(due, now, SYNC_INTERVAL));
+                // [TIME-53]: a fixed grid plus a new random dither for each
+                // Sync. A follower that stamps Syncs at a NAPI poll then sees
+                // an independent deferral on each Sync, even when its poll
+                // grid holds its phase against the Sync grid for seconds.
+                let grid = next_due(self.sync_grid.unwrap_or(due), now, SYNC_INTERVAL);
+                self.sync_grid = Some(grid);
+                self.sync_due = Some(grid.saturating_add(self.random_below(SYNC_DITHER)));
                 self.send_syncs(clock);
             }
         }
@@ -1089,6 +1102,7 @@ impl ClockMachine {
                 self.listen_until = None;
                 self.announce_due = Some(now);
                 self.sync_due = Some(now);
+                self.sync_grid = None;
             }
             ClockState::Claiming if self.settle_until.is_some_and(|until| now >= until) => {
                 // Row 15, but not while every link is down ([TIME-51]): the
@@ -1188,6 +1202,7 @@ impl ClockMachine {
         self.settle_until = Some(now.saturating_add(T_SETTLE));
         self.announce_due = Some(now);
         self.sync_due = Some(now);
+        self.sync_grid = None;
         self.set_state(ClockState::Claiming);
     }
 
@@ -1296,6 +1311,7 @@ impl ClockMachine {
     fn stop_master_duties(&mut self) {
         self.announce_due = None;
         self.sync_due = None;
+        self.sync_grid = None;
         self.settle_until = None;
         for port in &mut self.ports {
             port.follow_up = None;
@@ -1459,15 +1475,19 @@ impl ClockMachine {
     /// Returns a random `Delay_Req` interval from 125 ms to 250 ms. Each
     /// interval is at least the minimum, so the mean is above it.
     fn delay_req_interval(&mut self) -> Duration {
-        // xorshift64.
+        let span = DELAY_REQ_INTERVAL_MAX.saturating_sub(DELAY_REQ_INTERVAL_MIN);
+        DELAY_REQ_INTERVAL_MIN.saturating_add(self.random_below(span))
+    }
+
+    /// Returns a uniformly random duration below `span` (xorshift64).
+    fn random_below(&mut self, span: Duration) -> Duration {
         let mut x = self.random;
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
         self.random = x;
-        let span = DELAY_REQ_INTERVAL_MAX.saturating_sub(DELAY_REQ_INTERVAL_MIN);
         let span = u64::try_from(span.as_nanos()).unwrap_or(u64::MAX);
-        DELAY_REQ_INTERVAL_MIN.saturating_add(Duration::from_nanos(x % span))
+        Duration::from_nanos(x.checked_rem(span).unwrap_or(0))
     }
 
     // ------------------------------------------------------------ helpers
@@ -1559,4 +1579,78 @@ fn nanos(time: PtpTimestamp) -> i128 {
 
 fn nanos_of(duration: Duration) -> i128 {
     i128::try_from(duration.as_nanos()).unwrap_or(i128::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use core::net::SocketAddrV4;
+
+    use super::*;
+
+    const MS: u64 = 1_000_000;
+
+    /// The send times of a lone master's Syncs over 100 s.
+    fn sync_times(seed: u64) -> Vec<u64> {
+        let config = ClockConfig {
+            device_id: DeviceId([0x02, 0, 0, 0xff, 0xfe, 0, 0, 1]),
+            system_id: SystemId([0x3b; 16]),
+            key: SystemKey::from_bytes([0x42; 32]),
+            domain: 84,
+            latency_class: LatencyClass::Host,
+            master_capable: true,
+            control: ControlAddresses {
+                a: SocketAddrV4::new(Ipv4Addr::new(192, 168, 1, 1), 5141),
+                b: None,
+            },
+            transparent_clocks: false,
+            utc_offset: Some(37),
+            seed,
+        };
+        let mut machine = ClockMachine::create_system(config, 128, Instant::ZERO).unwrap();
+        let clock = PtpTimestamp::new(1_790_000_000, 0).unwrap();
+        let mut times = Vec::new();
+        while let Some(now) = machine
+            .poll_timeout()
+            .filter(|now| now.as_nanos() < 100_000 * MS)
+        {
+            machine.handle_timeout(now, clock);
+            while let Some(output) = machine.poll_output() {
+                if let Output::Transmit(Transmit {
+                    timestamp: Some(key),
+                    ..
+                }) = output
+                    && key.message_type == MessageType::Sync
+                {
+                    times.push(now.as_nanos());
+                    // The two-step Follow_Up.
+                    machine.handle_tx_timestamp(now, key, clock);
+                }
+            }
+        }
+        times
+    }
+
+    /// [TIME-53]: each Sync leaves 0 to 1 ms after its point on a 125 ms
+    /// grid that does not drift, so each interval is 124 ms to 126 ms and
+    /// the mean is 125 ms. The dither covers its range, differs between
+    /// seeds and repeats for a seed.
+    #[test]
+    fn syncs_are_dithered_on_a_fixed_grid() {
+        let times = sync_times(7);
+        assert_eq!(times.len(), 800);
+        let dithers: Vec<u64> = (0..)
+            .zip(&times)
+            .map(|(k, &at)| at - k * 125 * MS)
+            .collect();
+        assert!(dithers.iter().all(|&dither| dither < MS));
+        assert!(dithers.iter().any(|&dither| dither < MS / 10));
+        assert!(dithers.iter().any(|&dither| dither > 9 * MS / 10));
+        assert!(
+            times
+                .windows(2)
+                .all(|pair| (124 * MS..=126 * MS).contains(&(pair[1] - pair[0])))
+        );
+        assert_eq!(sync_times(7), times);
+        assert_ne!(sync_times(8), times);
+    }
 }

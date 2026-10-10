@@ -60,6 +60,9 @@ pub const LOG_MIN_DELAY_REQ_INTERVAL: i8 = -3;
 pub const ANNOUNCE_RECEIPT_TIMEOUT: u8 = 3;
 /// Sync interval, 2^-3 s.
 pub const SYNC_INTERVAL: Duration = Duration::from_millis(125);
+/// A master sends each Sync up to this long after its point on the
+/// [`SYNC_INTERVAL`] grid, uniformly at random ([TIME-53]).
+pub const SYNC_DITHER: Duration = Duration::from_millis(1);
 /// Announce interval, 2^-2 s.
 pub const ANNOUNCE_INTERVAL: Duration = Duration::from_millis(250);
 /// Listen before claim, `T_listen` ([TIME-26]).
