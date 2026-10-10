@@ -25,6 +25,8 @@ const TAI_AT_ZERO: i128 = 1_790_000_000 * 1_000_000_000;
 const PATH_DELAY: u64 = 5_000;
 /// Bound A of a hardware-class device with transparent clocks.
 const BOUND_A: i128 = 500;
+/// Bound A of a host-class device.
+const HOST_BOUND_A: i128 = 100_000;
 const SYSTEM: SystemId = SystemId([0x3b; 16]);
 
 fn key() -> SystemKey {
@@ -57,6 +59,14 @@ fn config(n: u8, master_capable: bool, ab: bool) -> ClockConfig {
         transparent_clocks: true,
         utc_offset: Some(37),
         seed: u64::from(n),
+    }
+}
+
+/// [`config`] of a host-class device: software timestamps, one path.
+fn host_config(n: u8, master_capable: bool) -> ClockConfig {
+    ClockConfig {
+        latency_class: LatencyClass::Host,
+        ..config(n, master_capable, false)
     }
 }
 
@@ -182,6 +192,10 @@ struct Packet {
     bytes: Vec<u8>,
 }
 
+/// The extra delay in ns of a datagram, from its message and its send
+/// time; `None` loses it.
+type Impairment = Box<dyn FnMut(&Message, u64) -> Option<u64>>;
+
 struct Sim {
     now: u64,
     nodes: Vec<Node>,
@@ -192,6 +206,7 @@ struct Sim {
     delay_one_sync_in: Option<u64>,
     syncs: u64,
     delayed: Vec<(usize, Path, u16)>,
+    impairment: Option<Impairment>,
 }
 
 impl Sim {
@@ -204,6 +219,7 @@ impl Sim {
             delay_one_sync_in: None,
             syncs: 0,
             delayed: Vec::new(),
+            impairment: None,
         }
     }
 
@@ -348,9 +364,15 @@ impl Sim {
                 .machine
                 .handle_tx_timestamp(Instant::from_nanos(now), key, sent);
         }
-        let extra = self.extra_delay(from, transmit.path, &message);
+        let impaired = self
+            .impairment
+            .as_mut()
+            .map_or(Some(0), |impairment| impairment(&message, now));
+        let extra = self.extra_delay(from, transmit.path, &message) + impaired.unwrap_or(0);
         let sender = &self.nodes[from];
-        let lost = sender.silent || self.blocked[usize::from(transmit.path == Path::B)];
+        let lost = sender.silent
+            || self.blocked[usize::from(transmit.path == Path::B)]
+            || impaired.is_none();
         if !lost {
             for to in 0..self.nodes.len() {
                 let receiver = &self.nodes[to];
@@ -432,6 +454,18 @@ impl Sim {
             worst = worst.max(self.offset(a, b).abs());
         }
         worst
+    }
+
+    /// Runs for `duration` and returns offset(a, b) and the state of `a`
+    /// every 100 ms.
+    fn trace(&mut self, a: usize, b: usize, duration: u64) -> Vec<(i128, ClockState)> {
+        let end = self.now + duration;
+        let mut samples = Vec::new();
+        while self.now < end {
+            self.run_for(100 * MS);
+            samples.push((self.offset(a, b), self.nodes[a].machine.state()));
+        }
+        samples
     }
 }
 
@@ -535,6 +569,230 @@ fn delayed_syncs_never_step_and_a_time_jump_steps_once() {
     );
     assert_eq!(sim.nodes[follower].machine.state(), ClockState::Locked);
     assert!(sim.max_offset_for(follower, master, SECOND) <= BOUND_A);
+}
+
+/// The largest |offset| of `samples`, and how many of them are Locked
+/// with |offset| > `bound`.
+fn worst_and_false_lock(samples: &[(i128, ClockState)], bound: i128) -> (i128, usize) {
+    let worst = samples.iter().map(|(offset, _)| offset.abs()).max();
+    let false_lock = samples
+        .iter()
+        .filter(|(offset, state)| *state == ClockState::Locked && offset.abs() > bound)
+        .count();
+    (worst.unwrap_or(0), false_lock)
+}
+
+/// R3-1: each Sync and its `Follow_Up` wait the same 0 to 100 µs.
+fn late_sync_pairs(message: &Message) -> u64 {
+    match message.message_type() {
+        MessageType::Sync | MessageType::FollowUp => {
+            u64::from(message.header.sequence_id).wrapping_mul(6_364_136_223_846_793_005) % 100_000
+        }
+        _ => 0,
+    }
+}
+
+/// One phase of [`host_follower_tracks_when_delay_responses_stop`]: the
+/// `Delay_Resp` sequenceIds that arrive, and the follower's oscillator
+/// error in ppt.
+type Phase = (fn(u16) -> bool, i128);
+
+/// [TIME-54], R3-1: a host-class follower whose Syncs wait 0 to 100 µs and
+/// whose `Delay_Req` exchanges are clean puts almost all the weight on the
+/// `Delay_Req` direction. The `Delay_Resp` messages then stop while Sync
+/// goes on and its oscillator moves by +20 ppm; later only one in 3
+/// arrives while it moves back by 20 ppm; then all arrive again. The
+/// follower drops the stale and old exchanges, follows the Sync direction, never
+/// steps, and stays well inside bound A. With the exchanges back, it
+/// weights both directions again: the Sync direction alone would hold it
+/// about 8 µs behind. Before, it moved the old exchanges with its own
+/// frequency estimate: 1.2 ms off 60 s after the change, and Locked.
+#[test]
+fn host_follower_tracks_when_delay_responses_stop() {
+    let mut sim = Sim::new();
+    sim.impairment = Some(Box::new(|message, _| Some(late_sync_pairs(message))));
+    let master = sim.create_system(&config(1, true, false));
+    let follower = sim.start(&host_config(2, false), stored(255, 0), 0, 0);
+    sim.run_until(200 * SECOND);
+    assert_eq!(sim.nodes[follower].machine.state(), ClockState::Locked);
+
+    let change = sim.now;
+    let phases: [Phase; 3] = [
+        (|_| false, 20_000_000),
+        (|sequence_id| sequence_id % 3 == 0, 0),
+        (|_| true, 0),
+    ];
+    let mut samples = Vec::new();
+    for (n, (delivered, oscillator_ppt)) in phases.into_iter().enumerate() {
+        sim.impairment = Some(Box::new(move |message, _| {
+            let lost = message.message_type() == MessageType::DelayResp
+                && !delivered(message.header.sequence_id);
+            (!lost).then(|| late_sync_pairs(message))
+        }));
+        let clock = &mut sim.nodes[follower].clock;
+        clock.rebase(sim.now);
+        clock.oscillator_ppt = oscillator_ppt;
+        samples = sim.trace(follower, master, 60 * SECOND);
+        let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+        assert!(
+            worst <= HOST_BOUND_A / 2 && false_lock == 0,
+            "phase {n}: worst offset {worst} ns, {false_lock} samples Locked beyond bound A"
+        );
+    }
+    let (end, _) = worst_and_false_lock(&samples[500..], HOST_BOUND_A);
+    assert!(end <= 3_000, "offset up to {end} ns in the last 10 s");
+    assert!(sim.nodes[follower].steps_since(change).is_empty());
+    assert_eq!(sim.nodes[follower].machine.state(), ClockState::Locked);
+}
+
+/// [TIME-54], R3-2: a host-class master's time jumps back while the
+/// follower's `Delay_Req` is in flight, so its `Delay_Resp` arrives before
+/// any Sync of the new timeline. That exchange mixes two timelines. On the
+/// 5 µs link a 10 ms jump gives it a path delay of about −5 ms: the
+/// follower rejects it. On a 3 ms path a 5 ms jump gives +0.5 ms, which
+/// only the new delay window after the step removes. Either way the
+/// follower steps at most twice and locks again. Before, the −5 ms stayed
+/// in the delay minimum: 232 steps in 300 s, and 5 ms behind. A conforming
+/// master never steps ([TIME-35]); this is a fault test.
+#[test]
+fn host_follower_recovers_from_a_master_jump_across_a_delay_req() {
+    for (path, jump) in [(0, 10 * MS), (3 * MS, 5 * MS)] {
+        let mut sim = Sim::new();
+        sim.impairment = Some(Box::new(move |_, _| Some(path)));
+        let master = sim.create_system(&host_config(1, true));
+        let follower = sim.start(&host_config(2, false), stored(255, 0), 0, 0);
+        sim.run_until(200 * SECOND);
+        assert_eq!(sim.nodes[follower].machine.state(), ClockState::Locked);
+
+        // Run to the next Delay_Req: it is in flight.
+        let sent = sim.nodes[follower].sent(MessageType::DelayReq).count();
+        while sim.nodes[follower].sent(MessageType::DelayReq).count() == sent {
+            let next = sim.nodes[follower].machine.poll_timeout().unwrap();
+            sim.run_until(next.as_nanos().max(sim.now + 1));
+        }
+        let jumped = sim.now;
+        sim.nodes[master].clock.rebase(jumped);
+        sim.nodes[master].clock.at_local -= i128::from(jump);
+        let samples = sim.trace(follower, master, 300 * SECOND);
+
+        let steps = sim.nodes[follower].steps_since(jumped);
+        assert!(
+            steps.len() <= 2 && steps.iter().all(|at| at - jumped < 10 * SECOND),
+            "path {path} ns: steps at {:?} ms after the jump",
+            steps
+                .iter()
+                .map(|at| (at - jumped) / MS)
+                .collect::<Vec<_>>()
+        );
+        let settled = &samples[100..];
+        let (worst, _) = worst_and_false_lock(settled, HOST_BOUND_A);
+        assert!(
+            worst <= HOST_BOUND_A
+                && settled
+                    .iter()
+                    .all(|(_, state)| *state == ClockState::Locked),
+            "path {path} ns, from 10 s after the jump: worst offset {worst} ns, states {:?}",
+            sim.nodes[follower].states_since(jumped)
+        );
+    }
+}
+
+/// R3-4: a hardware-class master and a host-class follower whose
+/// `Delay_Req` messages wait 0 to 300 µs; Sync is clean. Every datagram
+/// waits `before` ns more for 200 s; then PTP is lost for `outage` ns,
+/// and every datagram waits `after` ns more for 60 s. Returns the samples
+/// of the 60 s and the follower's states from the change on.
+fn path_delay_change(
+    before: u64,
+    after: u64,
+    outage: u64,
+) -> (Vec<(i128, ClockState)>, Vec<ClockState>) {
+    let noisy_delay_req = move |extra: u64| {
+        move |message: &Message, now: u64| {
+            let noise = if message.message_type() == MessageType::DelayReq {
+                now.wrapping_mul(6_364_136_223_846_793_005) % 300_000
+            } else {
+                0
+            };
+            Some(extra + noise)
+        }
+    };
+    let mut sim = Sim::new();
+    sim.impairment = Some(Box::new(noisy_delay_req(before)));
+    let master = sim.create_system(&config(1, true, false));
+    let follower = sim.start(&host_config(2, false), stored(255, 0), 0, 0);
+    sim.run_until(200 * SECOND);
+    assert_eq!(sim.nodes[follower].machine.state(), ClockState::Locked);
+    let change = sim.now;
+    sim.impairment = Some(Box::new(noisy_delay_req(after)));
+    if outage > 0 {
+        sim.blocked[0] = true;
+        sim.run_for(outage);
+        sim.blocked[0] = false;
+    }
+    let samples = sim.trace(follower, master, 60 * SECOND);
+    assert!(sim.nodes[follower].steps_since(change).is_empty());
+    let states = sim.nodes[follower].states_since(change);
+    (
+        samples,
+        states.into_iter().map(|(_, state)| state).collect(),
+    )
+}
+
+/// [TIME-54], R3-4: the path delay rises by 300 µs in both directions.
+/// Sync is clean and carries the weight, so on the old delay floor the
+/// follower would move 300 µs behind the master and report Locked for
+/// minutes (R3: −294 µs at 30 s, −300 µs at 120 s). It finds the new floor
+/// in two delay blocks after the change (6 to 9 s), leaves Locked, and
+/// locks again near the master.
+#[test]
+fn host_follower_relocks_after_a_path_delay_increase() {
+    let (samples, states) = path_delay_change(0, 300_000, 0);
+    let (_, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+    let (settled, _) = worst_and_false_lock(&samples[300..], HOST_BOUND_A);
+    assert!(
+        false_lock <= 90
+            && states.first() == Some(&ClockState::Acquiring)
+            && samples[300..]
+                .iter()
+                .all(|(_, state)| *state == ClockState::Locked)
+            && settled <= HOST_BOUND_A / 4,
+        "{false_lock} samples Locked beyond bound A, states {states:?}, worst offset from 30 s \
+         {settled} ns"
+    );
+}
+
+/// [TIME-54], R3-4: the path delay falls by 300 µs in both directions. The
+/// delay minimum follows at once; the follower stays Locked and inside
+/// bound A.
+#[test]
+fn host_follower_follows_a_path_delay_decrease() {
+    let (samples, states) = path_delay_change(300_000, 0, 0);
+    let (worst, _) = worst_and_false_lock(&samples, HOST_BOUND_A);
+    assert!(
+        worst <= HOST_BOUND_A / 2 && states.is_empty(),
+        "worst offset {worst} ns, states {states:?}"
+    );
+}
+
+/// [TIME-54]: the path delay rises by 300 µs while PTP is lost for 1 s.
+/// The follower enters holdover with a new delay window, so it acquires on
+/// the new delay floor and never reports Locked beyond bound A. With the
+/// old window it would move 300 µs behind and lock there.
+#[test]
+fn host_follower_acquires_a_new_path_delay_after_holdover() {
+    let (samples, states) = path_delay_change(0, 300_000, SECOND);
+    let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+    assert!(
+        false_lock == 0
+            && states
+                == [
+                    ClockState::Holdover,
+                    ClockState::Acquiring,
+                    ClockState::Locked
+                ],
+        "{false_lock} samples Locked beyond bound A, worst offset {worst} ns, states {states:?}"
+    );
 }
 
 /// CT-TIME-05 (b), [TIME-26], rows 6, 14 and 15, 05 section 5.4: with no

@@ -50,6 +50,8 @@ struct Seen {
     cycles: Vec<RxCycle>,
     /// Each app callback: the cycle start and three sink channels.
     blocks: Vec<(MediaTime, [[i32; 12]; 3])>,
+    /// The backend reports a fault at the end of each cycle.
+    fault: bool,
 }
 
 fn lock(seen: &Mutex<Seen>) -> MutexGuard<'_, Seen> {
@@ -80,8 +82,13 @@ impl PacketRx for Backend {
     }
 
     fn cycle(&mut self, cycle: &RxCycle) -> Health {
-        lock(&self.seen).cycles.push(*cycle);
-        Health::Ready
+        let mut seen = lock(&self.seen);
+        seen.cycles.push(*cycle);
+        if seen.fault {
+            Health::Fault
+        } else {
+            Health::Ready
+        }
     }
 
     fn flow_stats(&mut self, flow: FlowId) -> Option<RxStats> {
@@ -414,6 +421,37 @@ fn a_full_backend_counts_a_bridge_loss_without_cpu_fallback() {
     assert_eq!((rx.received, rx.late, rx.duplicate), (1, 0, 0));
     assert_eq!(stats.counters.unknown_flow, 0);
     assert!(lock(&rig.seen).blocks.is_empty());
+}
+
+/// R2-2: the seam counts each datagram that the receiver accepted and
+/// kept from the backend: of a flow that the table gives to the CPU, and
+/// of every flow while the backend reports a fault.
+#[test]
+fn accepted_datagrams_that_the_seam_keeps_from_the_backend_are_counted() {
+    for (owner, fault) in [(RxBackend::Cpu, false), (RxBackend::Packet, true)] {
+        let mut rig = Rig::new(Admit::Queued);
+        rig.handle
+            .commit_with(&first_table(), MediaTime(0), owner)
+            .unwrap();
+        lock(&rig.seen).fault = fault;
+        rig.run_to(0);
+        let before = super::seam_skip_diagnostics();
+        rig.send(0, 7, PacketTime::N12, 2, FIRST);
+        rig.send(1, 7, PacketTime::N12, 2, FIRST + 12);
+        rig.run_to(1_000_000);
+        let after = super::seam_skip_diagnostics();
+        let skipped: [u64; 3] = std::array::from_fn(|index| after[index] - before[index]);
+        assert!(lock(&rig.seen).packets.is_empty());
+        assert_eq!(rig.report().packet.unwrap().forwarded, 0);
+        assert_eq!(skipped[2], 0, "no_map");
+        if fault {
+            // No other test reports a fault.
+            assert_eq!(skipped[0], 2, "fault");
+        } else {
+            // Other tests can count CPU-owned datagrams meanwhile.
+            assert!(skipped[1] >= 2, "cpu_owned {skipped:?}");
+        }
+    }
 }
 
 /// [TIME-36], [TIME-42]: a datagram keeps the mapping that its reader

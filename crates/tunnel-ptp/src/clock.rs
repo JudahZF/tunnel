@@ -318,16 +318,20 @@ impl Port {
     fn forget_parent(&mut self) {
         self.sync_source = None;
         self.sync_seen = None;
-        self.delay = DelayFilter::default();
-        self.forget_timeline();
+        self.forget_timeline(true);
     }
 
     /// Forgets timestamps of the old timeline after a clock step. The path
-    /// delay does not depend on the offset, so it stays.
-    fn forget_timeline(&mut self) {
+    /// delay does not depend on the offset, so it stays, except in the host
+    /// class (`noisy`, [TIME-54]): an exchange across a time jump mixes two
+    /// timelines, and its long window would keep that for minutes.
+    fn forget_timeline(&mut self, noisy: bool) {
         self.two_step = None;
         self.last_sync = None;
         self.delay_req = None;
+        if noisy {
+            self.delay = DelayFilter::default();
+        }
     }
 }
 
@@ -943,11 +947,18 @@ impl ClockMachine {
                 self.servo.push_reverse(nanos(t3), follower_to_master);
             }
             let change = rate.map_or(0, |rate| rate * t3.nanos_since(sync.t2) / PPT);
-            self.ports[index(received.path)].delay.push(
+            let floor_rose = self.ports[index(received.path)].delay.push(
                 i128::midpoint(master_to_follower, follower_to_master + change),
                 rate.is_some(),
-                self.servo.delay_block(),
+                self.servo.noisy(),
             );
+            // TIME-54: the lock rested on the old delay floor. Acquire again
+            // on the new one.
+            if floor_rose && parent_port && self.state == ClockState::Locked {
+                self.good_count = 0;
+                self.bad_count = 0;
+                self.set_state(ClockState::Acquiring);
+            }
         }
     }
 
@@ -1061,8 +1072,9 @@ impl ClockMachine {
         self.good_count = 0;
         self.bad_count = 0;
         self.over_count = 0;
+        let noisy = self.servo.noisy();
         for port in &mut self.ports {
-            port.forget_timeline();
+            port.forget_timeline(noisy);
         }
         self.set_state(ClockState::Acquiring);
     }
@@ -1287,6 +1299,13 @@ impl ClockMachine {
             self.bad_count = 0;
             self.over_count = 0;
             self.hold_frequency();
+            // TIME-54: the host-class delay window restarts after holdover;
+            // the master's timeline or the path may have changed meanwhile.
+            if self.servo.noisy() {
+                for port in &mut self.ports {
+                    port.delay = DelayFilter::default();
+                }
+            }
             self.set_state(ClockState::Holdover);
         }
     }

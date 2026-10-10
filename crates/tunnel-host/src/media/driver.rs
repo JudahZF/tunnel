@@ -11,7 +11,9 @@ use std::task::Waker;
 use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use tunnel_media::{Arrival, Disposition, InternalTime, Invalid, MediaHeader, Sample, TxFlow};
+use tunnel_media::{
+    Arrival, Disposition, InternalTime, Invalid, MediaHeader, Sample, SelectedMap, TxFlow,
+};
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
 use tunnel_types::{
     DeviceCounters, EndpointKind, Instant, MediaTime, Path, PtpTimestamp, SampleRate,
@@ -79,6 +81,36 @@ const fn disposition_index(disposition: Disposition) -> usize {
 
 fn count_invalid_mapping() {
     RX_DISPOSITIONS[DROPPED_INVALID_MAPPING].fetch_add(1, Ordering::Relaxed);
+}
+
+/// The names of [`seam_skip_diagnostics`], in [`SeamSkip`] order.
+pub const SEAM_SKIP_NAMES: [&str; 3] = ["fault", "cpu_owned", "no_map"];
+static SEAM_SKIPS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+/// Loads the cumulative counts of datagrams that the receiver accepted and
+/// the packet seam did not give to the backend, across all media drivers
+/// in this process ([`SEAM_SKIP_NAMES`]). With a packet backend each
+/// accepted datagram is forwarded, full ([`PacketStats`]), or one of these.
+pub fn seam_skip_diagnostics() -> [u64; 3] {
+    std::array::from_fn(|index| SEAM_SKIPS[index].load(Ordering::Relaxed))
+}
+
+/// Why the packet seam kept an accepted datagram from the backend.
+#[derive(Clone, Copy)]
+enum SeamSkip {
+    /// The backend reported a fault: the CPU owns every datagram from the
+    /// next cycle. A datagram that the receiver only judged is lost.
+    Fault = 0,
+    /// The current table does not give its flow at its timestamp to the
+    /// packet backend: the CPU receiver keeps it when it stores samples.
+    CpuOwned = 1,
+    /// No held map selects its timestamp. The receiver accepted it with
+    /// one, so this is a defect: nothing presents it.
+    NoMap = 2,
+}
+
+fn count_seam_skip(skip: SeamSkip) {
+    SEAM_SKIPS[skip as usize].fetch_add(1, Ordering::Relaxed);
 }
 
 /// The most cycles that one poll runs to catch up after a late start.
@@ -714,17 +746,12 @@ impl Media {
                     self.receiver.judge(datagram, &arrival)
                 };
                 count_disposition(disposition);
-                if disposition != Disposition::Accepted || self.fault {
+                if disposition != Disposition::Accepted {
                     return;
                 }
-                let Some(header) =
-                    header.filter(|header| self.owners.packet_owns(header.flow, header.timestamp))
-                else {
-                    return;
-                };
-                // Accepted: a held map applies to the timestamp.
-                let Some(map) = self.receiver.selected_map(header.flow, header.timestamp) else {
-                    return;
+                let (header, map) = match self.seam_map(header) {
+                    Ok(taken) => taken,
+                    Err(skip) => return count_seam_skip(skip),
                 };
                 let packet = RxPacket {
                     datagram,
@@ -741,6 +768,27 @@ impl Media {
             };
             while let Ok(true) = net.recv_until_with(socket, buffer, until, &mut take) {}
         }
+    }
+
+    /// Returns the header and the held map of an accepted datagram that the
+    /// packet backend takes, or why the seam keeps it from the backend.
+    fn seam_map(
+        &self,
+        header: Option<MediaHeader>,
+    ) -> Result<(MediaHeader, SelectedMap<'_>), SeamSkip> {
+        if self.fault {
+            return Err(SeamSkip::Fault);
+        }
+        // The receiver accepted it, so it has a media header.
+        let header = header
+            .filter(|header| self.owners.packet_owns(header.flow, header.timestamp))
+            .ok_or(SeamSkip::CpuOwned)?;
+        // Accepted: a held map applies to the timestamp.
+        let map = self
+            .receiver
+            .selected_map(header.flow, header.timestamp)
+            .ok_or(SeamSkip::NoMap)?;
+        Ok((header, map))
     }
 
     /// A CPU cycle may present the samples received now: the CPU owns the

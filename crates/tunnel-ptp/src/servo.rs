@@ -35,6 +35,10 @@
 //!   held the follower that far behind the master (W35, board B4b).
 //! - A path delay window of [`DELAY_WINDOW`] × [`HOST_DELAY_BLOCK`]
 //!   exchanges, so that the path delay too sits close to its floor.
+//! - Guards for what those long windows keep (R3): `Delay_Req` exchanges
+//!   expire ([`REVERSE_AGE`], [`REVERSE_TIMEOUT`]), and the path delay
+//!   window drops impossible measurements and finds a risen floor
+//!   ([`DelayFilter`]).
 //!
 //! Hardware-class timestamps are precise: that class keeps the 1 s loop,
 //! the window drift, the Sync offset alone and 64 exchanges
@@ -86,6 +90,19 @@ const MAX_SPREAD: i128 = 1_000_000_000;
 
 /// The fixed-point scale of the direction weights.
 const WEIGHT_ONE: i128 = 1 << 16;
+
+/// Host class: a `Delay_Req` exchange older than this at the latest Sync
+/// leaves the window. The servo moves an exchange by its own frequency
+/// estimate × the exchange's age, so an old exchange carries that
+/// estimate, not the clock (R3-1). 12 exchanges at the longest interval,
+/// 250 ms, span 3 s.
+const REVERSE_AGE: i128 = 3_000_000_000;
+
+/// Host class: when the newest `Delay_Req` exchange is older than this at
+/// a Sync (4 to 8 lost responses), the servo clears the `Delay_Req` window
+/// and the weights, and uses the Sync direction alone until 8 new
+/// exchanges arrive.
+const REVERSE_TIMEOUT: i128 = 1_000_000_000;
 
 /// The PI loop of one latency class.
 #[derive(Clone, Copy, Debug)]
@@ -167,7 +184,8 @@ struct Sample {
 pub(crate) struct Servo {
     tuning: Tuning,
     window: VecDeque<Sample>,
-    /// Host class: the last [`OFFSET_SPAN`] `Delay_Req` exchanges.
+    /// Host class: the last [`OFFSET_SPAN`] `Delay_Req` exchanges, none
+    /// older than [`REVERSE_AGE`].
     reverse: VecDeque<Sample>,
     /// Host class: the mean squared spread of the Sync and of the
     /// `Delay_Req` window, in ns², once both are full.
@@ -235,7 +253,34 @@ impl Servo {
         if self.estimate_pending && self.is_full() {
             self.estimate_frequency();
         }
+        self.expire_reverse(t2);
         self.update_spreads();
+    }
+
+    /// Host class: drops the `Delay_Req` exchanges older than
+    /// [`REVERSE_AGE`] at the Sync at `t2`. When none is newer than
+    /// [`REVERSE_TIMEOUT`], or fewer than [`OFFSET_WINDOW`] are left of a
+    /// window that the weights used, it clears the window and the weights:
+    /// `offset_f` is the Sync estimate alone until 8 new exchanges arrive.
+    /// Lost or sparse `Delay_Resp` messages thus never leave the servo
+    /// measuring its own prediction while Sync goes on (R3-1).
+    fn expire_reverse(&mut self, t2: i128) {
+        while self
+            .reverse
+            .front()
+            .is_some_and(|sample| t2 - sample.t2 > REVERSE_AGE)
+        {
+            self.reverse.pop_front();
+        }
+        let stale = self
+            .reverse
+            .back()
+            .is_some_and(|newest| t2 - newest.t2 > REVERSE_TIMEOUT);
+        let depleted = self.spreads.is_some() && self.reverse.len() < OFFSET_WINDOW;
+        if stale || depleted {
+            self.reverse.clear();
+            self.spreads = None;
+        }
     }
 
     /// Adds a `Delay_Req` exchange of the host class: t3, the local send
@@ -261,14 +306,10 @@ impl Servo {
         });
     }
 
-    /// Returns the path delay window's block length: 1 exchange, so 64 in
-    /// all, in the hardware class, [`HOST_DELAY_BLOCK`] in the host class.
-    pub(crate) fn delay_block(&self) -> usize {
-        if self.tuning.noisy {
-            HOST_DELAY_BLOCK
-        } else {
-            1
-        }
+    /// Returns true for the host class: software timestamps. It selects the
+    /// host-class path delay filter ([`DelayFilter::push`]).
+    pub(crate) const fn noisy(&self) -> bool {
+        self.tuning.noisy
     }
 
     /// Returns `offset_f`: local time minus parent time, in nanoseconds, at
@@ -474,6 +515,24 @@ fn spread(delays: impl Iterator<Item = i128>) -> Option<i128> {
 /// Blocks in the path delay window: see [`DelayFilter`].
 const DELAY_WINDOW: usize = 64;
 
+/// Host class: blocks in a row whose smallest compensated measurement is
+/// [`FLOOR_MARGIN`] above the running median of the blocks: the delay
+/// floor rose, and the window restarts from these blocks. Under a steady delay the smallest of
+/// 16 measurements is above their median with a chance of 2^-16, so two
+/// blocks in a row (6 to 9 s) do not come by chance. A rise of a few
+/// seconds, such as the 3 s Sync episodes of the B4b model (W35), does not
+/// fill two blocks.
+const FLOOR_BLOCKS: usize = 2;
+
+/// Host class: the blocks over which the floor check averages the block
+/// medians.
+const FLOOR_SPAN: i128 = 8;
+
+/// Host class: the floor check ignores a rise of less than this, a tenth
+/// of bound A. On a clean path every measurement sits within nanoseconds
+/// of the median, and the compensation of t4 − t3 moves them by as much.
+const FLOOR_MARGIN: i128 = 10_000;
+
 /// The mean path delay of one port: the smallest of the last
 /// [`DELAY_WINDOW`] blocks of measurements, each the mean of one `Delay_Req`
 /// exchange, (t2 − t1 + t4 − t3) / 2. A block is one exchange in the
@@ -509,44 +568,94 @@ const DELAY_WINDOW: usize = 64;
 /// jitter, so the path delay must too. Several independent delays (master
 /// send, NAPI poll) make values near the floor rare, so the window is long:
 /// in the B4b-calibrated host simulation the offset bias was −26 µs with
-/// 64 exchanges, −16 µs with 256 and −10 µs with 1024. After a path delay
-/// increase the old minimum stays for about 3 minutes. Pairing each
+/// 64 exchanges, −16 µs with 256 and −10 µs with 1024. Pairing each
 /// exchange with the smallest moved t2 − t1 of the last few Syncs would
 /// lower it too, but right after lock the integral term can still be
 /// 25 ppm off, and the minimum then kept a projection error for minutes.
+///
+/// A window that long must not keep a floor that no longer holds
+/// ([TIME-54]). So in the host class:
+///
+/// - A negative measurement is impossible on a real path. It comes from an
+///   exchange whose Sync and `Delay_Resp` belong to two master timelines
+///   (the master's time jumped back between t1 and t4), and it is dropped.
+///   Kept, it was the minimum, and the follower stepped every 1 to 2 s for
+///   minutes (R3-2).
+/// - Every exchange counts toward its block, compensated or not, so an old
+///   minimum leaves after 1024 exchanges also while the follower is not
+///   locked. Before, acquisition kept it for as long as it lasted.
+/// - The floor check: when [`FLOOR_BLOCKS`] blocks in a row have their
+///   smallest measurement [`FLOOR_MARGIN`] above the running median of the
+///   blocks, the delay floor rose, and the window restarts from those blocks; the clock
+///   machine then leaves the locked state. With a clean Sync direction and
+///   the old floor, the servo moved the follower behind the master by the
+///   whole increase and stayed locked for 3 minutes (R3-4). A floor that
+///   falls is the new minimum at once.
+/// - The clock machine clears the filter when the clock steps and when the
+///   follower enters holdover.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DelayFilter {
-    /// The smallest compensated measurement of each closed block.
-    compensated: Ring<DELAY_WINDOW>,
-    /// The smallest compensated measurement of the open block, and how
-    /// many it has.
-    open: Option<(i128, usize)>,
-    recent: Ring<OFFSET_WINDOW>,
+    /// The smallest compensated measurement of each closed block; `None`
+    /// for a host-class block without one.
+    compensated: Ring<DELAY_WINDOW, Option<i128>>,
+    open: Block,
+    recent: Ring<OFFSET_WINDOW, i128>,
+    /// Host class: the floor check.
+    floor: Floor,
+}
+
+/// The open block of a [`DelayFilter`].
+#[derive(Clone, Copy, Debug, Default)]
+struct Block {
+    /// Its compensated measurements.
+    values: [i128; HOST_DELAY_BLOCK],
+    len: usize,
+    /// Its exchanges: the compensated ones, and in the host class all.
+    exchanges: usize,
+}
+
+/// The host-class floor check of a [`DelayFilter`].
+#[derive(Clone, Copy, Debug, Default)]
+struct Floor {
+    /// The running mean of the block medians.
+    typical: Option<i128>,
+    /// Blocks in a row whose smallest measurement is above `typical`.
+    above: usize,
 }
 
 impl DelayFilter {
     /// Adds one measurement. `compensated` is true when the change of the
-    /// offset during the exchange was taken out. `block` is
-    /// [`Servo::delay_block`].
-    pub(crate) fn push(&mut self, delay: i128, compensated: bool, block: usize) {
+    /// offset during the exchange was taken out. `noisy` is
+    /// [`Servo::noisy`]. Returns true when the host-class floor check found
+    /// that the delay floor rose, and restarted the window.
+    pub(crate) fn push(&mut self, delay: i128, compensated: bool, noisy: bool) -> bool {
+        if noisy && delay < 0 {
+            return false;
+        }
         self.recent.push(delay);
         if compensated {
-            let (smallest, count) = self.open.map_or((delay, 1), |(smallest, count)| {
-                (smallest.min(delay), count + 1)
-            });
-            if count >= block {
-                self.compensated.push(smallest);
-                self.open = None;
-            } else {
-                self.open = Some((smallest, count));
-            }
+            self.open.values[self.open.len] = delay;
+            self.open.len += 1;
         }
+        if compensated || noisy {
+            self.open.exchanges += 1;
+        }
+        let block = if noisy { HOST_DELAY_BLOCK } else { 1 };
+        if self.open.exchanges < block {
+            return false;
+        }
+        let mut closed = core::mem::take(&mut self.open);
+        let sorted = &mut closed.values[..closed.len];
+        sorted.sort_unstable();
+        self.compensated.push(sorted.first().copied());
+        noisy && self.floor_rose(sorted)
     }
 
     /// Returns the mean path delay, or 0 before the first measurement.
     pub(crate) fn mean_path_delay(&self) -> i128 {
-        let open = self.open.map(|(smallest, _)| smallest);
-        if let Some(smallest) = self.compensated.values().iter().copied().chain(open).min() {
+        let open = self.open.values[..self.open.len].iter().copied().min();
+        let compensated = self.compensated.values().iter().flatten().copied();
+        if let Some(smallest) = compensated.chain(open).min() {
             return smallest;
         }
         let mut sorted = self.recent.values;
@@ -558,35 +667,73 @@ impl DelayFilter {
             len => i128::midpoint(values[len / 2 - 1], values[len / 2]),
         }
     }
+
+    /// The floor check of a closed host-class block, with its compensated
+    /// measurements sorted. Returns true when the floor rose; the window
+    /// then keeps only the last [`FLOOR_BLOCKS`] blocks. A block with fewer
+    /// than [`OFFSET_WINDOW`] measurements (the lock state changed in it)
+    /// ends a run.
+    fn floor_rose(&mut self, sorted: &[i128]) -> bool {
+        if sorted.len() < OFFSET_WINDOW {
+            self.floor.above = 0;
+            return false;
+        }
+        let (smallest, median) = (sorted[0], sorted[sorted.len() / 2]);
+        let typical = self.floor.typical.unwrap_or(median);
+        self.floor.above = if smallest > typical + FLOOR_MARGIN {
+            self.floor.above + 1
+        } else {
+            0
+        };
+        self.floor.typical = Some(typical + (median - typical) / FLOOR_SPAN);
+        if self.floor.above < FLOOR_BLOCKS {
+            return false;
+        }
+        self.compensated.keep_last(FLOOR_BLOCKS);
+        self.floor = Floor {
+            typical: Some(median),
+            above: 0,
+        };
+        true
+    }
 }
 
 /// The last `N` values.
 #[derive(Clone, Copy, Debug)]
-struct Ring<const N: usize> {
-    values: [i128; N],
+struct Ring<const N: usize, T> {
+    values: [T; N],
     len: usize,
     next: usize,
 }
 
-impl<const N: usize> Default for Ring<N> {
+impl<const N: usize, T: Copy + Default> Default for Ring<N, T> {
     fn default() -> Self {
         Self {
-            values: [0; N],
+            values: [T::default(); N],
             len: 0,
             next: 0,
         }
     }
 }
 
-impl<const N: usize> Ring<N> {
-    fn push(&mut self, value: i128) {
+impl<const N: usize, T: Copy + Default> Ring<N, T> {
+    fn push(&mut self, value: T) {
         self.values[self.next] = value;
         self.next = (self.next + 1) % N;
         self.len = (self.len + 1).min(N);
     }
 
-    fn values(&self) -> &[i128] {
+    fn values(&self) -> &[T] {
         &self.values[..self.len]
+    }
+
+    /// Keeps only the last `n` values.
+    fn keep_last(&mut self, n: usize) {
+        let mut kept = Self::default();
+        for age in (1..=n.min(self.len)).rev() {
+            kept.push(self.values[(self.next + N - age) % N]);
+        }
+        *self = kept;
     }
 }
 
@@ -600,30 +747,34 @@ mod tests {
 
     /// The delay filter keeps the smallest compensated measurement of its
     /// window: one delayed exchange does not move it, and an old minimum
-    /// leaves after [`DELAY_WINDOW`] blocks: 64 exchanges in the hardware
-    /// class, 512 to 519 in the host class.
+    /// leaves after [`DELAY_WINDOW`] blocks: 64 compensated exchanges in
+    /// the hardware class, 1024 to 1039 exchanges of any kind in the host
+    /// class, so acquisition does not keep it (R3-2).
     #[test]
     fn delay_filter_is_a_window_minimum() {
-        for block in [1, HOST_DELAY_BLOCK] {
+        for noisy in [false, true] {
+            let block = if noisy { HOST_DELAY_BLOCK } else { 1 };
             let mut filter = DelayFilter::default();
             assert_eq!(filter.mean_path_delay(), 0);
             // Before a compensated measurement: the median.
-            filter.push(90, false, block);
-            filter.push(50_000, false, block);
-            filter.push(70, false, block);
+            filter.push(90, false, noisy);
+            filter.push(50_000, false, noisy);
+            filter.push(70, false, noisy);
             assert_eq!(filter.mean_path_delay(), 90);
-            filter.push(100, true, block);
-            filter.push(50_000, true, block);
-            filter.push(80, false, block);
+            filter.push(100, true, noisy);
+            filter.push(50_000, true, noisy);
+            filter.push(80, false, noisy);
             assert_eq!(filter.mean_path_delay(), 100);
             // The 100 is in the first block. It leaves when the block that
             // DELAY_WINDOW blocks later holds closes: at exchange 65 × block.
-            for _ in 0..(DELAY_WINDOW + 1) * block - 3 {
-                filter.push(120, true, block);
+            // So far the hardware class counted 2 exchanges, the host class 6.
+            let counted = if noisy { 6 } else { 2 };
+            for _ in 0..(DELAY_WINDOW + 1) * block - counted - 1 {
+                filter.push(120, true, noisy);
             }
-            assert_eq!(filter.mean_path_delay(), 100, "block {block}");
-            filter.push(120, true, block);
-            assert_eq!(filter.mean_path_delay(), 120, "block {block}");
+            assert_eq!(filter.mean_path_delay(), 100, "noisy {noisy}");
+            filter.push(120, true, noisy);
+            assert_eq!(filter.mean_path_delay(), 120, "noisy {noisy}");
         }
     }
 
@@ -659,7 +810,7 @@ mod tests {
             servo.integral = 0;
             let r = 60_000 + delay_req();
             servo.push_reverse(n * T + 60_000_000, r);
-            filter.push(i128::midpoint(q, r), true, servo.delay_block());
+            filter.push(i128::midpoint(q, r), true, servo.noisy());
             if n >= start {
                 let path_delay = filter.mean_path_delay();
                 both += servo.offset(path_delay).unwrap();
@@ -755,6 +906,85 @@ mod tests {
         assert!(Servo::new(Tuning::HARDWARE).reverse.is_empty());
     }
 
+    /// R3-1: when no `Delay_Resp` arrives for [`REVERSE_TIMEOUT`],
+    /// `offset_f` is the Sync estimate alone, and it weights both directions
+    /// again only once 8 new exchanges have arrived. Here the Syncs wait 50
+    /// to 250 µs and the exchanges are clean, so the two differ.
+    #[test]
+    fn stale_delay_reqs_leave_a_host_offset() {
+        let mut noise = Noise(0x2545_f491_4f6c_dd1d);
+        let mut servo = Servo::new(Tuning::HOST);
+        // Round n: a Sync at n × T, then, if `reverse`, a Delay_Req 60 ms
+        // later. Returns `offset_f` and the Sync estimate at the Sync.
+        let mut round = |servo: &mut Servo, n: i128, reverse: bool| {
+            servo.push(n * T, 110_000 + noise.below(200_000));
+            servo.integral = 0;
+            let forward = servo.moved(servo.window.iter(), 1).min().unwrap() - 60_000;
+            let offset = servo.offset(60_000).unwrap();
+            if reverse {
+                servo.push_reverse(n * T + 60_000_000, 60_000);
+            }
+            (offset, forward)
+        };
+        for n in 0..40 {
+            round(&mut servo, n, true);
+        }
+        // The last exchange is at 39 T + 60 ms. At 47 T it is 0.94 s old.
+        for n in 40..48 {
+            let (offset, forward) = round(&mut servo, n, false);
+            assert!(
+                forward - offset > 10_000,
+                "round {n}: {offset} vs {forward} ns"
+            );
+        }
+        for n in 48..60 {
+            let (offset, forward) = round(&mut servo, n, n >= 52);
+            assert_eq!(offset, forward, "round {n}");
+        }
+        // Exchanges from round 52 on: the 8th comes after the Sync of 59.
+        let (offset, forward) = round(&mut servo, 60, true);
+        assert!(forward - offset > 10_000, "{offset} vs {forward} ns");
+    }
+
+    /// R3-2 and R3-4: the host-class delay filter drops a negative
+    /// measurement (an exchange across a master time jump). It finds a
+    /// delay floor that rose by 300 µs at the end of the second block after
+    /// the rise, and then keeps only those blocks. One high block does not
+    /// move it. The hardware class keeps both as before.
+    #[test]
+    fn host_delay_filter_drops_impossible_delays_and_finds_a_risen_floor() {
+        let mut noise = Noise(0x9e37_79b9_7f4a_7c15);
+        let mut means = |floor| floor + noise.below(150_000);
+        let mut filter = DelayFilter::default();
+        for _ in 0..DELAY_WINDOW * HOST_DELAY_BLOCK {
+            assert!(!filter.push(means(60_000), true, true));
+        }
+        let floor = filter.mean_path_delay();
+        assert!(floor < 61_000, "{floor} ns");
+        assert!(!filter.push(-5_000_000, true, true));
+        assert_eq!(filter.mean_path_delay(), floor);
+        for high in [true, false] {
+            for _ in 0..HOST_DELAY_BLOCK {
+                let floor = if high { 360_000 } else { 60_000 };
+                assert!(!filter.push(means(floor), true, true));
+            }
+        }
+        assert!(filter.mean_path_delay() < 61_000);
+        let rose = (1..=3 * HOST_DELAY_BLOCK).find(|_| filter.push(means(360_000), true, true));
+        assert_eq!(rose, Some(2 * HOST_DELAY_BLOCK));
+        assert!(filter.mean_path_delay() >= 360_000);
+
+        let mut hardware = DelayFilter::default();
+        for _ in 0..DELAY_WINDOW {
+            assert!(!hardware.push(means(60_000), true, false));
+        }
+        assert!(!hardware.push(-5_000_000, true, false));
+        for _ in 0..DELAY_WINDOW - 1 {
+            assert!(!hardware.push(means(360_000), true, false));
+        }
+        assert_eq!(hardware.mean_path_delay(), -5_000_000);
+    }
+
     /// The bias of the scale test: uniform jitter of 0 to 250 µs on every
     /// message in both directions, path delay 60 µs, offset 0. `offset_f`
     /// stays near 0; it does not read a fixed part of the jitter low. The
@@ -785,7 +1015,7 @@ mod tests {
             servo.integral = 0;
             let r = 60_000 + jitter();
             servo.push_reverse(n * T + 60_000_000, r);
-            filter.push(i128::midpoint(q, r), true, 1);
+            filter.push(i128::midpoint(q, r), true, false);
             if n >= start {
                 sum += servo.offset(filter.mean_path_delay()).unwrap();
             }
