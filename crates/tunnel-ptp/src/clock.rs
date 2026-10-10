@@ -922,6 +922,9 @@ impl ClockMachine {
         // window.
         let rate = (self.state == ClockState::Locked && self.over_count == 0)
             .then(|| self.servo.offset_rate());
+        let parent_port = self
+            .parent
+            .is_some_and(|parent| parent.path == received.path);
         let port = &mut self.ports[index(received.path)];
         let request = port
             .delay_req
@@ -935,10 +938,15 @@ impl ClockMachine {
             // change back.
             let master_to_follower = sync.t2.nanos_since(sync.t1) - i128::from(sync.correction);
             let follower_to_master = t4.nanos_since(t3) - i128::from(header.correction.nanos());
+            // TIME-54: the host class also gets an offset from t4 − t3.
+            if parent_port {
+                self.servo.push_reverse(nanos(t3), follower_to_master);
+            }
             let change = rate.map_or(0, |rate| rate * t3.nanos_since(sync.t2) / PPT);
-            port.delay.push(
+            self.ports[index(received.path)].delay.push(
                 i128::midpoint(master_to_follower, follower_to_master + change),
                 rate.is_some(),
+                self.servo.delay_block(),
             );
         }
     }

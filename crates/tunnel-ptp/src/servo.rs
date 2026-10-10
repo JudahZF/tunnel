@@ -16,7 +16,7 @@
 //!
 //! Host-class (software) receive timestamps are late by a one-sided,
 //! random delay: NAPI deferral holds a received Sync until the next poll,
-//! up to ~350 µs with a 200 µs `gro_flush_timeout`. For that class two more
+//! up to ~350 µs with a 200 µs `gro_flush_timeout`. For that class more
 //! choices keep the noise out of the clock rate ([`Tuning::HOST`]):
 //!
 //! - The older Syncs are moved to the latest one with the integral term,
@@ -25,9 +25,20 @@
 //!   under such delays, and moved the minimum by up to ±90 µs.
 //! - A 2 s loop, and a cap of [`RATE_STEP`] on each change of a locked
 //!   clock's rate.
+//! - Both directions give an offset: the lucky Sync less the path delay,
+//!   and the path delay less the lucky `Delay_Req` (t4 − t3). Their mean,
+//!   each weighted by the spread of the other direction, is `offset_f`.
+//!   When the delays are one-sided, the clean direction gets almost all of
+//!   the weight. With several independent delays on the Sync path (master
+//!   send, follower NAPI poll) few Syncs come near the delay floor, and the
+//!   lucky Sync of 12 sat 60–90 µs above it; the Sync offset alone then
+//!   held the follower that far behind the master (W35, board B4b).
+//! - A path delay window of [`DELAY_WINDOW`] × [`HOST_DELAY_BLOCK`]
+//!   exchanges, so that the path delay too sits close to its floor.
 //!
-//! Hardware-class timestamps are precise: that class keeps the 1 s loop
-//! and the window drift ([`Tuning::HARDWARE`]).
+//! Hardware-class timestamps are precise: that class keeps the 1 s loop,
+//! the window drift, the Sync offset alone and 64 exchanges
+//! ([`Tuning::HARDWARE`]).
 
 use alloc::collections::VecDeque;
 
@@ -36,7 +47,8 @@ use tunnel_types::constants::SYNC_INTERVAL;
 
 use crate::timing::OFFSET_WINDOW;
 
-/// Syncs that the offset filter keeps; it is full at [`OFFSET_WINDOW`].
+/// Syncs that the offset filter keeps; it is full at [`OFFSET_WINDOW`]. The
+/// host class keeps as many `Delay_Req` exchanges.
 ///
 /// A longer window finds a lower minimum: under a uniform delay of 0 to D
 /// the smallest of n Syncs sits about D / (n + 1) above the floor. But in
@@ -60,6 +72,21 @@ pub(crate) const PPT: i128 = 1_000_000_000_000;
 /// are not limited.
 const RATE_STEP: i128 = 50_000_000;
 
+/// Host class: exchanges per block of the path delay window, so that the
+/// window spans [`DELAY_WINDOW`] × 16 = 1024 exchanges, about 3 minutes.
+const HOST_DELAY_BLOCK: usize = 16;
+
+/// Host class: Syncs over which the spreads that weight the two
+/// directions are averaged (8 s).
+const SPREAD_SPAN: i128 = 64;
+
+/// The largest spread that the weights use: 1 s. It keeps the squares
+/// small.
+const MAX_SPREAD: i128 = 1_000_000_000;
+
+/// The fixed-point scale of the direction weights.
+const WEIGHT_ONE: i128 = 1 << 16;
+
 /// The PI loop of one latency class.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Tuning {
@@ -71,7 +98,8 @@ pub(crate) struct Tuning {
     /// constant of 2 / KP Sync intervals.
     ki: (i128, i128),
     /// Software timestamps: `offset_f` moves older Syncs with the integral
-    /// term, and a locked clock's rate moves by at most [`RATE_STEP`].
+    /// term and weights both directions, a locked clock's rate moves by at
+    /// most [`RATE_STEP`], and the path delay window is long.
     noisy: bool,
 }
 
@@ -121,12 +149,14 @@ impl FrequencyAdjust {
     }
 }
 
-/// One Sync in the offset filter window.
+/// One Sync or `Delay_Req` exchange in a filter window.
 #[derive(Clone, Copy, Debug)]
 struct Sample {
-    /// t2: the local receive time.
+    /// The local time: t2 of a Sync, t3 of a `Delay_Req`.
     t2: i128,
     /// t2 − t1 − correction: the offset plus the master-to-follower delay.
+    /// For a `Delay_Req`, t4 − t3 − correction: the follower-to-master
+    /// delay less the offset.
     q: i128,
     /// The phase that the applied adjustment added up to t2, in ppt × ns.
     phase: i128,
@@ -137,6 +167,11 @@ struct Sample {
 pub(crate) struct Servo {
     tuning: Tuning,
     window: VecDeque<Sample>,
+    /// Host class: the last [`OFFSET_SPAN`] `Delay_Req` exchanges.
+    reverse: VecDeque<Sample>,
+    /// Host class: the mean squared spread of the Sync and of the
+    /// `Delay_Req` window, in ns², once both are full.
+    spreads: Option<(i128, i128)>,
     /// The integral term I: the frequency estimate, in ppt.
     integral: i128,
     /// The adjustment last given to the clock.
@@ -154,6 +189,8 @@ impl Servo {
         Self {
             tuning,
             window: VecDeque::with_capacity(OFFSET_SPAN),
+            reverse: VecDeque::new(),
+            spreads: None,
             integral: 0,
             applied: FrequencyAdjust::ZERO,
             phase: 0,
@@ -167,10 +204,12 @@ impl Servo {
         self.window.len() >= OFFSET_WINDOW
     }
 
-    /// Clears the window: the parent or its port changed, or the device
+    /// Clears the windows: the parent or its port changed, or the device
     /// entered holdover (02 section 7.2).
     pub(crate) fn clear_window(&mut self) {
         self.window.clear();
+        self.reverse.clear();
+        self.spreads = None;
         self.phase = 0;
         self.phase_at = None;
     }
@@ -196,6 +235,40 @@ impl Servo {
         if self.estimate_pending && self.is_full() {
             self.estimate_frequency();
         }
+        self.update_spreads();
+    }
+
+    /// Adds a `Delay_Req` exchange of the host class: t3, the local send
+    /// time, and `r` = t4 − t3 − correction, both in nanoseconds. The
+    /// hardware class uses the Sync direction alone. After the windows are
+    /// cleared, exchanges count from the first Sync on: the phase that
+    /// moves them starts there.
+    pub(crate) fn push_reverse(&mut self, t3: i128, r: i128) {
+        let Some(at) = self.phase_at.filter(|_| self.tuning.noisy) else {
+            return;
+        };
+        // The adjustment changes only at Syncs. A Sync between t3 and the
+        // `Delay_Resp` moves this phase by the change × the round trip:
+        // nanoseconds while locked.
+        let phase = self.phase + i128::from(self.applied.0) * (t3 - at);
+        if self.reverse.len() >= OFFSET_SPAN {
+            self.reverse.pop_front();
+        }
+        self.reverse.push_back(Sample {
+            t2: t3,
+            q: r,
+            phase,
+        });
+    }
+
+    /// Returns the path delay window's block length: 1 exchange, so 64 in
+    /// all, in the hardware class, [`HOST_DELAY_BLOCK`] in the host class.
+    pub(crate) fn delay_block(&self) -> usize {
+        if self.tuning.noisy {
+            HOST_DELAY_BLOCK
+        } else {
+            1
+        }
     }
 
     /// Returns `offset_f`: local time minus parent time, in nanoseconds, at
@@ -209,21 +282,78 @@ impl Servo {
     /// from the window itself, or from the integral term while the window
     /// is too short; with noisy timestamps from the integral term once the
     /// servo has estimated it.
+    ///
+    /// Once both host-class windows are full, the `Delay_Req` with the
+    /// smallest moved t4 − t3 gives a second offset, `path_delay` less that
+    /// delay. `offset_f` is the mean of the two, each weighted by the mean
+    /// squared spread of the other direction: the spread of a window is the
+    /// median of its moved delays less their minimum. Under equal jitter
+    /// both weigh the same; under one-sided jitter the clean direction
+    /// takes over, and the other one's lucky sample, far above its floor,
+    /// no longer biases the offset.
     pub(crate) fn offset(&self, path_delay: i128) -> Option<i128> {
-        let last = self.window.back()?;
+        let forward = self.moved(self.window.iter(), 1).min()? - path_delay;
+        let Some((sync_spread, delay_req_spread)) = self.spreads else {
+            return Some(forward);
+        };
+        let Some(reverse) = self.moved(self.reverse.iter(), -1).min() else {
+            return Some(forward);
+        };
+        let reverse = path_delay - reverse;
+        let total = sync_spread + delay_req_spread;
+        let weight = if total == 0 {
+            WEIGHT_ONE / 2
+        } else {
+            delay_req_spread * WEIGHT_ONE / total
+        };
+        Some((weight * forward + (WEIGHT_ONE - weight) * reverse) / WEIGHT_ONE)
+    }
+
+    /// Returns the delays of `samples` moved to the time of the last Sync.
+    /// t2 − t1 rises with the offset (`sign` 1), t4 − t3 falls with it
+    /// (`sign` −1).
+    fn moved<'a>(
+        &self,
+        samples: impl Iterator<Item = &'a Sample> + 'a,
+        sign: i128,
+    ) -> impl Iterator<Item = i128> + 'a {
+        let last = self.window.back().copied();
         let drift = if self.tuning.noisy && !self.estimate_pending {
             -self.integral
         } else {
             self.drift().unwrap_or(-self.integral)
         };
-        self.window
-            .iter()
-            .map(|sample| {
-                let moved = (last.phase - sample.phase) + drift * (last.t2 - sample.t2);
-                sample.q + moved / PPT
-            })
-            .min()
-            .map(|q| q - path_delay)
+        samples.filter_map(move |sample| {
+            let last = last?;
+            let moved = (last.phase - sample.phase) + drift * (last.t2 - sample.t2);
+            Some(sample.q + sign * moved / PPT)
+        })
+    }
+
+    /// Updates the mean squared spreads of the host-class windows once both
+    /// are full. The median of 12 and the mean over [`SPREAD_SPAN`] Syncs
+    /// keep one delayed Sync or `Delay_Req` from changing the weights.
+    fn update_spreads(&mut self) {
+        if self.reverse.len() < OFFSET_WINDOW || !self.is_full() {
+            return;
+        }
+        let (Some(sync), Some(delay_req)) = (
+            spread(self.moved(self.window.iter(), 1)),
+            spread(self.moved(self.reverse.iter(), -1)),
+        ) else {
+            return;
+        };
+        let square = |spread: i128| spread.min(MAX_SPREAD).pow(2);
+        let (sync, delay_req) = (square(sync), square(delay_req));
+        self.spreads = Some(
+            self.spreads
+                .map_or((sync, delay_req), |(old_sync, old_req)| {
+                    (
+                        old_sync + (sync - old_sync) / SPREAD_SPAN,
+                        old_req + (delay_req - old_req) / SPREAD_SPAN,
+                    )
+                }),
+        );
     }
 
     /// Slews toward `offset` (`offset_f`). Returns the new adjustment when it
@@ -326,14 +456,32 @@ impl Servo {
     }
 }
 
-/// Exchanges in the path delay window: see [`DelayFilter`].
+/// Returns the median of `delays` less their minimum: how far above its
+/// lucky sample a direction's delays typically sit. At most [`OFFSET_SPAN`]
+/// values count.
+fn spread(delays: impl Iterator<Item = i128>) -> Option<i128> {
+    let mut sorted = [0; OFFSET_SPAN];
+    let mut len = 0;
+    for (slot, delay) in sorted.iter_mut().zip(delays) {
+        *slot = delay;
+        len += 1;
+    }
+    let sorted = &mut sorted[..len];
+    sorted.sort_unstable();
+    Some(sorted.get(len / 2)? - sorted.first()?)
+}
+
+/// Blocks in the path delay window: see [`DelayFilter`].
 const DELAY_WINDOW: usize = 64;
 
 /// The mean path delay of one port: the smallest of the last
-/// [`DELAY_WINDOW`] measurements, each the mean of one `Delay_Req`
-/// exchange, (t2 − t1 + t4 − t3) / 2. The offset cancels in the mean, so a
-/// clock step or a master time jump does not disturb the window, and one
-/// delayed `Delay_Req` or `Delay_Resp` never moves the minimum.
+/// [`DELAY_WINDOW`] blocks of measurements, each the mean of one `Delay_Req`
+/// exchange, (t2 − t1 + t4 − t3) / 2. A block is one exchange in the
+/// hardware class and [`HOST_DELAY_BLOCK`] in the host class, so that
+/// class keeps the smallest of 1024 to 1039 exchanges. The offset cancels
+/// in the mean, so a clock step or a master time jump does not disturb the
+/// window, and one delayed `Delay_Req` or `Delay_Resp` never moves the
+/// minimum.
 ///
 /// The offset cancels only if it is the same at t2 and t3. While the
 /// follower is locked and no time jump is in the servo window, the caller
@@ -350,31 +498,56 @@ const DELAY_WINDOW: usize = 64;
 /// delays sits about 1 / (13 f₀) above it, and the smallest of M exchange
 /// means about √(π / 2M) / (2 f₀). These match at M = 169π / 8 ≈ 66, for
 /// any jitter that reaches near the floor; 64 exchanges take 8 to 16 s, so
-/// after a path delay increase the old minimum stays that long, in both
-/// classes. A
-/// median of 8 exchange means sits near the middle of the jitter instead:
-/// with uniform jitter J in both directions, `offset_f` read about
-/// 0.39 × J low, and the servo held the clock that far ahead of the master.
+/// after a path delay increase the old minimum stays that long in the
+/// hardware class. A median of 8 exchange means sits near the middle of
+/// the jitter instead: with uniform jitter J in both directions, `offset_f`
+/// read about 0.39 × J low, and the servo held the clock that far ahead of
+/// the master.
+///
+/// The host class matches its offset differently: the lucky `Delay_Req`
+/// sits near the delay floor when only the Sync direction has a large
+/// jitter, so the path delay must too. Several independent delays (master
+/// send, NAPI poll) make values near the floor rare, so the window is long:
+/// in the B4b-calibrated host simulation the offset bias was −26 µs with
+/// 64 exchanges, −16 µs with 256 and −10 µs with 1024. After a path delay
+/// increase the old minimum stays for about 3 minutes. Pairing each
+/// exchange with the smallest moved t2 − t1 of the last few Syncs would
+/// lower it too, but right after lock the integral term can still be
+/// 25 ppm off, and the minimum then kept a projection error for minutes.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DelayFilter {
+    /// The smallest compensated measurement of each closed block.
     compensated: Ring<DELAY_WINDOW>,
+    /// The smallest compensated measurement of the open block, and how
+    /// many it has.
+    open: Option<(i128, usize)>,
     recent: Ring<OFFSET_WINDOW>,
 }
 
 impl DelayFilter {
     /// Adds one measurement. `compensated` is true when the change of the
-    /// offset during the exchange was taken out.
-    pub(crate) fn push(&mut self, delay: i128, compensated: bool) {
+    /// offset during the exchange was taken out. `block` is
+    /// [`Servo::delay_block`].
+    pub(crate) fn push(&mut self, delay: i128, compensated: bool, block: usize) {
         self.recent.push(delay);
         if compensated {
-            self.compensated.push(delay);
+            let (smallest, count) = self.open.map_or((delay, 1), |(smallest, count)| {
+                (smallest.min(delay), count + 1)
+            });
+            if count >= block {
+                self.compensated.push(smallest);
+                self.open = None;
+            } else {
+                self.open = Some((smallest, count));
+            }
         }
     }
 
     /// Returns the mean path delay, or 0 before the first measurement.
     pub(crate) fn mean_path_delay(&self) -> i128 {
-        if let Some(smallest) = self.compensated.values().iter().min() {
-            return *smallest;
+        let open = self.open.map(|(smallest, _)| smallest);
+        if let Some(smallest) = self.compensated.values().iter().copied().chain(open).min() {
+            return smallest;
         }
         let mut sorted = self.recent.values;
         let values = &mut sorted[..self.recent.len];
@@ -419,36 +592,174 @@ impl<const N: usize> Ring<N> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     const T: i128 = 125_000_000;
 
     /// The delay filter keeps the smallest compensated measurement of its
     /// window: one delayed exchange does not move it, and an old minimum
-    /// leaves after [`DELAY_WINDOW`] exchanges.
+    /// leaves after [`DELAY_WINDOW`] blocks: 64 exchanges in the hardware
+    /// class, 512 to 519 in the host class.
     #[test]
     fn delay_filter_is_a_window_minimum() {
-        let mut filter = DelayFilter::default();
-        assert_eq!(filter.mean_path_delay(), 0);
-        // Before a compensated measurement: the median.
-        filter.push(90, false);
-        filter.push(50_000, false);
-        filter.push(70, false);
-        assert_eq!(filter.mean_path_delay(), 90);
-        filter.push(100, true);
-        filter.push(50_000, true);
-        filter.push(80, false);
-        filter.push(110, true);
-        assert_eq!(filter.mean_path_delay(), 100);
-        for _ in 0..DELAY_WINDOW {
-            filter.push(120, true);
+        for block in [1, HOST_DELAY_BLOCK] {
+            let mut filter = DelayFilter::default();
+            assert_eq!(filter.mean_path_delay(), 0);
+            // Before a compensated measurement: the median.
+            filter.push(90, false, block);
+            filter.push(50_000, false, block);
+            filter.push(70, false, block);
+            assert_eq!(filter.mean_path_delay(), 90);
+            filter.push(100, true, block);
+            filter.push(50_000, true, block);
+            filter.push(80, false, block);
+            assert_eq!(filter.mean_path_delay(), 100);
+            // The 100 is in the first block. It leaves when the block that
+            // DELAY_WINDOW blocks later holds closes: at exchange 65 × block.
+            for _ in 0..(DELAY_WINDOW + 1) * block - 3 {
+                filter.push(120, true, block);
+            }
+            assert_eq!(filter.mean_path_delay(), 100, "block {block}");
+            filter.push(120, true, block);
+            assert_eq!(filter.mean_path_delay(), 120, "block {block}");
         }
-        assert_eq!(filter.mean_path_delay(), 120);
+    }
+
+    /// A fixed pseudo-random sequence (xorshift64), uniform below `limit`.
+    struct Noise(u64);
+
+    impl Noise {
+        fn below(&mut self, limit: u64) -> i128 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            i128::from(self.0 % limit)
+        }
+    }
+
+    /// A host-class servo and port with the true frequency (no loop runs,
+    /// as in `symmetric_jitter_does_not_bias_offset_f`): Syncs at n × T,
+    /// `Delay_Req` at n × T + 60 ms, offset 0, path 60 µs each way plus the
+    /// one-sided delays `sync` and `delay_req` (ns). Returns the mean
+    /// `offset_f` once the delay window is full, and the mean of the Sync
+    /// direction alone.
+    fn host_offsets(
+        mut sync: impl FnMut() -> i128,
+        mut delay_req: impl FnMut() -> i128,
+    ) -> (i128, i128) {
+        let mut servo = Servo::new(Tuning::HOST);
+        let mut filter = DelayFilter::default();
+        let (start, rounds) = (1_100, 2_000);
+        let (mut both, mut forward) = (0, 0);
+        for n in 0..rounds {
+            let q = 60_000 + sync();
+            servo.push(n * T, q);
+            servo.integral = 0;
+            let r = 60_000 + delay_req();
+            servo.push_reverse(n * T + 60_000_000, r);
+            filter.push(i128::midpoint(q, r), true, servo.delay_block());
+            if n >= start {
+                let path_delay = filter.mean_path_delay();
+                both += servo.offset(path_delay).unwrap();
+                forward += servo.moved(servo.window.iter(), 1).min().unwrap() - path_delay;
+            }
+        }
+        ((both / (rounds - start)), (forward / (rounds - start)))
+    }
+
+    /// W35: several independent one-sided delays on the Sync path (master
+    /// send 0–40 and 0–150 µs, a NAPI poll 0–250 µs) put the lucky Sync of
+    /// 12 far above the delay floor, so the Sync direction alone reads the
+    /// offset about 70 µs high and holds the follower that far behind the
+    /// master. The clean `Delay_Req` direction takes over in the host class;
+    /// what is left is the path delay's distance from its floor (13 µs
+    /// here). With the delays on the `Delay_Req` path instead (the follower
+    /// is the master's NAPI side) the Sync direction takes over (−9 µs).
+    #[test]
+    fn one_sided_delays_do_not_bias_a_host_offset() {
+        let mut noise = Noise(0x2545_f491_4f6c_dd1d);
+        let mut wide = || noise.below(40_000) + noise.below(150_000) + noise.below(250_000);
+        let (both, forward) = host_offsets(&mut wide, || 0);
+        assert!(forward > 60_000, "Sync direction alone: {forward} ns");
+        assert!(
+            both.abs() < 20_000,
+            "offset_f {both} ns, Sync direction {forward} ns"
+        );
+
+        let mut noise = Noise(0x9e37_79b9_7f4a_7c15);
+        let mut wide = || noise.below(40_000) + noise.below(150_000) + noise.below(250_000);
+        let (both, _) = host_offsets(|| 0, &mut wide);
+        assert!(
+            both.abs() < 20_000,
+            "offset_f {both} ns with a noisy Delay_Req path"
+        );
+    }
+
+    /// 02 section 7.2: one delayed Sync or `Delay_Req` does not move a host
+    /// class `offset_f` by more than the weights' 1/64 response to one rank
+    /// of the median spread.
+    #[test]
+    fn host_offset_rejects_one_delayed_sync_or_delay_req() {
+        // `delayed`: none, the Sync (true) or the Delay_Req (false) of
+        // round 35 is 50 ms late.
+        let offsets = |delayed: Option<bool>| {
+            let mut noise = Noise(0x2545_f491_4f6c_dd1d);
+            let mut servo = Servo::new(Tuning::HOST);
+            (0..40)
+                .map(|n| {
+                    let late = |sync| {
+                        if n == 35 && delayed == Some(sync) {
+                            50_000_000
+                        } else {
+                            0
+                        }
+                    };
+                    servo.push(n * T, 60_000 + noise.below(250_000) + late(true));
+                    servo.integral = 0;
+                    let offset = servo.offset(60_000).unwrap();
+                    let r = 60_000 + noise.below(20_000) + late(false);
+                    servo.push_reverse(n * T + 60_000_000, r);
+                    offset
+                })
+                .collect::<Vec<_>>()
+        };
+        let clean = offsets(None);
+        for delayed in [true, false] {
+            for (n, (offset, clean)) in offsets(Some(delayed)).iter().zip(&clean).enumerate() {
+                assert!(
+                    (offset - clean).abs() < 1_000,
+                    "round {n}, delayed Sync {delayed}: {offset} vs {clean} ns"
+                );
+            }
+        }
+    }
+
+    /// A `Delay_Req` that completes after the windows were cleared and
+    /// before the next Sync has no phase to move it by: in holdover the
+    /// adjustment adds up to 500 ppm × the time without Sync. It does not
+    /// enter the window; the ones after the next Sync do.
+    #[test]
+    fn delay_reqs_count_from_the_first_sync_after_a_clear() {
+        let mut servo = Servo::new(Tuning::HOST);
+        servo.push(0, 60_000);
+        servo.push_reverse(T / 2, 60_000);
+        assert_eq!(servo.reverse.len(), 1);
+        servo.clear_window();
+        servo.push_reverse(T, 60_000);
+        assert!(servo.reverse.is_empty());
+        servo.push(2 * T, 60_000);
+        servo.push_reverse(2 * T + T / 2, 60_000);
+        assert_eq!(servo.reverse.len(), 1);
+        assert!(Servo::new(Tuning::HARDWARE).reverse.is_empty());
     }
 
     /// The bias of the scale test: uniform jitter of 0 to 250 µs on every
     /// message in both directions, path delay 60 µs, offset 0. `offset_f`
-    /// stays near 0; it does not read a fixed part of the jitter low.
+    /// stays near 0; it does not read a fixed part of the jitter low. The
+    /// host class weighs both directions about equally here; the 64-exchange
+    /// path delay matches the lucky Sync of 12 as 02 section 7.2 asks.
     ///
     /// No loop runs here, so nothing corrects the first frequency estimate,
     /// which this jitter makes noisy. The servo gets the true one (0), as
@@ -472,7 +783,9 @@ mod tests {
             let q = 60_000 + jitter();
             servo.push(n * T, q);
             servo.integral = 0;
-            filter.push(i128::midpoint(q, 60_000 + jitter()), true);
+            let r = 60_000 + jitter();
+            servo.push_reverse(n * T + 60_000_000, r);
+            filter.push(i128::midpoint(q, r), true, 1);
             if n >= start {
                 sum += servo.offset(filter.mean_path_delay()).unwrap();
             }
