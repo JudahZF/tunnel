@@ -9,13 +9,16 @@
 //! ε + u, where ε is the unknown oscillator error and u is the frequency
 //! adjustment that the servo applies. The integral term I converges to −ε.
 //!
+//! In both latency classes `offset_f` is the smallest-delay ("lucky") Sync
+//! of the last [`OFFSET_SPAN`]; only that sample sets the offset. The path
+//! delay is the smallest of [`DELAY_WINDOW`] exchanges, which sits as far
+//! above the delay floor (02 section 7.2).
+//!
 //! Host-class (software) receive timestamps are late by a one-sided,
 //! random delay: NAPI deferral holds a received Sync until the next poll,
-//! up to ~350 µs with a 200 µs `gro_flush_timeout`. For that class three
+//! up to ~350 µs with a 200 µs `gro_flush_timeout`. For that class two more
 //! choices keep the noise out of the clock rate ([`Tuning::HOST`]):
 //!
-//! - `offset_f` is the smallest-delay ("lucky") Sync of the last
-//!   [`OFFSET_SPAN`]; only that sample sets the offset.
 //! - The older Syncs are moved to the latest one with the integral term,
 //!   the servo's own estimate of ε. The drift between the two halves of
 //!   the window, which the first estimate uses, swings by about ±100 ppm
@@ -24,7 +27,7 @@
 //!   clock's rate.
 //!
 //! Hardware-class timestamps are precise: that class keeps the 1 s loop
-//! and the window drift ([`Tuning::HARDWARE`]), which meet its 0.5 µs bound.
+//! and the window drift ([`Tuning::HARDWARE`]).
 
 use alloc::collections::VecDeque;
 
@@ -42,7 +45,9 @@ use crate::timing::OFFSET_WINDOW;
 /// feeds back into I. The linearised host loop is stable up to n ≈ 32; 12
 /// keeps a factor of 2.8 to that limit. Host simulation (W23, NAPI poll
 /// 240 and 340 µs): the median |offset| fell from 30 and 46 µs to 13 and
-/// 18 µs, and Locked rose from 99.6 and 92 % to 100 %.
+/// 18 µs, and Locked rose from 99.6 and 92 % to 100 %. The hardware class
+/// uses the same span: its window drift has no such limit, and 02 section
+/// 7.2 asks for n ≥ 8.
 const OFFSET_SPAN: usize = 12;
 
 /// Parts per trillion in one unit.
@@ -344,7 +349,9 @@ const DELAY_WINDOW: usize = 64;
 /// density f₀ of delays just above the floor, the smallest of 12 one-way
 /// delays sits about 1 / (13 f₀) above it, and the smallest of M exchange
 /// means about √(π / 2M) / (2 f₀). These match at M = 169π / 8 ≈ 66, for
-/// any jitter that reaches near the floor; 64 exchanges take 8 to 16 s. A
+/// any jitter that reaches near the floor; 64 exchanges take 8 to 16 s, so
+/// after a path delay increase the old minimum stays that long, in both
+/// classes. A
 /// median of 8 exchange means sits near the middle of the jitter instead:
 /// with uniform jitter J in both directions, `offset_f` read about
 /// 0.39 × J low, and the servo held the clock that far ahead of the master.

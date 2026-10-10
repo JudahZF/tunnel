@@ -16,34 +16,54 @@ use tunnel_types::{Instant, MediaTime, PtpTimestamp, Reciprocal, SampleRate};
 /// Parts per trillion in one.
 const PPT: i128 = 1_000_000_000_000;
 
-/// 10^12 = 5^12 × 2^12. A 64-bit path's product (below 2^62) shifted down
-/// by 12 and rounded up stays below 2^51.
-const FIVE_12: u64 = 244_140_625;
-const PER_FIVE_12: Reciprocal = Reciprocal::new(FIVE_12, 51);
+/// 10^12 = 5^12 × 2^12.
+const FIVE_12: i64 = 244_140_625;
+const PER_FIVE_12: Reciprocal = Reciprocal::new(FIVE_12.unsigned_abs(), 61);
 
-/// The 64-bit paths take |elapsed| below 2^32 ns (4.3 s) and |rate| below
-/// 2^30 ppt (0.1 %), so the product of the two stays below 2^62. A mapping
-/// moves with each servo update, so the clock's own reads stay well inside.
-fn fits_64(elapsed: i64, rate_ppt: i64) -> bool {
-    elapsed.unsigned_abs() < 1 << 32 && rate_ppt.unsigned_abs() < 1 << 30
+/// |rate| below 2^30 ppt (0.1 %, twice the servo's limit).
+const RATE_BOUND: u64 = 1 << 30;
+/// |elapsed| below 2^32 ns (4.3 s): the product with a rate stays below
+/// 2^62. A follower's mapping moves with each servo update, so its reads
+/// stay inside.
+const NEAR: u64 = 1 << 32;
+/// |elapsed| below 2^60 ns (36 years): a mapping that nothing rebases, on a
+/// master, a claiming clock or in holdover (R2-4), keeps the 64-bit path.
+const FAR: u64 = 1 << 60;
+
+/// ⌊`n` / 5^12⌋ for |n| < 2^61 − 5^12, with no division: ⌊−x / d⌋ =
+/// −⌊(x + d − 1) / d⌋.
+fn floor_by_five_12(n: i64) -> i64 {
+    let magnitude = n.unsigned_abs();
+    if n >= 0 {
+        PER_FIVE_12.quotient(magnitude).cast_signed()
+    } else {
+        -PER_FIVE_12
+            .quotient(magnitude + FIVE_12.unsigned_abs() - 1)
+            .cast_signed()
+    }
 }
 
 /// ⌊`elapsed` × `rate_ppt` / 10^12⌋ in 64-bit integers with no division,
-/// or `None` outside [`fits_64`]. ⌊p / 10^12⌋ = ⌊⌊p / 2^12⌋ / 5^12⌋, the
-/// shift rounds toward −∞, and ⌊−x / d⌋ = −⌊(x + d − 1) / d⌋.
+/// or `None` for |elapsed| ≥ [`FAR`] or |rate| ≥ [`RATE_BOUND`].
+///
+/// Near: ⌊p / 10^12⌋ = ⌊⌊p / 2^12⌋ / 5^12⌋, and the shift rounds toward
+/// −∞. Far: with elapsed = h × 5^12 + l (0 ≤ l < 5^12) and h × rate =
+/// 2^12 a + b (0 ≤ b < 2^12), elapsed × rate = 10^12 a + 5^12 b + l × rate.
+/// |h| < 2^33, so h × rate stays below 2^63, and the last two terms below
+/// 2^59.
 fn ppt_of(elapsed: i64, rate_ppt: i64) -> Option<i64> {
-    if !fits_64(elapsed, rate_ppt) {
+    let magnitude = elapsed.unsigned_abs();
+    if rate_ppt.unsigned_abs() >= RATE_BOUND || magnitude >= FAR {
         return None;
     }
-    let x = (elapsed * rate_ppt) >> 12;
-    let magnitude = x.unsigned_abs();
-    if x >= 0 {
-        i64::try_from(PER_FIVE_12.quotient(magnitude)).ok()
-    } else {
-        i64::try_from(PER_FIVE_12.quotient(magnitude + FIVE_12 - 1))
-            .ok()
-            .map(|q| -q)
+    if magnitude < NEAR {
+        return Some(floor_by_five_12((elapsed * rate_ppt) >> 12));
     }
+    let high = floor_by_five_12(elapsed);
+    let low = elapsed - high * FIVE_12;
+    let scaled = high * rate_ppt;
+    let rest = (scaled & 0xfff) * FIVE_12 + low * rate_ppt;
+    Some((scaled >> 12) + floor_by_five_12(rest >> 12))
 }
 
 /// `value as f64` without the soft-float call that a 32-bit Arm target makes
@@ -58,15 +78,16 @@ fn to_f64(value: i64) -> f64 {
 }
 
 /// ⌊`distance` × `rate_ppt` / (10^12 + `rate_ppt`)⌋ in 64-bit integers, or
-/// `None` outside [`fits_64`]. A float seed is checked by the exact
-/// remainder: the quotient is below 2^23 and the seed within one of it, so
-/// no product overflows and at most two corrections are needed.
+/// `None` for |distance| ≥ [`NEAR`] or |rate| ≥ [`RATE_BOUND`]. A float
+/// seed is checked by the exact remainder: the quotient is below 2^23 and
+/// the seed within one of it, so no product overflows and at most two
+/// corrections are needed.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the seed is below 2^23; the remainder check makes the result exact"
 )]
 fn inverse_ppt_of(distance: i64, rate_ppt: i64) -> Option<i64> {
-    if !fits_64(distance, rate_ppt) {
+    if distance.unsigned_abs() >= NEAR || rate_ppt.unsigned_abs() >= RATE_BOUND {
         return None;
     }
     let numerator = distance * rate_ppt;
@@ -83,6 +104,39 @@ fn inverse_ppt_of(distance: i64, rate_ppt: i64) -> Option<i64> {
         }
     }
     (0..factor).contains(&remainder).then_some(quotient)
+}
+
+/// ⌈`distance` × 10^12 / (10^12 + `rate_ppt`)⌉ in 64-bit integers: the
+/// first elapsed time e at which the forward map g(e) = e + [`ppt_of`]
+/// reaches `distance`. Near distances take [`inverse_ppt_of`]. Far ones take
+/// Newton steps e += distance − g(e) on the exact forward map: g's slope
+/// differs from 1 by below 0.11 %, so each step leaves at most 0.11 % of
+/// the error plus one, and six steps reach the answer from 2^60. g never
+/// decreases, so the answer is checked as g(e) ≥ distance > g(e − 1).
+/// `None` when a bound or that check fails.
+fn elapsed_to(distance: i64, rate_ppt: i64) -> Option<i64> {
+    if let Some(correction) = inverse_ppt_of(distance, rate_ppt) {
+        return Some(distance - correction);
+    }
+    let forward = |elapsed: i64| Some(elapsed + ppt_of(elapsed, rate_ppt)?);
+    let mut elapsed = distance;
+    for _ in 0..8 {
+        let step = distance - forward(elapsed)?;
+        if step == 0 {
+            break;
+        }
+        elapsed += step;
+    }
+    for _ in 0..3 {
+        if forward(elapsed)? < distance {
+            elapsed += 1;
+        } else if forward(elapsed - 1)? >= distance {
+            elapsed -= 1;
+        } else {
+            return Some(elapsed);
+        }
+    }
+    None
 }
 
 /// One linear map from the host's monotonic clock to PTP time.
@@ -142,16 +196,14 @@ impl ClockMapping {
         let factor = PPT + i128::from(self.rate_ppt);
         // Round up to the first elapsed nanosecond at the target.
         let elapsed = if factor > 0 {
-            // ceil(distance * PPT / factor) is exactly
-            // distance - floor(distance * rate_ppt / factor). Nearby targets
-            // take the 64-bit path; the full-range calculation stays for
-            // the rest.
+            // Targets within 36 years take the 64-bit path; the
+            // full-range calculation stays for the rest.
             i64::try_from(distance)
                 .ok()
-                .and_then(|distance| inverse_ppt_of(distance, self.rate_ppt))
+                .and_then(|distance| elapsed_to(distance, self.rate_ppt))
                 .map_or_else(
                     || (distance * PPT + factor - 1).div_euclid(factor),
-                    |correction| distance - i128::from(correction),
+                    i128::from,
                 )
         } else {
             (distance * PPT + factor - 1).div_euclid(factor)
@@ -468,46 +520,115 @@ mod tests {
         })
     }
 
+    /// The exact 128-bit ⌈`distance` × 10^12 / (10^12 + `rate`)⌉.
+    fn wide_elapsed_to(distance: i64, rate: i64) -> i128 {
+        let factor = PPT + i128::from(rate);
+        (i128::from(distance) * PPT + factor - 1).div_euclid(factor)
+    }
+
+    /// Checks the three 64-bit functions against the 128-bit formulas.
+    /// Returns which of `ppt_of` and `elapsed_to` took a 64-bit path.
+    fn check(elapsed: i64, rate: i64) -> (bool, bool) {
+        let product = i128::from(elapsed) * i128::from(rate);
+        let rate_inside = rate.unsigned_abs() < RATE_BOUND;
+        let forward = ppt_of(elapsed, rate);
+        assert_eq!(
+            forward.map(i128::from),
+            (rate_inside && elapsed.unsigned_abs() < FAR).then(|| product.div_euclid(PPT)),
+            "{elapsed} × {rate}"
+        );
+        assert_eq!(
+            inverse_ppt_of(elapsed, rate).map(i128::from),
+            (rate_inside && elapsed.unsigned_abs() < NEAR)
+                .then(|| product.div_euclid(PPT + i128::from(rate))),
+            "{elapsed} × {rate} inverse"
+        );
+        let inverse = elapsed_to(elapsed, rate);
+        if let Some(inverse) = inverse {
+            assert_eq!(
+                i128::from(inverse),
+                wide_elapsed_to(elapsed, rate),
+                "{elapsed} at {rate}: elapsed"
+            );
+        } else {
+            // Only beyond its bounds: the answer near 2^60 may cross FAR.
+            assert!(
+                !rate_inside || elapsed.unsigned_abs() >= FAR >> 1,
+                "{elapsed} at {rate}"
+            );
+        }
+        (forward.is_some(), inverse.is_some())
+    }
+
     /// Elapsed times and rates at the edges of the 64-bit paths (both
-    /// signs, one inside and one outside each bound) and at random, with
-    /// the clock's own ±500 ppm range among them.
+    /// signs, one inside and one outside each bound) and at random over
+    /// every magnitude up to 2^61, with the clock's own ±500 ppm range
+    /// among them.
     fn pairs() -> impl Iterator<Item = (i64, i64)> {
-        let edge = |bound: i64| [0, 1, -1, bound - 1, -(bound - 1), bound, -bound];
-        let grid = edge(1 << 32).into_iter().flat_map(move |elapsed| {
-            edge(1 << 30)
+        let edge = |bound: u64| {
+            let bound = bound.cast_signed();
+            [bound - 1, -(bound - 1), bound, -bound]
+        };
+        let elapsed = [0, 1, -1, FIVE_12 - 1, FIVE_12, -FIVE_12, -FIVE_12 - 1]
+            .into_iter()
+            .chain(edge(NEAR))
+            .chain(edge(FAR));
+        let grid = elapsed.flat_map(move |elapsed| {
+            edge(RATE_BOUND)
                 .into_iter()
-                .chain([500_000_000, -500_000_000, 123_456_789])
+                .chain([0, 1, -1, 500_000_000, -500_000_000, 123_456_789])
                 .map(move |rate| (elapsed, rate))
         });
-        let random = inputs(7).take(200_000).map(|n| {
-            let elapsed = n.cast_signed() >> 31;
-            let rate = (n << 17).cast_signed() >> 34;
+        let random = inputs(7).zip(inputs(13)).take(200_000).map(|(n, m)| {
+            // Every magnitude from 2^22 to 2^61 elapsed, every rate inside.
+            let elapsed = n.cast_signed() >> (2 + m % 40);
+            let rate = (m << 17).cast_signed() >> 33;
             (elapsed, rate)
         });
         grid.chain(random)
     }
 
-    /// Both 64-bit corrections equal the exact 128-bit floor division
-    /// inside their bounds, and leave the rest to the wide path.
+    /// The 64-bit corrections equal the exact 128-bit floor and ceiling
+    /// divisions inside their bounds, and leave the rest to the wide path.
     #[test]
     fn ppt_corrections_equal_exact_floor_division() {
-        let mut fast = 0;
+        let (mut near, mut far, mut inverse_far) = (0, 0, 0);
         for (elapsed, rate) in pairs() {
-            let product = i128::from(elapsed) * i128::from(rate);
-            let inside = fits_64(elapsed, rate);
-            assert_eq!(
-                ppt_of(elapsed, rate).map(i128::from),
-                inside.then(|| product.div_euclid(PPT)),
-                "{elapsed} × {rate}"
-            );
-            assert_eq!(
-                inverse_ppt_of(elapsed, rate).map(i128::from),
-                inside.then(|| product.div_euclid(PPT + i128::from(rate))),
-                "{elapsed} × {rate} inverse"
-            );
-            fast += usize::from(inside);
+            let (forward, inverse) = check(elapsed, rate);
+            let is_far = elapsed.unsigned_abs() >= NEAR;
+            near += usize::from(forward && !is_far);
+            far += usize::from(forward && is_far);
+            inverse_far += usize::from(inverse && is_far);
         }
-        assert!(fast > 100_000, "{fast} pairs took the 64-bit path");
+        assert!(near > 20_000, "{near} pairs took the near path");
+        assert!(far > 100_000, "{far} pairs took the far path");
+        assert!(
+            inverse_far > 100_000,
+            "{inverse_far} inverses took the far path"
+        );
+    }
+
+    /// The far path at its internal edges: both ends of the low part l at
+    /// 4,096 consecutive 5^12 steps, so h × rate takes every low 12 bits b
+    /// for each odd rate, just past [`NEAR`] and just inside [`FAR`], with
+    /// both signs.
+    #[test]
+    fn far_path_is_exact_at_every_split() {
+        let first = NEAR.cast_signed() / FIVE_12 + 1;
+        let last = FAR.cast_signed() / FIVE_12 - 1;
+        let rates = [1, -1, 3, 500_000_001, (1 << 30) - 1, -((1 << 30) - 1)];
+        for start in [first, last - 4_096] {
+            for high in start..start + 4_096 {
+                for low in [0, 1, FIVE_12 - 1] {
+                    for sign in [1, -1] {
+                        for rate in rates {
+                            let elapsed = sign * (high * FIVE_12 + low);
+                            assert!(check(elapsed, rate).0, "{elapsed} × {rate}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// `ptp` and `mono` equal the 128-bit formulas (the full-range path
@@ -555,6 +676,44 @@ mod tests {
                 mapping.mono(target),
                 wide_mono(&mapping, target),
                 "{mapping:?} to {target:?}"
+            );
+        }
+    }
+
+    /// R2-4: a master, claiming or holdover clock never rebases its
+    /// mapping. Every second of 8 days after the last rebase (with a random
+    /// sub-second part), `ptp` and `mono` still take the 64-bit paths and
+    /// equal the 128-bit formulas, at the rate bounds and in between.
+    #[test]
+    fn a_free_running_mapping_keeps_the_64_bit_path_for_days() {
+        let rates = [0, 37_000_000, -500_000_000, (1 << 30) - 1, -((1 << 30) - 1)];
+        let mut jitter = inputs(5);
+        for (second, &rate) in (0..8 * 86_400_i64).zip(rates.iter().cycle()) {
+            let mapping = ClockMapping {
+                mono: at(3 * SECOND),
+                ptp_nanos: 1_790_000_000 * SECOND,
+                rate_ppt: rate,
+                valid: true,
+                steps: 0,
+            };
+            let elapsed = second * 1_000_000_000 + (jitter.next().unwrap() % SECOND).cast_signed();
+            assert!(check(elapsed, rate) == (true, true), "{elapsed} at {rate}");
+            let mono = at(mapping.mono.as_nanos() + elapsed.unsigned_abs());
+            let nanos = i128::from(mapping.ptp_nanos)
+                + i128::from(elapsed)
+                + (i128::from(elapsed) * i128::from(rate)).div_euclid(PPT);
+            let ptp = PtpTimestamp::from_nanos(u128::try_from(nanos).unwrap()).unwrap();
+            assert_eq!(mapping.ptp(mono), Some(ptp), "{elapsed} at {rate}");
+            // The forward map's first instant at its own value.
+            let first = i128::from(mapping.mono.as_nanos())
+                + wide_elapsed_to(
+                    i64::try_from(nanos).unwrap() - mapping.ptp_nanos.cast_signed(),
+                    rate,
+                );
+            assert_eq!(
+                mapping.mono(ptp).map(|at| i128::from(at.as_nanos())),
+                Some(first),
+                "{elapsed} at {rate}: mono"
             );
         }
     }
