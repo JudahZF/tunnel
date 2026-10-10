@@ -63,8 +63,8 @@ pub use merge::{MERGE_BUFFER_LIMIT, MergeArrival, MergeError, MergeInput, MergeO
 pub use payload::{PayloadError, PayloadShape, pack, pack_test_pattern, test_pattern, unpack};
 pub use retired::Retired;
 pub use rx::{
-    Arrival, Disposition, FlowCounters, InternalTime, Invalid, PreparedRx, Receiver, ReceiverFull,
-    RxFlow, arrival_margin,
+    Arrival, BlockSamples, Disposition, FlowCounters, InternalTime, Invalid, PreparedRx, Receiver,
+    ReceiverFull, RxFlow, arrival_margin,
 };
 pub use sample::Sample;
 pub use tx::{PreparedTx, TxFlow, TxPacket};

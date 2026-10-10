@@ -50,7 +50,11 @@ impl SampleRing {
             return;
         }
         // A mask replaces division on targets without a hardware divider.
-        let frames = frames.max(self.tags.len()).max(1).next_power_of_two();
+        let frames = frames
+            .max(self.tags.len())
+            .max(1)
+            .checked_next_power_of_two()
+            .expect("sample ring capacity exceeds usize");
         let stride = stride.max(self.stride);
         let mut grown = Self {
             stride,

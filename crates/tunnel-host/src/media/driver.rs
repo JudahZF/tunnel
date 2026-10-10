@@ -309,17 +309,19 @@ impl Media {
         } = audio;
         buffers.clear();
         if valid {
-            for offset in 0..usize::from(frames) {
-                let presentation = MediaTime(c.0 + offset as u64);
-                self.receiver.present(presentation, |sink, sample| {
+            // Overflow leaves the cleared buffers at zero, with no callbacks.
+            let _ = self
+                .receiver
+                .present_block(c, self.cycle, |sink, offset, block| {
                     if let Some(samples) = layout
                         .index(sink, EndpointKind::Sink)
                         .and_then(|index| buffers.sink_mut(index))
                     {
-                        samples[offset] = sample.get();
+                        for (sample, target) in block.zip(samples[offset..].iter_mut()) {
+                            *target = sample.get();
+                        }
                     }
                 });
-            }
         }
 
         // Step 4: the app takes the sinks and gives the sources, with
@@ -359,7 +361,10 @@ impl Media {
             }
         }
 
-        let end = MediaTime(c.0 + u64::from(frames));
+        let Some(end) = c.checked_add(u64::from(frames)) else {
+            self.next = None;
+            return;
+        };
         self.retire_finished(end, io);
         if let Some((dscp, _)) = self.dscp_change.filter(|&(_, at)| c >= at) {
             self.dscp = dscp;
@@ -519,7 +524,10 @@ fn to_sample(value: i32) -> Sample {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use tunnel_types::{EndpointDecl, EndpointId, Interface, PtpTimestamp, SampleRate};
+    use tunnel_types::{
+        ChannelRef, DeviceId, EndpointDecl, EndpointId, FlowId, FlowRx, Generation, Interface,
+        PacketTime, PtpTimestamp, RxMap, SampleRate,
+    };
 
     use super::*;
     use crate::audio::Block;
@@ -640,5 +648,222 @@ mod tests {
             assert_eq!(block.live, new);
             assert!(recorded.pop().is_err());
         }
+    }
+
+    #[derive(Debug)]
+    struct RecordedRx {
+        time: MediaTime,
+        clock: ClockMapping,
+        samples: [[i32; 12]; 3],
+    }
+
+    struct BufferProbe(Producer<RecordedRx>);
+
+    impl AudioApp for BufferProbe {
+        fn process(&mut self, block: &mut Block<'_>) {
+            assert_eq!(block.frames(), 12);
+            let mut samples = [[0; 12]; 3];
+            for (channel, out) in (0..3).zip(&mut samples) {
+                out.copy_from_slice(block.sink(0, channel).unwrap());
+            }
+            self.0
+                .push(RecordedRx {
+                    time: block.time(),
+                    clock: block.clock.unwrap(),
+                    samples,
+                })
+                .unwrap();
+        }
+    }
+
+    fn buffer_probe_driver() -> (
+        MediaDriver,
+        crate::net::sim::SimHost,
+        Consumer<RecordedRx>,
+        ClockMapping,
+    ) {
+        const RATE: SampleRate = SampleRate::Hz96000;
+        const SINK: EndpointId = EndpointId([7; 16]);
+        let net = SimNet::new(3);
+        let host = net.add_host(HostSpec {
+            name: String::from("block RX"),
+            interfaces: Interfaces {
+                a: Interface {
+                    address: Ipv4Addr::new(10, 0, 0, 1),
+                    prefix: 24,
+                },
+                b: None,
+            },
+            clock: HostClock::default(),
+        });
+        let mut view = net.view(host, Waker::noop().clone());
+        let mut writer = PtpClockWriter::new();
+        writer.set_time(Instant::ZERO, PtpTimestamp::new(1, 0).unwrap());
+        writer.set_valid(true);
+        let mapping = writer.mapping();
+        let (blocks, recorded) = RingBuffer::new(16);
+        let (mut driver, mut handle) = MediaDriver::new(
+            &mut view,
+            Waker::noop().clone(),
+            MediaConfig {
+                port: 0,
+                endpoints: vec![EndpointDecl {
+                    id: SINK,
+                    kind: EndpointKind::Sink,
+                    channel_count: 3,
+                    label: String::from("sink"),
+                    channel_labels: None,
+                }],
+                max_tx_flows: 0,
+                max_rx_flows: 1,
+            },
+            writer.reader(),
+            Box::new(BufferProbe(blocks)),
+        )
+        .unwrap();
+        handle.start(RATE).unwrap();
+        driver.poll(Instant::ZERO, &mut view);
+
+        (driver, view, recorded, mapping)
+    }
+
+    fn feed_buffer_flow(
+        receiver: &mut tunnel_media::Receiver,
+        flow: FlowId,
+        from: u64,
+        to: u64,
+        change: u64,
+    ) {
+        for time in (from..to).step_by(3) {
+            let header = tunnel_media::MediaHeader {
+                path: Path::A,
+                generation: Generation(u16::from(time >= change)),
+                flow,
+                timestamp: MediaTime(time),
+            };
+            let mut bytes = header.encode().to_vec();
+            let mut payload = [0; 18];
+            tunnel_media::pack_test_pattern(PacketTime::N3, &[0, 1], MediaTime(time), &mut payload)
+                .unwrap();
+            bytes.extend_from_slice(&payload);
+            assert_eq!(
+                receiver.receive(
+                    &bytes,
+                    &Arrival {
+                        time: MediaTime(time).instant(SampleRate::Hz96000).unwrap(),
+                        interface: Path::A,
+                        dscp: None,
+                    }
+                ),
+                tunnel_media::Disposition::Accepted
+            );
+        }
+    }
+
+    /// Runs the production cycle and catch-up loop. The map changes four
+    /// frames into a cycle, and sinks outside each map must remain cleared.
+    #[test]
+    fn block_buffers_and_clock_follow_a_map_boundary_during_catch_up() {
+        const RATE: SampleRate = SampleRate::Hz96000;
+        const SINK: EndpointId = EndpointId([7; 16]);
+        let (mut driver, mut view, mut recorded, mapping) = buffer_probe_driver();
+        let first = mapping.media(Instant::ZERO, RATE).unwrap().0;
+        assert_eq!(recorded.pop().unwrap().samples, [[0; 12]; 3]);
+
+        let channel = |channel| ChannelRef {
+            endpoint: SINK,
+            channel,
+        };
+        let mut flow = FlowRx {
+            id: FlowId::new(1).unwrap(),
+            generation: Generation(0),
+            packet_time: PacketTime::N3,
+            channel_count: 2,
+            map: vec![
+                RxMap {
+                    position: 0,
+                    sink: channel(0),
+                },
+                RxMap {
+                    position: 1,
+                    sink: channel(1),
+                },
+            ],
+            declared_latency: 16,
+            sender: DeviceId([2; 8]),
+            group_a: None,
+            group_b: None,
+        };
+        let t = first + 24;
+        let media = driver.media.as_deref_mut().unwrap();
+        media
+            .receiver
+            .install(
+                tunnel_media::PreparedRx::new(&flow, MediaTime(0), 240).unwrap(),
+                &mut drop,
+            )
+            .unwrap();
+        flow.generation = Generation(1);
+        flow.map = [(1, 0), (0, 2)]
+            .map(|(position, sink)| RxMap {
+                position,
+                sink: channel(sink),
+            })
+            .to_vec();
+        media
+            .receiver
+            .install(
+                tunnel_media::PreparedRx::new(&flow, MediaTime(t), 240).unwrap(),
+                &mut drop,
+            )
+            .unwrap();
+        feed_buffer_flow(&mut media.receiver, flow.id, first - 6, first + 96, t);
+        driver.run_cycles(Instant::from_nanos(1_000_000), &mut view);
+        let mut frames = 0;
+        for cycle in 1..=8 {
+            let block = recorded.pop().expect("each catch-up cycle ran");
+            assert_eq!(block.time, MediaTime(first + cycle * 12));
+            assert_eq!(block.clock, mapping);
+            for offset in 0..12 {
+                let time = block.time.0 + offset as u64 - 16;
+                let expected = if time < t {
+                    [
+                        tunnel_media::test_pattern(0, MediaTime(time)).get(),
+                        tunnel_media::test_pattern(1, MediaTime(time)).get(),
+                        0,
+                    ]
+                } else {
+                    [
+                        tunnel_media::test_pattern(1, MediaTime(time)).get(),
+                        0,
+                        tunnel_media::test_pattern(0, MediaTime(time)).get(),
+                    ]
+                };
+                assert_eq!(block.samples.map(|samples| samples[offset]), expected);
+                frames += 1;
+            }
+        }
+        assert_eq!(frames, 96);
+        assert!(recorded.pop().is_err());
+
+        // Even a direct, impossible cycle clears old buffers and keeps the
+        // original mapping without overflowing its presentation or next time.
+        for index in 0..3 {
+            driver.audio.buffers.sink_mut(index).unwrap().fill(123);
+        }
+        let c = MediaTime(u64::MAX - 2);
+        driver.media.as_deref_mut().unwrap().cycle(
+            c,
+            Instant::ZERO,
+            &mapping,
+            &mut view,
+            &mut driver.audio,
+            &mut driver.io,
+        );
+        let overflow = recorded.pop().unwrap();
+        assert_eq!(overflow.time, c);
+        assert_eq!(overflow.clock, mapping);
+        assert_eq!(overflow.samples, [[0; 12]; 3]);
+        assert_eq!(driver.media.as_deref().unwrap().next, None);
     }
 }

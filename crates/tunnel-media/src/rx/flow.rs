@@ -95,6 +95,36 @@ pub(super) struct Presenting<'a> {
     time: u64,
 }
 
+/// Consecutive samples of one active RX map entry in a presentation block.
+///
+/// Decodes signed 24-bit samples lazily. The iterator is exact-size and fused.
+/// Frames are borrowed for the callback. Missing frames or positions yield
+/// zero. Frames where the map entry must wait are not part of the iterator.
+#[derive(Debug)]
+pub struct BlockSamples<'a> {
+    frames: core::slice::Iter<'a, Option<&'a [[u8; BYTES_PER_SAMPLE]]>>,
+    position: usize,
+}
+
+impl Iterator for BlockSamples<'_> {
+    type Item = Sample;
+
+    fn next(&mut self) -> Option<Sample> {
+        self.frames.next().map(|frame| {
+            frame
+                .and_then(|words| words.get(self.position))
+                .map_or(Sample::ZERO, |word| Sample::from_be_bytes(*word))
+        })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.frames.size_hint()
+    }
+}
+
+impl ExactSizeIterator for BlockSamples<'_> {}
+impl core::iter::FusedIterator for BlockSamples<'_> {}
+
 /// The memory of one RX flow, allocated off the real-time path at the
 /// largest size that the flow can need, so that no later commit grows it.
 #[derive(Debug, Default)]
@@ -106,9 +136,10 @@ pub(crate) struct RxBuffers {
 
 impl RxBuffers {
     /// Buffers for any layout that fits `limit` samples per channel: room
-    /// for [`HELD_MAPS`] maps, a ring of `limit` frames of the most
-    /// channels that the frame rule allows, and slot records for the
-    /// largest lost-decision span. Allocates and zeroes all of it.
+    /// for [`HELD_MAPS`] maps, a ring of at least `limit` frames, rounded
+    /// up to a power of two, of the most channels that the frame rule
+    /// allows, and slot records for the largest lost-decision span.
+    /// Allocates and zeroes all of it. The logical buffer limit is unchanged.
     pub(super) fn full(limit: u32) -> Self {
         let limit = u64::from(limit);
         let mut ring = SampleRing::default();
@@ -264,8 +295,9 @@ impl RxFlow {
     /// Replaced maps go to `retire`. When the flow holds as many maps as
     /// its memory has room for, the oldest goes too: its last samples are
     /// then not presented. The ring grows only when it is smaller than the
-    /// held maps need, never past `limit` samples per channel ([TIME-45]);
-    /// a flow on [`RxBuffers::full`] never grows.
+    /// held maps need. The requested frames stay within `limit`
+    /// ([TIME-45]); storage rounds up to a power of two. The logical
+    /// buffer limit is unchanged; a flow on [`RxBuffers::full`] never grows.
     pub(super) fn install<R: FnMut(Retired)>(
         &mut self,
         mut map: HeldMap,
@@ -319,10 +351,11 @@ impl RxFlow {
         }
     }
 
-    /// Grows the ring to L + 2 × N samples, but not past `limit` ([TIME-45]),
-    /// and the slot records to 2 × L + 2 × N samples, the span of slots that
-    /// wait for a lost decision ([TIME-47]). L and N are the largest of the
-    /// held maps.
+    /// Requests L + 2 × N ring frames, capped at `limit` ([TIME-45]).
+    /// Storage rounds up to a power of two; the logical buffer limit is
+    /// unchanged. Grows the slot records to 2 × L + 2 × N samples, the span
+    /// that waits for a lost decision ([TIME-47]). L and N are the largest
+    /// of the held maps.
     fn reserve(&mut self, limit: u32) {
         let latency = self.maps.iter().map(HeldMap::latency).max().unwrap_or(0);
         let samples = self
@@ -501,6 +534,49 @@ impl RxFlow {
         }
     }
 
+    /// Borrows each flow frame once, then presents active entry ranges.
+    /// The receiver has checked that every presentation time fits in u64.
+    pub(super) fn present_block<F>(&self, start: u64, count: usize, sink: &mut F)
+    where
+        F: FnMut(&ChannelRef, usize, BlockSamples<'_>),
+    {
+        const MAX_BLOCK_FRAMES: usize = PacketTime::N24.samples() as usize;
+        let mut maps = [None; MAX_BLOCK_FRAMES];
+        let mut frames = [None; MAX_BLOCK_FRAMES];
+        for offset in 0..count {
+            if let Some(presenting) = self.presenting(start + offset as u64) {
+                maps[offset] = Some(presenting.map);
+                frames[offset] = self.ring.frame(presenting.time);
+            }
+        }
+        let mut offset = 0;
+        while offset < count {
+            let Some(map) = maps[offset] else {
+                offset += 1;
+                continue;
+            };
+            let end = (offset + 1..count)
+                .find(|&next| maps[next].is_none_or(|other| !core::ptr::eq(other, map)))
+                .unwrap_or(count);
+            for (index, entry) in map.flow.map.iter().enumerate() {
+                let first = map.held_until.get(index).map_or(offset, |&until| {
+                    offset.max(usize::try_from(until.saturating_sub(start)).unwrap_or(usize::MAX))
+                });
+                if first < end {
+                    sink(
+                        &entry.sink,
+                        first,
+                        BlockSamples {
+                            frames: frames[first..end].iter(),
+                            position: usize::from(entry.position),
+                        },
+                    );
+                }
+            }
+            offset = end;
+        }
+    }
+
     /// Moves time on: counts lost slots and releases maps that nothing
     /// needs any more.
     ///
@@ -611,5 +687,79 @@ impl RxFlow {
     pub(super) fn clock_step(&mut self) {
         self.ring.clear();
         self.slots.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+
+    use tunnel_types::RxMap;
+
+    use super::*;
+    use crate::layout::tests::{rx_flow, sink};
+
+    #[test]
+    fn block_iterator_keeps_duplicate_entry_order_and_missing_positions() {
+        // Bypass layout validation to cover defensive reads and scalar order
+        // even for duplicate sinks and positions outside a stored frame.
+        let mut map = rx_flow(1, 0, PacketTime::N3, 2, 16);
+        map.map = vec![
+            RxMap {
+                position: 0,
+                sink: sink(0),
+            },
+            RxMap {
+                position: 1,
+                sink: sink(0),
+            },
+            RxMap {
+                position: u16::MAX,
+                sink: sink(1),
+            },
+        ];
+        let mut flow = RxFlow::new(HeldMap::new(&map, 0), 100);
+        flow.maps[0].held_until = vec![0, 18, 0];
+        let payload: Vec<_> = [
+            Sample::MIN,
+            Sample::MAX,
+            Sample::new(-1).unwrap(),
+            Sample::ZERO,
+            Sample::MAX,
+            Sample::MIN,
+        ]
+        .into_iter()
+        .flat_map(Sample::to_be_bytes)
+        .collect();
+        flow.ring.write(0, 6, &payload);
+        let mut scalar = vec![Vec::new(); 6];
+        for (offset, writes) in scalar.iter_mut().enumerate() {
+            let time = 16 + offset as u64;
+            flow.present(time, flow.presenting(time).unwrap(), &mut |sink, sample| {
+                writes.push((*sink, sample));
+            });
+        }
+        let mut block = vec![Vec::new(); 6];
+        flow.present_block(16, 6, &mut |sink, offset, samples: BlockSamples<'_>| {
+            for (index, sample) in samples.enumerate() {
+                block[offset + index].push((*sink, sample));
+            }
+        });
+        assert_eq!(block, scalar);
+        assert_eq!(block[0], [(sink(0), Sample::MIN), (sink(1), Sample::ZERO)]);
+        assert_eq!(
+            block[2],
+            [
+                (sink(0), Sample::MAX),
+                (sink(0), Sample::MIN),
+                (sink(1), Sample::ZERO)
+            ]
+        );
+        assert!(
+            block[3..]
+                .iter()
+                .flatten()
+                .all(|(_, value)| *value == Sample::ZERO)
+        );
     }
 }

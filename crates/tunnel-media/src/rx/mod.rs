@@ -14,7 +14,7 @@ use tunnel_types::{
     SampleRate, TimeError,
 };
 
-pub use self::flow::{FlowCounters, RxFlow};
+pub use self::flow::{BlockSamples, FlowCounters, RxFlow};
 pub(crate) use self::flow::{HeldMap, RxBuffers};
 use crate::header::{HeaderError, MediaHeader};
 use crate::layout::{FlowError, check_commit_time, check_rx};
@@ -538,6 +538,41 @@ impl Receiver {
         }
     }
 
+    /// Presents one block without allocating, freeing, or changing RX state.
+    ///
+    /// `sink` gets a channel, its first cycle offset, and consecutive samples
+    /// for one active map entry. Missing samples yield zero. Held entries and
+    /// times with no applicable map make no call; the caller clears its
+    /// buffers first. Callbacks visit flows in ID order, each flow's active
+    /// map segments in time order, and entries in map order. Their final
+    /// per-time writes match consecutive calls of [`Self::present`].
+    ///
+    /// `cycle` sets this call's block length only. It does not change RX
+    /// timing, receive deadlines, or the device cycle size.
+    ///
+    /// # Errors
+    ///
+    /// [`TimeError::MediaTimeOverflow`] when the last presentation time does
+    /// not fit in u64. No callback runs in that case.
+    pub fn present_block<F>(
+        &self,
+        start: MediaTime,
+        cycle: PacketTime,
+        mut sink: F,
+    ) -> Result<(), TimeError>
+    where
+        F: FnMut(&ChannelRef, usize, BlockSamples<'_>),
+    {
+        let count = usize::from(cycle.samples());
+        start
+            .checked_add(u64::from(cycle.samples()) - 1)
+            .ok_or(TimeError::MediaTimeOverflow)?;
+        for flow in &self.flows {
+            flow.present_block(start.0, count, &mut sink);
+        }
+        Ok(())
+    }
+
     /// Discards every buffered sample after the device steps its clock, so
     /// it presents zeros until packets of the new timeline arrive. Lost
     /// counting restarts at the next accepted packet. Implements the
@@ -633,6 +668,358 @@ mod tests {
             out.push((sink.channel, sample));
         });
         out
+    }
+
+    /// Compare callback presence and order at each time, including repeated
+    /// writes to a sink. Block callback order across different times may differ.
+    fn assert_block_matches_scalar(
+        rx: &Receiver,
+        start: u64,
+        cycle: PacketTime,
+    ) -> Vec<Vec<(ChannelRef, Sample)>> {
+        let count = usize::from(cycle.samples());
+        let mut scalar = vec![Vec::new(); count];
+        for (offset, writes) in scalar.iter_mut().enumerate() {
+            rx.present(MediaTime(start + offset as u64), |sink, sample| {
+                writes.push((*sink, sample));
+            });
+        }
+        let mut block = vec![Vec::new(); count];
+        rx.present_block(MediaTime(start), cycle, |sink, offset, mut samples| {
+            let len = samples.len();
+            assert!(len > 0 && offset + len <= count);
+            for index in 0..len {
+                assert_eq!(samples.size_hint(), (len - index, Some(len - index)));
+                block[offset + index].push((*sink, samples.next().unwrap()));
+            }
+            assert_eq!(samples.len(), 0);
+            assert_eq!(samples.next(), None);
+            assert_eq!(samples.next(), None);
+        })
+        .unwrap();
+        assert_eq!(block, scalar, "block at {start}, cycle {cycle:?}");
+        block
+    }
+
+    #[test]
+    fn blocks_match_scalar_for_packet_times_high_times_and_signed_samples() {
+        let values = [
+            Sample::MIN,
+            Sample::MAX,
+            Sample::new(-1).unwrap(),
+            Sample::ZERO,
+        ];
+        for packet_time in PacketTime::ALL {
+            for raw_base in [
+                BASE,
+                u64::from(u32::MAX) + 100,
+                171_840_000_000_000,
+                u64::MAX - 200,
+            ] {
+                let base = MediaTime(raw_base).packet_floor(PacketTime::N24).0;
+                let mut rx =
+                    Receiver::with_capacity(RATE, InternalTime::Hardware(Duration::ZERO), 1_000, 2);
+                let mut flow = rx_flow(2, 0, packet_time, 4, 16);
+                flow.map = [(2, 10), (0, 11), (2, 12), (1, 13)]
+                    .map(|(position, channel)| RxMap {
+                        position,
+                        sink: sink(channel),
+                    })
+                    .to_vec();
+                rx.install(
+                    PreparedRx::new(&flow, MediaTime(0), 1_000).unwrap(),
+                    &mut drop,
+                )
+                .unwrap();
+                // Flow ID order must win even when installation order differs.
+                let mut earlier = rx_flow(1, 0, packet_time, 1, 16);
+                earlier.map[0].sink = sink(10);
+                rx.install(
+                    PreparedRx::new(&earlier, MediaTime(0), 1_000).unwrap(),
+                    &mut drop,
+                )
+                .unwrap();
+                for offset in (0..48).step_by(usize::from(packet_time.samples())) {
+                    // Leave alternating packets absent, including at block boundaries.
+                    if offset / usize::from(packet_time.samples()) % 2 != 0 {
+                        continue;
+                    }
+                    let time = base + offset as u64;
+                    let mut bytes = datagram(2, 0, Path::A, time, packet_time, 4);
+                    for (index, word) in bytes[16..].chunks_exact_mut(3).enumerate() {
+                        word.copy_from_slice(&values[index % values.len()].to_be_bytes());
+                    }
+                    assert_eq!(
+                        rx.receive(&bytes, &arrival(at(time, 0), Path::A)),
+                        Disposition::Accepted
+                    );
+                    assert_eq!(
+                        rx.receive(
+                            &datagram(1, 0, Path::A, time, packet_time, 1),
+                            &arrival(at(time, 0), Path::A)
+                        ),
+                        Disposition::Accepted
+                    );
+                }
+                for cycle in PacketTime::ALL {
+                    for offset in [0, 1, 10, 23] {
+                        let writes = assert_block_matches_scalar(&rx, base + 16 + offset, cycle);
+                        if offset == 0 {
+                            assert_eq!(
+                                writes[0][1..],
+                                [
+                                    (sink(10), values[2]),
+                                    (sink(11), values[0]),
+                                    (sink(12), values[2]),
+                                    (sink(13), values[1]),
+                                ]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn block_map_segments_follow_latency_increases_and_decreases() {
+        let t = BASE + 240;
+        for (old_latency, new_latency) in [(16, 24), (24, 16)] {
+            let mut rx = receiver();
+            rx.commit(&rx_flow(1, 0, PacketTime::N3, 2, old_latency), MediaTime(0))
+                .unwrap();
+            let mut new = rx_flow(1, 1, PacketTime::N3, 2, new_latency);
+            new.map = vec![
+                RxMap {
+                    position: 1,
+                    sink: sink(7),
+                },
+                RxMap {
+                    position: 1,
+                    sink: sink(8),
+                },
+            ];
+            rx.commit(&new, MediaTime(t)).unwrap();
+            for time in (t - 24..t + 27).step_by(3) {
+                let generation = u16::from(time >= t);
+                assert_eq!(
+                    rx.receive(
+                        &datagram(1, generation, Path::A, time, PacketTime::N3, 2),
+                        &arrival(at(time, 0), Path::A)
+                    ),
+                    Disposition::Accepted
+                );
+            }
+            let start = t + u64::from(old_latency) - 5;
+            let writes = assert_block_matches_scalar(&rx, start, PacketTime::N24);
+            for (offset, writes) in writes.iter().enumerate() {
+                let presentation = start + offset as u64;
+                let expected = if presentation < t + u64::from(old_latency) {
+                    vec![
+                        (
+                            sink(0),
+                            crate::test_pattern(
+                                0,
+                                MediaTime(presentation - u64::from(old_latency)),
+                            ),
+                        ),
+                        (
+                            sink(1),
+                            crate::test_pattern(
+                                1,
+                                MediaTime(presentation - u64::from(old_latency)),
+                            ),
+                        ),
+                    ]
+                } else if presentation < t + u64::from(old_latency.max(new_latency)) {
+                    Vec::new()
+                } else {
+                    let value =
+                        crate::test_pattern(1, MediaTime(presentation - u64::from(new_latency)));
+                    vec![(sink(7), value), (sink(8), value)]
+                };
+                assert_eq!(*writes, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn block_sink_handoffs_keep_held_prefixes_for_both_flow_orders() {
+        let t = BASE + 240;
+        for (old_id, new_id) in [(1, 2), (2, 1)] {
+            for (old_latency, new_latency) in [(24, 16), (16, 24)] {
+                for prepared in [false, true] {
+                    let old = rx_flow(old_id, 0, PacketTime::N3, 2, old_latency);
+                    let mut new = rx_flow(new_id, 0, PacketTime::N3, 2, new_latency);
+                    new.map = [(1, 0), (0, 2)]
+                        .map(|(position, channel)| RxMap {
+                            position,
+                            sink: sink(channel),
+                        })
+                        .to_vec();
+                    let mut rx = Receiver::with_capacity(
+                        RATE,
+                        InternalTime::Hardware(Duration::ZERO),
+                        1_000,
+                        2,
+                    );
+                    if prepared {
+                        rx.install(
+                            PreparedRx::new(&old, MediaTime(0), 1_000).unwrap(),
+                            &mut drop,
+                        )
+                        .unwrap();
+                        rx.remove(flow_id(old_id), MediaTime(t)).unwrap();
+                        rx.install(
+                            PreparedRx::new(&new, MediaTime(t), 1_000)
+                                .unwrap()
+                                .after([&old]),
+                            &mut drop,
+                        )
+                        .unwrap();
+                    } else {
+                        rx.commit(&old, MediaTime(0)).unwrap();
+                        rx.remove(flow_id(old_id), MediaTime(t)).unwrap();
+                        rx.commit(&new, MediaTime(t)).unwrap();
+                    }
+                    for (id, from) in [(old_id, t - 24), (new_id, t)] {
+                        for time in (from..from + 24).step_by(3) {
+                            assert_eq!(
+                                rx.receive(
+                                    &datagram(id, 0, Path::A, time, PacketTime::N3, 2),
+                                    &arrival(at(time, 0), Path::A)
+                                ),
+                                Disposition::Accepted
+                            );
+                        }
+                    }
+                    let start = t + 11;
+                    let writes = assert_block_matches_scalar(&rx, start, PacketTime::N24);
+                    for (offset, writes) in writes.iter().enumerate() {
+                        let presentation = start + offset as u64;
+                        let holder: Vec<_> = writes
+                            .iter()
+                            .filter(|(channel, _)| *channel == sink(0))
+                            .collect();
+                        if presentation < t + u64::from(old_latency) {
+                            assert_eq!(
+                                holder,
+                                [&(
+                                    sink(0),
+                                    crate::test_pattern(
+                                        0,
+                                        MediaTime(presentation - u64::from(old_latency))
+                                    )
+                                )]
+                            );
+                        } else if presentation < t + u64::from(old_latency.max(new_latency)) {
+                            assert!(holder.is_empty());
+                        } else {
+                            assert_eq!(
+                                holder,
+                                [&(
+                                    sink(0),
+                                    crate::test_pattern(
+                                        1,
+                                        MediaTime(presentation - u64::from(new_latency))
+                                    )
+                                )]
+                            );
+                        }
+                    }
+                    let mut ranges = Vec::new();
+                    rx.present_block(
+                        MediaTime(start),
+                        PacketTime::N24,
+                        |channel, offset, samples| {
+                            ranges.push((channel.channel, offset, samples.len()));
+                        },
+                    )
+                    .unwrap();
+                    let first =
+                        usize::try_from(u64::from(old_latency.max(new_latency)) - 11).unwrap();
+                    assert!(ranges.contains(&(0, first, 24 - first)));
+                    let independent = usize::try_from(u64::from(new_latency) - 11).unwrap();
+                    assert!(ranges.contains(&(2, independent, 24 - independent)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn block_presentation_preserves_state_through_removal_and_clock_step() {
+        let t = BASE + 240;
+        let mut rx = receiver();
+        rx.commit(&rx_flow(1, 0, PacketTime::N3, 1, 16), MediaTime(0))
+            .unwrap();
+        rx.remove(flow_id(1), MediaTime(t)).unwrap();
+        let bytes = datagram(1, 0, Path::A, t - 3, PacketTime::N3, 1);
+        let arrived = arrival(at(t, 0), Path::A);
+        assert_eq!(rx.receive(&bytes, &arrived), Disposition::Accepted);
+        assert_eq!(rx.receive(&bytes, &arrived), Disposition::Duplicate);
+        assert_eq!(
+            rx.receive(&bytes, &arrival(at(t + 14, 0), Path::A)),
+            Disposition::Late
+        );
+        rx.advance(at(t + 8, 0));
+        for stepped in [false, true] {
+            if stepped {
+                rx.clock_step();
+            }
+            let state = alloc::format!("{rx:?}");
+            let deadline = rx.next_deadline();
+            let writes = assert_block_matches_scalar(&rx, t + 12, PacketTime::N24);
+            assert_eq!(alloc::format!("{rx:?}"), state);
+            assert_eq!(rx.next_deadline(), deadline);
+            assert!(writes[4..].iter().all(Vec::is_empty));
+            if stepped {
+                assert!(
+                    writes[..4]
+                        .iter()
+                        .all(|samples| samples == &[(sink(0), Sample::ZERO)])
+                );
+            } else {
+                assert_eq!(
+                    writes[3],
+                    [(sink(0), crate::test_pattern(0, MediaTime(t - 1)))]
+                );
+            }
+            let counters = rx.flow(flow_id(1)).unwrap().counters();
+            assert_eq!(
+                (
+                    counters.received,
+                    counters.duplicate,
+                    counters.late,
+                    counters.lost
+                ),
+                (1, 1, 1, 0)
+            );
+        }
+        rx.advance(at(t + 32, 1));
+        assert!(rx.flow(flow_id(1)).is_none());
+        assert_block_matches_scalar(&rx, t + 32, PacketTime::N24);
+    }
+
+    #[test]
+    fn block_overflow_is_rejected_before_any_callback() {
+        let mut rx = receiver();
+        rx.commit(&rx_flow(1, 0, PacketTime::N3, 1, 16), MediaTime(0))
+            .unwrap();
+        for cycle in PacketTime::ALL {
+            let last_start = u64::MAX - u64::from(cycle.samples()) + 1;
+            let mut callbacks = 0;
+            assert_eq!(
+                rx.present_block(MediaTime(last_start + 1), cycle, |_, _, _| callbacks += 1),
+                Err(TimeError::MediaTimeOverflow)
+            );
+            assert_eq!(callbacks, 0);
+            let writes = assert_block_matches_scalar(&rx, last_start, cycle);
+            assert!(
+                writes
+                    .iter()
+                    .all(|samples| samples == &[(sink(0), Sample::ZERO)])
+            );
+        }
     }
 
     /// Each drop rule of [WIRE-28], its counter, and the order of steps 5
