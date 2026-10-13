@@ -10,7 +10,7 @@ use tunnel_routing::pairing::pair;
 use tunnel_routing::{Allocator, DeviceProfile, Topology, build, diff};
 use tunnel_types::{
     ClockRole, Destination, DeviceId, DeviceTable, Epoch, FlowId, FlowRx, FlowTx, Generation,
-    PacketTime, Route, RxMap, SampleRate, SystemConfig, TableVersion, TxnId,
+    PacketTime, Route, RoutePolicy, RxMap, SampleRate, SystemConfig, TableVersion, TxnId,
 };
 
 const S1: u8 = 1;
@@ -73,6 +73,7 @@ fn table(tx: Vec<FlowTx>, rx: Vec<FlowRx>, active: &[u8], priority1: u8) -> Devi
             priority2: 128,
         },
         system_config: SystemConfig::defaults(SampleRate::Hz96000),
+        route_policy: RoutePolicy::Open,
     }
 }
 

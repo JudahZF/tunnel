@@ -524,6 +524,7 @@ impl ControlDriver {
             | Message::SetActive(_)
             | Message::SetRoles(_)
             | Message::SetSystemConfig(_)
+            | Message::SetRoutePolicy(_)
             | Message::Query(_)
             | Message::ResolveEndpoint(_)
             | Message::RunPreflight(_) => self.on_master_request(now, request),

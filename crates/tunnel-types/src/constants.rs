@@ -110,6 +110,10 @@ pub const PRODUCT_FRAGMENT_SIZE: usize = 1024;
 pub const PRODUCT_WINDOW_MESSAGES: usize = 8;
 /// Product window: bytes in flight per lane.
 pub const PRODUCT_WINDOW_BYTES: usize = 65_536;
+/// Most rules of a route policy ([ROUTE-78]).
+pub const MAX_POLICY_RULES: usize = 256;
+/// Most grants of a route policy, over all its rules ([ROUTE-78]).
+pub const MAX_POLICY_GRANTS: usize = 1024;
 /// System key length in bytes.
 pub const SYSTEM_KEY_LEN: usize = 32;
 /// HMAC tag length in bytes: HMAC-SHA256 truncated to the first 16 bytes.

@@ -23,7 +23,8 @@ use core::time::Duration;
 use tunnel_types::{
     Capabilities, ClockRole, DeviceId, DeviceInfo, DeviceTable, EndpointDecl, EndpointId, Epoch,
     ErrorBody, ErrorCode, FlowId, Instant, MediaTime, Registration, RoleChanges, RouteOp,
-    SampleRate, StageChanges, Status, SystemConfig, SystemId, TableVersion, TxnId, TxnReply,
+    RoutePolicy, SampleRate, StageChanges, Status, SystemConfig, SystemId, TableVersion, TxnId,
+    TxnReply,
 };
 
 use crate::build::{DeviceProfile, PlannedFlow};
@@ -83,6 +84,8 @@ pub enum ClientRequest {
     SetRoles(RoleChanges),
     /// `SetSystemConfig` ([ROUTE-67]).
     SetSystemConfig(SystemConfig),
+    /// `SetRoutePolicy` ([ROUTE-82]).
+    SetRoutePolicy(RoutePolicy),
     /// `AdoptRequest` ([DISC-18]): the caller runs the adoption steps when
     /// [`MasterAction::Adopt`] comes.
     Adopt {
@@ -347,6 +350,7 @@ struct Plan {
     changes: Changes,
     routes: RouteSet,
     config: SystemConfig,
+    route_policy: RoutePolicy,
     next_flow_id: FlowId,
     budget: Option<u32>,
     test_flows: BTreeSet<FlowId>,
@@ -361,6 +365,7 @@ struct PlanInput {
     routes: RouteSet,
     hosts: BTreeMap<EndpointId, DeviceId>,
     config: SystemConfig,
+    route_policy: RoutePolicy,
     extra: Changes,
     next_flow_id: FlowId,
     test_flows: TestFlows,
@@ -404,6 +409,7 @@ struct Revisions {
     flows: u32,
     telemetry: u32,
     preflight: u32,
+    route_policy: u32,
 }
 
 /// The master: registry, routes, rebuild, reconcile, transactions and
@@ -431,6 +437,9 @@ struct Revisions {
 ///   relocation, the preflight endpoint.
 /// - [ROUTE-64] to [ROUTE-71]: `StatusAck`, liveness, reconcile on Status,
 ///   `SetSystemConfig`, `ResolveEndpoint`, Query, preflight runs.
+/// - [ROUTE-75] to [ROUTE-82]: the route policy: `DENIED` for
+///   `RouteRequest` and `SetActive`, `SetRoutePolicy`, refused routes
+///   removed by the master, the policy in every table.
 /// - [NET-21]: `TxnReply` key 2. [DISC-21] and [DISC-33] on Register.
 /// - [DISC-34]: release. [NET-23], [NET-24]: preflight checks PF-1 to
 ///   PF-8.
@@ -443,6 +452,7 @@ pub struct Master {
     epoch: Epoch,
     stored_epoch: Epoch,
     config: SystemConfig,
+    route_policy: RoutePolicy,
     devices: BTreeMap<DeviceId, Entry>,
     routes: RouteSet,
     next_flow_id: FlowId,
@@ -477,6 +487,7 @@ impl Master {
         let mut table = setup.table;
         table.clock_role.priority1 = ClockRole::PRIORITY1_MASTER;
         let config = table.system_config;
+        let route_policy = table.route_policy.clone();
         let mut own = Entry::new(setup.registration, now.mono);
         own.endpoints = Some(setup.endpoints);
         own.table = Some(table);
@@ -488,6 +499,7 @@ impl Master {
             epoch: setup.epoch,
             stored_epoch: setup.stored_epoch.max(setup.epoch),
             config,
+            route_policy,
             devices: BTreeMap::from([(setup.own, own)]),
             routes: RouteSet::new(),
             next_flow_id: FlowId::MIN,
@@ -523,6 +535,11 @@ impl Master {
     /// Returns the system config.
     pub fn config(&self) -> &SystemConfig {
         &self.config
+    }
+
+    /// Returns the route policy ([ROUTE-75]).
+    pub fn route_policy(&self) -> &RoutePolicy {
+        &self.route_policy
     }
 
     /// Returns the route set.

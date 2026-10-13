@@ -20,8 +20,8 @@ use tunnel_types::{
     DeviceInfo, DeviceRecord, DeviceState, Dscp, EndpointDecl, EndpointId, EndpointKind,
     EndpointRecord, ErrorBody, ErrorBodyCode, FlowRecord, FlowTx, Grandmaster, Interface,
     LatencyClass, LinkState, MulticastRange, PacketTime, PreflightRecord, PreflightResult,
-    PreflightState, PreflightVerdict, Route, RxStats, SampleRate, Status, SystemConfig, SystemId,
-    SystemRecord, TableVersion, TelemetryRecord, TxnId, TxnReply,
+    PreflightState, PreflightVerdict, Route, RoutePolicy, RxStats, SampleRate, Status,
+    SystemConfig, SystemId, SystemRecord, TableVersion, TelemetryRecord, TxnId, TxnReply,
 };
 
 use crate::CliError;
@@ -783,6 +783,49 @@ impl Report for PreflightRecord {
     }
 }
 
+/// JSON: null for no policy, else one object per rule in source order.
+impl ToJson for RoutePolicy {
+    fn to_json(&self) -> Value {
+        match self {
+            Self::Open => Value::Null,
+            Self::Rules(rules) => rules
+                .rules()
+                .map(|(source, grants)| {
+                    json!({
+                        "source": source.to_json(),
+                        "endpoints": grants.endpoints.iter().map(ToJson::to_json).collect::<Value>(),
+                        "devices": grants.devices.iter().map(ToJson::to_json).collect::<Value>(),
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Text: one row per grant.
+fn route_policy(f: &mut Formatter<'_>, policy: &RoutePolicy) -> fmt::Result {
+    let RoutePolicy::Rules(rules) = policy else {
+        return writeln!(f, "no route policy: every route is allowed");
+    };
+    if rules.rules().len() == 0 {
+        return writeln!(f, "route policy with no rules: every route is refused");
+    }
+    let rows = rules.rules().flat_map(|(source, grants)| {
+        let endpoints = grants
+            .endpoints
+            .iter()
+            .map(|sink| ["endpoint".to_owned(), sink.to_string()]);
+        let devices = grants
+            .devices
+            .iter()
+            .map(|device| ["device".to_owned(), device.to_string()]);
+        endpoints
+            .chain(devices)
+            .map(move |[kind, id]| vec![source.to_string(), kind, id])
+    });
+    table(f, &["SOURCE", "GRANT", "SINK OR DEVICE"], rows)
+}
+
 /// The text of an RX flow's margin.
 fn margin(stats: &RxStats) -> String {
     stats
@@ -885,6 +928,7 @@ impl ToJson for QueryValue {
             Self::Flows(records) => records.to_json(),
             Self::Telemetry(records) => records.to_json(),
             Self::Preflight(record) => record.to_json(),
+            Self::RoutePolicy(policy) => policy.to_json(),
         }
     }
 }
@@ -997,6 +1041,7 @@ impl Report for QueryValue {
             Self::Flows(records) => flows(f, records),
             Self::Telemetry(records) => telemetry(f, records),
             Self::Preflight(record) => record.human(f),
+            Self::RoutePolicy(policy) => route_policy(f, policy),
         }
     }
 }

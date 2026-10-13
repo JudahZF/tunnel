@@ -43,7 +43,8 @@ impl Master {
     }
 
     /// Steps 2 to 6 of [ROUTE-22] over all copies: orphan removals,
-    /// corrections and the flow diff of the derived routes. Returns true
+    /// corrections and the flow diff of the derived routes, without those
+    /// that the kept route policy refuses ([ROUTE-80]). Returns true
     /// when a transaction started, and an error when the copies give no
     /// valid plan.
     pub(super) fn resync(
@@ -53,11 +54,16 @@ impl Master {
         origin: Origin,
     ) -> Result<bool, ErrorBody> {
         let config = pairing.system_config.unwrap_or(self.config);
+        let route_policy = pairing
+            .route_policy
+            .clone()
+            .unwrap_or_else(|| self.route_policy.clone());
         let hosts = pairing.hosts.clone();
         let mut routes = pairing.routes();
         routes.retain(|r| {
             hosts.contains_key(&r.source.endpoint) && hosts.contains_key(&r.sink.endpoint)
         });
+        routes.retain_allowed(&route_policy, &hosts);
         let mut extra = pairing.orphan_removals();
         merge(&mut extra, pairing.corrections.clone());
         let next_flow_id = match pairing.highest_flow_id {
@@ -69,6 +75,7 @@ impl Master {
             routes,
             hosts,
             config,
+            route_policy,
             extra,
             next_flow_id,
             test_flows: TestFlows::Keep,
@@ -82,10 +89,12 @@ impl Master {
         }
     }
 
-    /// Takes the routes and config of a plan that needs no transaction.
+    /// Takes the routes, config and route policy of a plan that needs no
+    /// transaction.
     pub(super) fn adopt_without_txn(&mut self, plan: Plan) {
         self.routes = plan.routes;
         self.config = plan.config;
+        self.route_policy = plan.route_policy;
         self.next_flow_id = plan.next_flow_id;
     }
 
@@ -134,6 +143,7 @@ impl Master {
             changes: Changes::from([(device, changes)]),
             routes: self.routes.clone(),
             config: self.config,
+            route_policy: self.route_policy.clone(),
             next_flow_id: self.next_flow_id,
             budget: None,
             test_flows: self.test_flows.clone(),
@@ -327,8 +337,8 @@ impl Master {
 }
 
 /// The changes that make a device's table equal to the master's copy in
-/// flow halves, active endpoints and system config (step 2 of
-/// [ROUTE-28]). A half whose generation cannot follow the device's one
+/// flow halves, active endpoints, system config and route policy (step 2
+/// of [ROUTE-28]). A half whose generation cannot follow the device's one
 /// ([ROUTE-52] row 6) is removed and put again.
 fn sync_changes(copy: &DeviceTable, read: &DeviceTable) -> DeviceChanges {
     let mut changes = DeviceChanges::default();
@@ -387,6 +397,9 @@ fn sync_changes(copy: &DeviceTable, read: &DeviceTable) -> DeviceChanges {
     }
     if copy.system_config != read.system_config {
         changes.system_config = Some(copy.system_config);
+    }
+    if copy.route_policy != read.route_policy {
+        changes.route_policy = Some(copy.route_policy.clone());
     }
     changes
 }

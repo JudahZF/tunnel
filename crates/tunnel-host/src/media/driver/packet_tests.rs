@@ -11,7 +11,7 @@ use tunnel_ptp::FrequencyAdjust;
 use tunnel_types::{
     ChannelRef, ClockRole, DeviceCounters, DeviceId, DeviceTable, Dscp, EndpointDecl, EndpointId,
     EndpointKind, FlowId, FlowRx, Generation, Instant, Interface, MediaTime, PacketTime, Path,
-    PtpTimestamp, RxMap, RxStats, SampleRate, SystemConfig, TableVersion,
+    PtpTimestamp, RoutePolicy, RxMap, RxStats, SampleRate, SystemConfig, TableVersion,
 };
 
 use super::MediaDriver;
@@ -181,6 +181,7 @@ fn table(rx: Vec<FlowRx>) -> DeviceTable {
             priority2: ClockRole::PRIORITY2_DEFAULT,
         },
         system_config: SystemConfig::defaults(RATE),
+        route_policy: RoutePolicy::Open,
     }
 }
 

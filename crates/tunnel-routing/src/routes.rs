@@ -3,7 +3,8 @@
 use alloc::collections::BTreeMap;
 
 use tunnel_types::{
-    ChannelRef, EndpointDecl, EndpointId, EndpointKind, Route, RouteOp, RouteOpKind,
+    ChannelRef, DeviceId, EndpointDecl, EndpointId, EndpointKind, Route, RouteOp, RouteOpKind,
+    RoutePolicy,
 };
 
 use crate::build::PlanError;
@@ -118,6 +119,20 @@ impl RouteSet {
             keep(&Route {
                 source: *source,
                 sink: *sink,
+            })
+        });
+    }
+
+    /// Removes the routes that `policy` refuses, with `hosts` as the active
+    /// host of each endpoint: [ROUTE-80]. A route whose sink has no host is
+    /// refused by a policy with rules.
+    pub fn retain_allowed(&mut self, policy: &RoutePolicy, hosts: &BTreeMap<EndpointId, DeviceId>) {
+        if policy.is_open() {
+            return;
+        }
+        self.retain(|route| {
+            hosts.get(&route.sink.endpoint).is_some_and(|host| {
+                policy.allows(route.source.endpoint, route.sink.endpoint, *host)
             })
         });
     }
