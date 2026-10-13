@@ -2,7 +2,8 @@
 // Media loop: MAC RX media lane -> tunnel_net_rx -> UDP payload ->
 // tunnel_net_tx -> MAC TX media input. Configuration ports pass through.
 module tunnel_mac_test #(
-    parameter integer TS_DEPTH = 4
+    parameter integer TS_DEPTH = 4,
+    parameter integer TXC_SHIFT_NS = 2
 ) (
     input wire clk, txc_clk, rst,
     input wire rgmii_rxc,
@@ -70,7 +71,7 @@ module tunnel_mac_test #(
     wire media_tx_valid, media_tx_ready, media_tx_last, media_tx_abort;
     wire [7:0] media_tx_data;
 
-    tunnel_rgmii_mac #(.TS_DEPTH(TS_DEPTH), .USE_IDELAY(1)) dut (
+    tunnel_rgmii_mac #(.TS_DEPTH(TS_DEPTH), .TXC_SHIFT_NS(TXC_SHIFT_NS), .USE_IDELAY(1)) dut (
         .clk(clk), .txc_clk(txc_clk), .rst(rst),
         .rgmii_rxc(rgmii_rxc), .rgmii_rxd(rgmii_rxd), .rgmii_rx_ctl(rgmii_rx_ctl),
         .rgmii_txc(rgmii_txc), .rgmii_txd(rgmii_txd), .rgmii_tx_ctl(rgmii_tx_ctl),

@@ -31,11 +31,16 @@ using Bytes = std::vector<uint8_t>;
 constexpr int64_t FS_PER_NS = 1000000;
 constexpr int64_t SYS_PERIOD = 8 * FS_PER_NS;
 constexpr int64_t SYS_PHASE = 3 * FS_PER_NS;
-constexpr int64_t TXC_SHIFT = 2 * FS_PER_NS;
+#ifndef TEST_TXC_SHIFT_NS
+#error "TEST_TXC_SHIFT_NS must match the tunnel_mac TXC_SHIFT_NS build parameter"
+#endif
+// TXC is TXC_SHIFT_NS after the data launch edge: 2 for a PHY without TX delay,
+// 0 for a PHY with TX delay on (DP83867 on Qubit 2).
+constexpr int64_t TXC_SHIFT = TEST_TXC_SHIFT_NS * FS_PER_NS;
 constexpr int64_t RX_DATA_LEAD = 2 * FS_PER_NS;
 constexpr int64_t NEVER = std::numeric_limits<int64_t>::max();
 constexpr int RX_PIPELINE_NS = 52;
-constexpr int TX_PIPELINE_NS = 10;
+constexpr int TX_PIPELINE_NS = 8 + TEST_TXC_SHIFT_NS;
 constexpr int TS_DEPTH = 4;
 constexpr u128 Q32 = static_cast<u128>(1) << 32;
 constexpr uint64_t NS_PER_SECOND = 1000000000ULL;
@@ -569,7 +574,7 @@ public:
     }
     u128 expected_tx(int64_t t_ref, int latency_ns, int64_t* ideal_error = nullptr) const {
         const int64_t launch = t_ref - TX_PIPELINE_NS * FS_PER_NS - SYS_PHASE;
-        check(launch % SYS_PERIOD == 0, "TX reference edge is not 10 ns after a system edge");
+        check(launch % SYS_PERIOD == 0, "TX reference edge is not TX_PIPELINE_NS after a system edge");
         u128 value = timeline.at_edge(launch / SYS_PERIOD) + static_cast<u128>(TX_PIPELINE_NS + latency_ns) * Q32;
         if (mutation_ == "tx-timestamp") value += Q32;
         if (ideal_error) {

@@ -94,35 +94,40 @@ def main() -> None:
     frozen_inputs = frozen()
     sources = [Path(__file__).resolve(), STRICT_CPP, *RTL, QUEUE, *ADAPTERS, *TESTS]
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
-    build = output / "obj"
-    run([verilator, "--cc", "--exe", "--build", "--assert", "-Wall", "-MAKEFLAGS", "-B",
-         "--top-module", "tunnel_mac_test", "--Mdir", str(build), "-j", str(args.jobs), "-GTS_DEPTH=4",
-         "-CFLAGS", "-std=c++20 -O2 -Wall -Wextra -Werror",
-         str(TESTS[0]), *map(str, RTL), str(QUEUE), *map(str, ADAPTERS), str(TESTS[1]), str(TESTS[2])],
-        output / "build.log")
-    strict = [sys.executable, str(STRICT_CPP), str(TESTS[2]), "--build", str(build)]
-    run(strict, output / "strict-cpp.log")
-    binary = build / "Vtunnel_mac_test"
-    log = run([str(binary)], output / "run.log")
-    observed = counts(log)
-    if "PASS mac " not in log:
-        raise RuntimeError("driver exited zero without its PASS report")
-    for key, value in EXPECTED.items():
-        if observed.get(key) != value:
-            raise RuntimeError(f"incomplete run: {key} expected={value} actual={observed.get(key)}")
-    if not (-4_050_000 < observed["rx_min_fs"] and observed["rx_max_fs"] <= 4_050_000 and
-            -50_000 < observed["tx_min_fs"] and observed["tx_max_fs"] < 50_000):
-        raise RuntimeError("timestamp error outside the documented bounds")
-    if observed["rx_second_borrows"] == 0 or observed["tx_second_carries"] == 0:
-        raise RuntimeError("second-boundary compensation not exercised")
-    print(log, end="", flush=True)
-    for mutation, reason in MUTATIONS.items():
-        result = subprocess.run([str(binary), mutation], cwd=ROOT, env=ENV, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        (output / f"mutation-{mutation}.log").write_text(result.stdout)
-        if result.returncode != 1 or "FAIL " not in result.stdout or reason not in result.stdout:
-            raise RuntimeError(f"driver accepted mutation {mutation}: {result.stdout}")
-    print(f"PASS driver self-check: {len(MUTATIONS)} expectation mutations rejected", flush=True)
+    runs = {}
+    for shift in (2, 0):  # 2: PHY without TX delay; 0: PHY TX delay on (Qubit 2 DP83867)
+        build = output / f"obj-txc{shift}"
+        run([verilator, "--cc", "--exe", "--build", "--assert", "-Wall", "-MAKEFLAGS", "-B",
+             "--top-module", "tunnel_mac_test", "--Mdir", str(build), "-j", str(args.jobs), "-GTS_DEPTH=4",
+             f"-GTXC_SHIFT_NS={shift}",
+             "-CFLAGS", f"-std=c++20 -O2 -Wall -Wextra -Werror -DTEST_TXC_SHIFT_NS={shift}",
+             str(TESTS[0]), *map(str, RTL), str(QUEUE), *map(str, ADAPTERS), str(TESTS[1]), str(TESTS[2])],
+            output / f"build-txc{shift}.log")
+        strict = [sys.executable, str(STRICT_CPP), str(TESTS[2]), "--build", str(build),
+                  "--define", f"TEST_TXC_SHIFT_NS={shift}"]
+        run(strict, output / f"strict-cpp-txc{shift}.log")
+        binary = build / "Vtunnel_mac_test"
+        log = run([str(binary)], output / f"run-txc{shift}.log")
+        observed = counts(log)
+        if "PASS mac " not in log:
+            raise RuntimeError("driver exited zero without its PASS report")
+        for key, value in EXPECTED.items():
+            if observed.get(key) != value:
+                raise RuntimeError(f"incomplete run (TXC {shift} ns): {key} expected={value} actual={observed.get(key)}")
+        if not (-4_050_000 < observed["rx_min_fs"] and observed["rx_max_fs"] <= 4_050_000 and
+                -50_000 < observed["tx_min_fs"] and observed["tx_max_fs"] < 50_000):
+            raise RuntimeError("timestamp error outside the documented bounds")
+        if observed["rx_second_borrows"] == 0 or observed["tx_second_carries"] == 0:
+            raise RuntimeError("second-boundary compensation not exercised")
+        print(log, end="", flush=True)
+        for mutation, reason in MUTATIONS.items():
+            result = subprocess.run([str(binary), mutation], cwd=ROOT, env=ENV, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            (output / f"mutation-txc{shift}-{mutation}.log").write_text(result.stdout)
+            if result.returncode != 1 or "FAIL " not in result.stdout or reason not in result.stdout:
+                raise RuntimeError(f"driver accepted mutation {mutation} (TXC {shift} ns): {result.stdout}")
+        print(f"PASS driver self-check (TXC {shift} ns): {len(MUTATIONS)} expectation mutations rejected", flush=True)
+        runs[f"txc_shift_{shift}ns"] = observed
     memories = synthesis(output)
     for source, digest in hashes.items():
         if hashlib.sha256((ROOT / source).read_bytes()).hexdigest() != digest:
@@ -132,7 +137,7 @@ def main() -> None:
                                          stdout=subprocess.PIPE).stdout.strip()}
     (output / "results.json").write_text(json.dumps({
         "pass": True, "status": "passed", "inputs_frozen": True, "frozen_sources_sha256": frozen_inputs,
-        "counts": observed, "expected": EXPECTED, "mutations_rejected": sorted(MUTATIONS),
+        "runs": runs, "expected": EXPECTED, "mutations_rejected": sorted(MUTATIONS),
         "synthesis": {"check": "yosys check -assert on tunnel_mac", "memories": memories},
         "compiler": "Verilator --assert -Wall; C++20 -O2 -Wall -Wextra -Werror, plus strict_cpp.py",
         "tools": tools, "sources_sha256": hashes,
