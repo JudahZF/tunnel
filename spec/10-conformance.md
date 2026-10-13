@@ -317,6 +317,11 @@ Procedure: an emulated device declares a new endpoint, and a second device decla
 Pass: the DUT makes the device with the lower device ID active, in a transaction. On the withdrawal it removes the routes that no longer fit, and it does not move the endpoint to the other device by itself.
 Covers: 05: endpoints and relocation.
 
+**CT-ROUTE-17 Route policy.** Applies: mc. Network: N2.
+Procedure: the DUT is master of emulated devices with routes from source endpoints S1 and S2 to sinks on devices D1 and D2, and no route policy. (a) A client adds a route; a client reads Query kind route-policy. (b) A client sends SetRoutePolicy with a rule that grants S1 to the sinks of D1 by device ID, and no rule for S2. (c) A client asks for a route from S1 to a sink of D2, then for a route from S1 to a sink of D1. (d) A client sends SetActive to move a routed sink of D1 to D2, which declares it. (e) A client sends SetRoutePolicy with a policy that is out of order, one with 257 rules, and the same policy again. (f) The DUT hands over the master role to an emulated device, which hands it back after its rebuild; then every device restarts. (g) A client sends SetRoutePolicy with null.
+Pass: (a) TxnReply, and null. (b) one transaction writes `[7, route-policy]` to every device and removes the flows of every route that the policy refuses, at the same T. Query routes then lists only the routes from S1 to D1. (c) `DENIED`, then TxnReply. (d) `DENIED`, and nothing changes. (e) `MALFORMED`, `TOO_LARGE`, and TxnReply `{0: 0, 1: 0}`. (f) each device table holds the policy; after each rebuild, Query kind route-policy returns it unchanged and (c) gives the same results. (g) one transaction writes `[7, null]`; then routes from S2 are allowed again.
+Covers: 05: route policy (section 8.6), SetRoutePolicy, rebuild, persistence; 04: `DENIED`.
+
 ### 3.6 Discovery and adoption (06)
 
 **CT-DISC-01 mDNS.** Applies: all. Network: N2.

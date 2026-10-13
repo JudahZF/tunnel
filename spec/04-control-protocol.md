@@ -223,6 +223,7 @@ Auth column: **P** pre-adoption (null system, no tag), **T** tagged, **M** maste
 | 69 | CommitAck | response | device → master | T | | | | 05 |
 | 70 | Cancel | request | master → device | M | Ack, Error | short | yes | 05 |
 | 71 | ReadTable | request | master → device | M | Chunk, Error | short | no | 05 |
+| 95 | SetRoutePolicy | request | client → master | R | TxnReply, Error | long | yes | 05 |
 | 96 | RouteRequest | request | client → master | R | TxnReply, Error | long | yes | 05 |
 | 97 | TxnReply | response | master → client | T | | | | 05 |
 | 98 | SetActive | request | client → master | R | TxnReply, Error | long | yes | 05 |
@@ -233,7 +234,7 @@ Auth column: **P** pre-adoption (null system, no tag), **T** tagged, **M** maste
 | 103 | ResolveReply | response | master → requester | T | | | | 05 |
 | 104 | RunPreflight | request | client → master | R | Ack, Error | short | yes | 05, 08 |
 
-Types 4 to 15, 29 to 63, 72 to 95 and 105 to 65535 are reserved.
+Types 4 to 15, 29 to 63, 72 to 94 and 105 to 65535 are reserved. SetRoutePolicy takes type 95, below the other client requests, because a v0 test vector uses type 105 as an unknown type.
 
 **[CTL-36]** A receiver MUST reply `UNKNOWN_TYPE` to a request with a reserved or unknown type that passes steps 1 to 8 of section 4.
 
@@ -271,6 +272,7 @@ Types 4 to 15, 29 to 63, 72 to 95 and 105 to 65535 are reserved.
 | 25 | `NOT_LOCAL` | The request is allowed only from the same host. |
 | 26 | `TIMEOUT` | A device that the master needed did not respond. Key 2 names it. |
 | 27 | `INTERNAL` | Any other failure. |
+| 28 | `DENIED` | The route policy refuses a route ([05-authority-and-routing.md](05-authority-and-routing.md) ROUTE-79). |
 
 **[CTL-38]** When the master fails a client request because of a device, it MUST put that device ID in key 2 and the device's error code in key 0 (or `TIMEOUT`).
 
@@ -347,7 +349,8 @@ Each entry gives the body rule in [cddl/control.cddl](cddl/control.cddl) and the
 | SetActive | `set-active` | Make a device the active host of an endpoint. |
 | SetRoles | `set-roles` | Hand over the master role, name the backup, set priority2. |
 | SetSystemConfig | `set-system-config` | Replace the system configuration. |
-| Query | `query` | Chunked read of system, devices, endpoints, routes, flows, telemetry or preflight results. |
+| SetRoutePolicy | `set-route-policy` | Replace the route policy, or remove it (05 section 8.6). |
+| Query | `query` | Chunked read of system, devices, endpoints, routes, flows, telemetry, preflight results or the route policy. |
 | ResolveEndpoint | `resolve-endpoint` | Find the active host and product channel address of an endpoint. Used by [07-product-channel.md](07-product-channel.md). |
 | ResolveReply | `resolve-reply` | Active host device ID and product channel addresses. |
 | RunPreflight | `run-preflight` | Start a network preflight run ([08-network.md](08-network.md) section 10). |
