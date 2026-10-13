@@ -27,7 +27,8 @@ record; a lost record is counted.
   destination port 319, versionPTP 2, messageType 0..3. Two-step only: the
   MAC does not rewrite Sync or correctionField. A hardware-class master may
   use two-step (TIME-10).
-- No MDIO master, no ARP, no IGMP. The PS owns these.
+- No ARP and no IGMP in the PL: Linux does them on the TAP interface of
+  the PS driver ("PS driver"). The MDIO master is `../mdio`.
 
 ## Structure
 
@@ -44,7 +45,10 @@ record; a lost record is counted.
 | `rtl/tunnel_mac_parse.sv` | Streaming header classifier (media, PTP event, PTP identity) |
 | `rtl/tunnel_mac_time_offset.sv` | Captured PTP time ± compensation, with second borrow/carry |
 | `rtl/tunnel_mac_crc.sv` | IEEE 802.3 CRC-32 byte step |
+| `rtl/tunnel_mac_frame_port.sv` | PS frame port: the PS streams through two 1536-byte AXI4-Lite windows, no DMA |
 | `tests/` | Verilator bench, RGMII PHY model, primitive models, strict runner |
+| `tests/cosim/` | Co-simulation of the Rust PS driver with this RTL, the frame port and `../mdio` |
+| `tools/latency_calibration.py`, `CALIBRATION.md` | RX/TX latency calibration procedure and its computation |
 | `vivado/` | Qubit 2 timing harness, RGMII constraints (`tunnel_rgmii.tcl`), board pin map, implementation script and runner |
 | `evidence/` | Results and cited reports from the runs below |
 
@@ -142,8 +146,10 @@ runs below (`evidence/`).
 | PHY RX delay | **Off.** RGMIICTL (0x0032, extended register) bit 0 RGMII_RX_CLK_DELAY = 0. The data sheet default is 1, so the PS writes it over MDIO after each PHY reset. RX data then arrive edge-aligned (TskewT ±0.5 ns). |
 | PHY TX delay | **On, 2.00 ns.** RGMIICTL bit 1 RGMII_TX_CLK_DELAY = 1 (default); RGMIIDCTL (0x0086) bits 7:4 RGMII_TX_DELAY_CTRL = 0111 (2.00 ns). Write it rather than trusting the strap value. |
 | FPGA settings | `tunnel_rgmii_mac` with `TXC_SHIFT_NS=0`, `txc_clk` = `clk`, `RXC_DELAY_TAPS=6`, `RXD_DELAY_TAPS=0`. Tap 6 is inside the RX window of both ports on -2 (2..14) and on -1 (2..8). |
-| PHY link | Advertise 1000BASE-T full duplex only. The VQFN-48 strap (ANEG_SEL) can only restrict to 100/1000, so the PS clears the 10/100 advertisement over MDIO. EEE off, PAUSE not advertised. |
-| Calibration start values | RX latency register 288 ns, TX latency register 88 ns (DP83867 typical TRXLAT/TTXLAT, section 6.9). Measure them on the board; the board plan notes that the DP83867 RX SFD position varies ±8 ns between link-ups. |
+| PHY link | Advertise 1000BASE-T full duplex only. The VQFN-48 strap (ANEG_SEL) can only restrict to 100/1000, so the PS clears the 10/100 advertisement over MDIO. PAUSE not advertised. EEE: the DP83867IR has none (SNLS484J has no EEE registers; its MMD access takes DEVAD 31 only), so nothing is written. |
+| SFD variation | Write SYNC_FIFO_CTRL (0x00E9, extended) = 0xDF22 before the link; after each 1000 Mb/s link-up read SKEW_FIFO (0x0055): count × 8 ns, bits 7:4 as 1000BASE-T leader, 3:0 as follower (STS1 0x000A bit 14), section 7.3.2.1. The PS adds it to the RX latency register. |
+| Calibration start values | RX latency register 288 ns, TX latency register 88 ns (DP83867 typical TRXLAT/TTXLAT, section 6.9). Not measured. Procedure and tool: `CALIBRATION.md`. |
+| MDIO | One bus for both PHYs (MDC T20, MDIO U20, different PHY addresses), `../mdio/rtl/tunnel_mdio.sv` with PHY A/B reset E18/T14 and interrupt E19/T15. MDC 2.5 MHz after reset. |
 | PCB | RGMII windows above exclude trace skew. Match each port's RXD/RX_CTL to RXC and TXD/TX_CTL to TXC; the remaining budget is the slack below (0.13 ns TX setup is the tightest). |
 
 Why this mode: with the PHY TX delay off, the DP83867 needs TXC 1.0 to 2.6 ns
@@ -176,9 +182,9 @@ and 1.5 ns give 5 and 4 data taps on -2 and none on -1.
    (reason 1). Other frames are discarded here. Arrival = RX timestamp.
 5. PS lane: a 4 KiB store-and-forward buffer. Only good non-media frames are
    committed; a frame that does not fit is dropped whole and counted. The PS
-   reads whole frames on `m_axis_rx`; a DMA (for example AXI DMA S2MM through
-   a width converter) attaches here, and the Linux bridge for non-media
-   traffic attaches to that DMA later.
+   reads whole frames on `m_axis_rx` through `tunnel_mac_frame_port` ("PS
+   driver"). A DMA could replace the frame port later if non-media traffic
+   needs more throughput.
 
 ## Transmit
 
@@ -388,6 +394,9 @@ input or a source changed during the run fails. With `--vivado` it also runs
 `vivado/run.py` on `--mac-part` (default xc7z020clg400-2, the Qubit 2
 grade) and requires non-negative WNS and WHS in the recommended
 configuration.
+It also runs `tests/cosim/run.py` (step `mac-ps-driver-cosim`), the MDIO
+bench `../mdio/tests/run.py` (step `mdio-master-and-phy-model`) and the
+calibration tool self-test (step `mac-latency-calibration-tool`).
 
 **PTP time source.** One clock domain: `tunnel_disciplined_clock` runs on
 the MAC `clk` with `REF_HZ=125000000` and feeds the MAC time inputs
@@ -400,22 +409,88 @@ module was restructured for 125 MHz with unchanged behaviour
 
 **Qubit 2 board.** See "Qubit 2 board constraints". Instantiate
 `tunnel_rgmii_mac` once per port with its own `IODELAY_GROUP`; set `path` per
-port for A/B. MDC/MDIO for the data PHYs (T20/U20 in the board plan) needs
-an MDIO master on the PS (EMIO GPIO in the board plan); it is not part of
-this work.
+port for A/B. Per port, connect a `tunnel_mac_frame_port` to the MAC's
+`m_axis_rx_*`/`s_axis_tx_*`, its `mac_irq` to the MAC's `irq`, and the same
+`clk` and `rst`. One `tunnel_mdio` (`../mdio`) drives MDC/MDIO for both
+PHYs and their reset pins. No port of `tunnel_mac` or `tunnel_rgmii_mac`
+changed.
 
-**PS side.** AXI4-Lite and both streams are in the `clk` domain. A Linux
-driver needs: an AXI clock converter or a 125 MHz GP interconnect, AXI DMA
-(with an 8-to-32-bit stream width converter) for `m_axis_rx`/`s_axis_tx`,
-the timestamp queue reads and pops, and an interrupt from `irq`.
+**PS side.** AXI4-Lite and both streams are in the `clk` domain: use an AXI
+clock converter or a 125 MHz GP interconnect. Linux sees each block through
+`generic-uio`; the driver expects these device-tree names:
+
+| UIO name | map0 | map1 | Interrupt |
+| --- | --- | --- | --- |
+| `tunnel-mac-a`, `tunnel-mac-b` | `tunnel_mac` (4 KiB) | `tunnel_mac_frame_port` (4 KiB) | the frame port's `irq` (level) |
+| `tunnel-mdio` | `tunnel_mdio` (4 KiB) | — | none |
+
+## PS driver
+
+The PS software is in `crates/tunnel-host/src/mac` (Rust, UIO through
+`tunnel_os::uio`):
+
+- `device`: one port. It checks both blocks' ID and ABI, writes the
+  latency registers and enables RX, TX, both timestamp queues and the
+  interrupts. It reads held frames from the frame port, sends frames, and
+  pops timestamp records.
+- `matcher`: matches each record with its frame by cookie (the frame port
+  reports the same index), then checks messageType, sequenceId,
+  sourcePortIdentity, path and class. Every event frame without a record,
+  record without a frame or field mismatch is counted; the MAC's own lost
+  and flushed counters are read too. The PTP event rule on frames
+  (`frame::event_key`) is the rule of `tunnel_mac_parse`.
+- `bridge`: moves non-media frames between the frame port and a Linux TAP
+  interface (`tunnel_os::tap`) and publishes timestamps into the table that
+  the PTP driver reads (`tunnel_host::ptp::hardware`). TAP, not a raw-socket
+  bridge: the PL MAC has no kernel netdev for a raw socket to attach to,
+  and a TAP lets the kernel do ARP, IGMP and ICMP while the existing UDP
+  sockets work unchanged. The TAP carrier follows the PHY link.
+- `phy` and `mdio`: the sans-IO DP83867 bring-up ("Qubit 2 board
+  constraints") and its `tunnel_mdio` backend. It configures again after
+  every PHY reset (it checks ANAR on each 100 ms poll: every reset kind
+  restores it).
+
+Order rules, both needed by the clock state machine: an RX timestamp is in
+the table before its frame reaches Linux (the MAC queues the record when it
+commits the frame), and a `Delay_Req`'s TX timestamp is published before
+the `Delay_Resp` can reach Linux (the bridge drains TX records first; the
+PTP driver takes TX timestamps before it reads each datagram).
+
+The hardware-class PTP driver then uses only MAC timestamps: no fallback to
+software timestamps. The clock actions go to the fabric clock through
+`FabricClock`, whose board implementation (the register bridge to
+`tunnel_disciplined_clock`) belongs to the Qubit 2 shell and does not exist
+yet.
+
+Verification without hardware:
+
+```sh
+nix develop --command python3 fpga/mac/tests/cosim/run.py --output /tmp/tunnel-mac-cosim
+```
+
+The Verilated `tunnel_rgmii_mac` (Qubit 2 settings), frame port and
+`tunnel_mdio`, with two DP83867 MDIO models, run as a server; the Rust test
+`crates/tunnel-host/tests/mac_cosim.rs` drives them through the real
+driver, bridge, matchers and bring-up. Result on 13 October 2026: 18 RX
+frames byte-exact to Linux, 9 RX timestamps at −0.512 to +3.783 ns from
+the pin time (inside (−4, +4] ns plus the nanosecond truncation), 4 TX
+frames and 2 TX timestamps exact, a 10-frame burst into the 4-record queue
+with 6 records lost and counted by both the MAC and the matcher while all
+10 frames reach Linux; both PHYs configured and linked with their SFD
+variation (16 and 24 ns), a PHY-made global reset found and repaired; no
+AXI SLVERR, MDIO contention or early MDIO frame. Two pin-time mutations
+fail the Rust checks. Yosys `check -assert` passes on the frame port (two
+384 × 32 RAMs). The Rust unit and model tests (`tests/phy.rs`,
+`tests/ptp_hardware.rs`) cover the rest without RTL.
 
 ## Not verified here
 
 Simulation and harness timing are not board qualification. Still needed:
 PCB trace skew and IBIS simulation of the RGMII nets, board timing with the
-real PS and the processing logic, a KSZ9131RNX (second source) constraint
-set, an MDIO master and the PHY register writes above,
-a DMA and Linux driver for the PS streams and timestamp queues, link-down
-behavior on real hardware, RX/TX latency calibration against a reference,
-PTP accuracy under load, and the PROF-41 latency measurement. No hardware
-was accessed.
+real PS and the processing logic (including the frame port and
+`tunnel_mdio`), a KSZ9131RNX (second source) constraint set, the PHY
+bring-up on real DP83867 silicon, the UIO/TAP driver on the board's Linux
+(the co-simulation uses a pipe and a fake TAP), the fabric clock register
+bridge, link-down behavior on real hardware, RX/TX latency calibration
+against a reference (`CALIBRATION.md`), PTP accuracy under load, and the
+PROF-41 latency measurement. No hardware was accessed.

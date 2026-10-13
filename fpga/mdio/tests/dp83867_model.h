@@ -6,6 +6,7 @@
 //   software reset BMCR[15] (registers 0x00..0x0F), global software reset
 //   CTRL[15] (all registers), software restart CTRL[14] (no register change);
 // - section 6.7: no MDIO access for 195 us after reset (T1);
+// - section 7.3.2.1: SFD variation reported in SKEW_FIFO 0x0055 per link;
 // - section 8: reset values below (RGZ column, default straps).
 // Registers that are not listed read 0. A write to one is counted, so a test
 // can require none. Link negotiation is instant and happens only on cable up,
@@ -54,14 +55,19 @@ inline std::map<unsigned, Field> extended_fields(uint16_t rgmiidctl) {
         {0x0031, {0x1090, 0x0181}},  // CFG4
         {0x0032, {0x00d3, 0x00fb}},  // RGMIICTL: RGMII on, TX and RX clock delay on
         {0x0033, {0x0000, 0x0010}},  // RGMIICTL2
+        {0x0055, {0x0000, 0x0000}},  // SKEW_FIFO (live)
         {0x0086, {rgmiidctl, 0x00ff}},  // RGMIIDCTL
+        {0x00e9, {0x9f22, 0xffff}},  // SYNC_FIFO_CTRL
     };
 }
 
 // Abilities of the link partner, as ANLPAR/STS1 report them.
+// leader: the local PHY resolves to 1000BASE-T leader (STS1 bit 14);
+// skew: SKEW_FIFO of the link (CH_B 7:4, CH_A 3:0).
 struct Partner {
     bool fd1000 = true, hd1000 = false, fd100 = true, hd100 = true, fd10 = true, hd10 = true;
-    bool pause = true;
+    bool pause = true, leader = false;
+    uint16_t skew = 0;
 };
 
 enum class Speed { none, s10, s100, s1000 };
@@ -190,6 +196,10 @@ public:
     Speed speed() const { return speed_; }
     bool full_duplex() const { return full_duplex_; }
     bool link() const { return speed_ != Speed::none; }
+
+    // A reset that the PHY makes without the station: IEEE (BMCR[15]) or
+    // global (CTRL[15]), as a glitch would.
+    void software_reset(bool global) { write_register(global ? 0x1f : 0x00, 0x8000); }
 
     // ---- Direct access for checks ----
     uint16_t basic(unsigned reg) const {
@@ -352,6 +362,7 @@ private:
         basic_[0x05] = 0;
         basic_[0x0a] = 0;
         basic_[0x11] = 0x0002;
+        extended_[0x55] = 0;
         const uint16_t bmcr = basic_[0x00], anar = basic_[0x04], cfg1 = basic_[0x09];
         if (cable_ && !in_reset_ && (bmcr & 0x1000)) {
             ++negotiations;
@@ -368,6 +379,10 @@ private:
             basic_[0x0a] = static_cast<uint16_t>((p.fd1000 ? 0x0800 : 0) | (p.hd1000 ? 0x0400 : 0));
         }
         if (speed_ != Speed::none) {
+            if (speed_ == Speed::s1000) {
+                if (partner_.leader) basic_[0x0a] |= 0x4000;
+                extended_[0x55] = partner_.skew;
+            }
             const uint16_t code = speed_ == Speed::s1000 ? 2 : (speed_ == Speed::s100 ? 1 : 0);
             basic_[0x11] = static_cast<uint16_t>((code << 14) | (full_duplex_ ? 0x2000 : 0) | 0x0800 |
                                                  0x0400 | 0x0002);
