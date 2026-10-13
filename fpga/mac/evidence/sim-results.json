@@ -1,0 +1,112 @@
+{
+  "pass": true,
+  "counts": {
+    "scenarios": 17,
+    "rx_frames": 535,
+    "ps_frames": 449,
+    "ps_bytes": 177758,
+    "tx_frames": 144,
+    "tx_bytes": 74433,
+    "rx_timestamps": 112,
+    "tx_timestamps": 18,
+    "media_payloads": 68,
+    "ts_drops": 5,
+    "counter_checks": 41,
+    "cycles": 508575,
+    "rx_symbols": 417589,
+    "rx_min_fs": -3972963,
+    "rx_max_fs": 3956622,
+    "tx_min_fs": -2000,
+    "tx_max_fs": 0,
+    "rx_second_borrows": 8,
+    "tx_second_carries": 4
+  },
+  "expected": {
+    "scenarios": 17,
+    "rx_frames": 535,
+    "ps_frames": 449,
+    "ps_bytes": 177758,
+    "tx_frames": 144,
+    "tx_bytes": 74433,
+    "rx_timestamps": 112,
+    "tx_timestamps": 18,
+    "media_payloads": 68,
+    "ts_drops": 5,
+    "counter_checks": 41
+  },
+  "mutations_rejected": [
+    "frame-byte",
+    "rx-timestamp",
+    "tx-timestamp"
+  ],
+  "synthesis": {
+    "check": "yosys check -assert on tunnel_mac",
+    "memories": {
+      "tunnel_mac_tx.ps_ram": {
+        "SIZE": 4096,
+        "WIDTH": 9,
+        "RD_PORTS": 1,
+        "WR_PORTS": 1
+      },
+      "tunnel_mac_rx.decisions": {
+        "SIZE": 4,
+        "WIDTH": 114,
+        "RD_PORTS": 1,
+        "WR_PORTS": 1
+      },
+      "tunnel_mac_rx.lane": {
+        "SIZE": 64,
+        "WIDTH": 10,
+        "RD_PORTS": 1,
+        "WR_PORTS": 1
+      },
+      "tunnel_mac_rx.ps_ram": {
+        "SIZE": 4096,
+        "WIDTH": 9,
+        "RD_PORTS": 1,
+        "WR_PORTS": 1
+      },
+      "tunnel_mac_cdc_fifo.memory": {
+        "SIZE": 16,
+        "WIDTH": 10,
+        "RD_PORTS": 1,
+        "WR_PORTS": 1
+      },
+      "tunnel_timestamp_queue.memory": {
+        "SIZE": 16,
+        "WIDTH": 374,
+        "RD_PORTS": 1,
+        "WR_PORTS": 1
+      }
+    }
+  },
+  "compiler": "Verilator --assert -Wall; C++20 -O2 -Wall -Wextra -Werror, plus strict_cpp.py",
+  "tools": {
+    "verilator": "Verilator 5.052 2026-09-05 rev v5.052"
+  },
+  "sources_sha256": {
+    "fpga/mac/tests/run.py": "7b1b669a0eb6da6466bcf705e4f8ab151d90ba73d518e0210fe7465ec4cb9dc1",
+    "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea",
+    "fpga/mac/rtl/tunnel_mac.sv": "a4714b7f037e0e2845d29072a28df8b10609a75a6a428cfc6be5f197a8311f78",
+    "fpga/mac/rtl/tunnel_mac_cdc_fifo.sv": "b6bacf0e7c3dcf27a14d6805328d978ce978e6ad1291da887d6159a5d24a5293",
+    "fpga/mac/rtl/tunnel_mac_crc.sv": "edb4685e8f0127fb2cee402f26396369bde17a834e72f2b8ffacb630459d206d",
+    "fpga/mac/rtl/tunnel_mac_parse.sv": "7d08e9d06ff6039ce6a57bfecd7201d3e91034dadf4355a81368e9b4fb94a9a2",
+    "fpga/mac/rtl/tunnel_mac_rx.sv": "ac332069a3d6c58470ad9bab812f14b3861d9e5ae4e7128d1a2002b126d5a1c6",
+    "fpga/mac/rtl/tunnel_mac_rx_front.sv": "398bf5fdff54d2ae4739b1a2a9d14a56474a211d592289404ce1b1085dfc04d3",
+    "fpga/mac/rtl/tunnel_mac_time_offset.sv": "e2dfb72b5d23095e729057651cef86405aba90bab7656af3ffa8b55e27f554ea",
+    "fpga/mac/rtl/tunnel_mac_tx.sv": "98a53b3ebb7562a8e56500d6255485a3063908a9c2ab777f05edcdf93a65c957",
+    "fpga/mac/rtl/tunnel_rgmii_mac.sv": "8ce27d2612a4f55a8fca0bae589fb169a42653da7f0fe78906394a017d125dd0",
+    "fpga/mac/rtl/tunnel_rgmii_rx.sv": "1d86e0ab0c20767c29e134bd42244835952ab4a6f1985cf99231f1695e50a61a",
+    "fpga/mac/rtl/tunnel_rgmii_tx.sv": "89e9d795abe252441ba92ef3f07a1ad2ca85017df7121e669573e40bd6996da0",
+    "fpga/clock/rtl/tunnel_timestamp_queue.sv": "1ae6e72b67ef4d7380f5e1902cf8cc0ef5b3630acefa89125ba49ee60a52d6e6",
+    "fpga/net/rtl/tunnel_net_rx.sv": "0847fed10745e907a94382ea5d136af1a348afcbe88928555e2aa668fde0862d",
+    "fpga/net_tx/rtl/tunnel_net_tx.sv": "1d9bc6e840cc2b6a40f2b48a62553e746bd3524760dfd5ef3bd6e929e1b5596a",
+    "fpga/mac/tests/xilinx_models.sv": "24fb3b8e1c95e4c0d94e6641dbebf86451676bd5e8d4c3d2f5f801105fc16b69",
+    "fpga/mac/tests/tunnel_mac_test.sv": "1fea301aed9af6822655d2e5f377831e482d437ed40953c53fe78f743d9e5010",
+    "fpga/mac/tests/mac_tb.cpp": "e15f36475ac7eab9f42ffcfaa551981e52bb7b35ae34deaee74e72f41732af09"
+  },
+  "limits": [
+    "Zero-delay primitive models: I/O timing is covered by vivado/, not here.",
+    "No PHY, board, PS driver or physical latency is exercised."
+  ]
+}

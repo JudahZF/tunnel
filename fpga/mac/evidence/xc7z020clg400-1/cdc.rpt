@@ -1,0 +1,42 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Tue Oct 13 12:38:52 2026
+| Host         : devbox running 64-bit unknown
+| Command      : report_cdc -details -file fpga/mac/.build/timing-final/xc7z020clg400-1/cdc.rpt
+| Design       : tunnel_mac_timing_top
+| Device       : 7z020-clg400
+| Speed File   : -1  PRODUCTION 1.12 2019-11-22
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+CDC Report
+
+ID     Severity  Count  Description
+-----  --------  -----  -------------------------------------------------------
+CDC-3  Info          1  1-bit synchronized with ASYNC_REG property
+CDC-6  Warning       2  Multi-bit synchronized with ASYNC_REG property
+CDC-9  Info          1  Asynchronous reset synchronized with ASYNC_REG property
+
+ID      Waived Endpoints  
+------  ----------------  
+CDC-15                10  
+
+Source Clock: rgmii_rxc
+Destination Clock: clk0_raw
+CDC Type: No Common Primary Clock
+
+Row  ID     Severity  Description                                     Depth  Exception                Source (From)                           Destination (To)
+---  -----  --------  ----------------------------------------------  -----  -----------------------  --------------------------------------  -----------------------------------------
+  1  CDC-6  Warning   Multi-bit synchronized with ASYNC_REG property      2  Max Delay Datapath Only  mac/mac/crossing/write_gray_reg[3:0]/C  mac/mac/crossing/write_gray_r1_reg[3:0]/D
+  2  CDC-3  Info      1-bit synchronized with ASYNC_REG property          2  Max Delay Datapath Only  mac/mac/crossing/write_bin_reg[4]/C     mac/mac/crossing/write_gray_r1_reg[4]/D
+
+Source Clock: clk0_raw
+Destination Clock: rgmii_rxc
+CDC Type: No Common Primary Clock
+
+Row  ID     Severity  Description                                              Depth  Exception                Source (From)                          Destination (To)
+---  -----  --------  -------------------------------------------------------  -----  -----------------------  -------------------------------------  ----------------------------------------
+  1  CDC-6  Warning   Multi-bit synchronized with ASYNC_REG property               2  Max Delay Datapath Only  mac/mac/crossing/read_gray_reg[4:0]/C  mac/mac/crossing/read_gray_w1_reg[4:0]/D
+  2  CDC-9  Info      Asynchronous reset synchronized with ASYNC_REG property      2  Max Delay Datapath Only  mac/mac/rx_reset_request_reg/C         mac/mac/rx_reset_meta_reg/PRE
+

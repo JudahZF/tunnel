@@ -1,0 +1,43 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Tue Oct 13 12:42:15 2026
+| Host         : devbox running 64-bit unknown
+| Command      : report_utilization -hierarchical -hierarchical_depth 4 -file fpga/mac/.build/timing-final/xc7z020clg400-2/utilization-hierarchy.rpt
+| Design       : tunnel_mac_timing_top
+| Device       : xc7z020clg400-2
+| Speed File   : -2
+| Design State : Routed
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++---------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------------+
+|          Instance         |          Module          | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
++---------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------------+
+| tunnel_mac_timing_top     |                    (top) |       2845 |       2287 |     550 |    8 | 3873 |      2 |      0 |          0 |
+|   (tunnel_mac_timing_top) |                    (top) |          2 |          2 |       0 |    0 |  455 |      0 |      0 |          0 |
+|   mac                     |         tunnel_rgmii_mac |       2843 |       2285 |     550 |    8 | 3418 |      2 |      0 |          0 |
+|     mac                   |               tunnel_mac |       2837 |       2279 |     550 |    8 | 3408 |      2 |      0 |          0 |
+|       (mac)               |               tunnel_mac |         42 |         42 |       0 |    0 |  144 |      0 |      0 |          0 |
+|       receiver            |            tunnel_mac_rx |        922 |        824 |      90 |    8 | 1740 |      1 |      0 |          0 |
+|         (receiver)        |            tunnel_mac_rx |        404 |        306 |      90 |    8 | 1000 |      1 |      0 |          0 |
+|         parser            |       tunnel_mac_parse_2 |        260 |        260 |       0 |    0 |  210 |      0 |      0 |          0 |
+|         stamp             | tunnel_mac_time_offset_3 |        236 |        236 |       0 |    0 |  530 |      0 |      0 |          0 |
+|       rx_queue            |   tunnel_timestamp_queue |        558 |        332 |     226 |    0 |  109 |      0 |      0 |          0 |
+|       transmitter         |            tunnel_mac_tx |        719 |        719 |       0 |    0 | 1254 |      1 |      0 |          0 |
+|         (transmitter)     |            tunnel_mac_tx |        270 |        270 |       0 |    0 |  726 |      1 |      0 |          0 |
+|         parser            |         tunnel_mac_parse |        286 |        286 |       0 |    0 |  193 |      0 |      0 |          0 |
+|         stamp             |   tunnel_mac_time_offset |        131 |        131 |       0 |    0 |  335 |      0 |      0 |          0 |
+|       tx_queue            | tunnel_timestamp_queue_0 |        552 |        326 |     226 |    0 |  109 |      0 |      0 |          0 |
++---------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

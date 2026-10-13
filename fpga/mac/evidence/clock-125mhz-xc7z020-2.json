@@ -1,0 +1,12 @@
+{
+  "part": "xc7z020clg400-2",
+  "reference_hz": 125000000,
+  "wns_ns": -0.831,
+  "whs_ns": 0.093,
+  "input_delay_ns": 2,
+  "output_delay_ns": 0,
+  "board_pins_assigned": false,
+  "source": "fpga/clock/tests/synth_ooc.tcl, unmodified, wrapped with set_param general.maxThreads 4",
+  "worst_path": "nanoseconds_q32_reg[1]/C -> nanoseconds_q32_reg[0]/CE, 24 logic levels (17 CARRY4)",
+  "meaning": "Informational for fpga/mac integration: the disciplined clock alone misses 125 MHz on this part."
+}

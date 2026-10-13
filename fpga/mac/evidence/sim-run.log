@@ -1,0 +1,2 @@
+PASS mac scenarios=17 rx_frames=535 ps_frames=449 ps_bytes=177758 tx_frames=144 tx_bytes=74433 rx_timestamps=112 tx_timestamps=18 media_payloads=68 ts_drops=5 counter_checks=41 cycles=508575 rx_symbols=417589
+timestamp error vs pin time: rx_min_fs=-3972963 rx_max_fs=3956622 tx_min_fs=-2000 tx_max_fs=0 rx_second_borrows=8 tx_second_carries=4
