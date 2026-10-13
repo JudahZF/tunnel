@@ -172,8 +172,9 @@ impl Engine {
                         true
                     }
                     (Some(flow), Some(armed)) if flow == armed.flow && activation.is_multiple_of(24) => {
-                        if let Some((at, held)) = armed.next.take() {
-                            armed.activation = armed.activation.max(at.min(activation));
+                        // A third generation: the held one becomes the base
+                        // (the engine keeps two).
+                        if let Some((_, held)) = armed.next.take() {
                             armed.generation = held;
                         }
                         armed.next = Some((activation, generation));
