@@ -11,6 +11,7 @@ use tunnel_host::media::types::MediaConfig;
 use tunnel_host::product::driver::ProductDriver;
 use tunnel_host::product::port::ProductPort;
 use tunnel_host::ptp::driver::{PtpDriver, PtpSetup};
+use tunnel_host::ptp::hardware::TimeBase;
 use tunnel_host::ptp_clock::{PtpClock, PtpClockWriter};
 use tunnel_host::records;
 use tunnel_host::runtime::{Runtime, WorkerId, WorkerSpec};
@@ -102,6 +103,7 @@ pub(crate) fn assemble_with<R: Runtime>(
             clock: writer,
             host_clock: runtime.clock(),
             store: Arc::clone(&store),
+            time: TimeBase::Software,
         },
     )?;
     let media_config = MediaConfig {
