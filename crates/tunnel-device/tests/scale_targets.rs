@@ -756,6 +756,14 @@ fn ab_pair(seed: u64) -> (SimSystem, Station, Station, MediaTime) {
     assert!(flows[0].tx.ab);
     assert!(flows[0].tx.destinations.iter().all(|d| d.b.is_some()));
     sim.run_for(Duration::from_secs(2));
+    // A host-class follower locks once the delay floor of its parent port
+    // settles (02 TIME-54), about 25 s. The floor of the other port settles
+    // a little later; until then a change of parent port leaves Locked, so
+    // wait for both before the phases check that the follower stays Locked.
+    assert!(sim.run_until(Duration::from_mins(1), |sim| {
+        sim.status(receiver.device).clock == Some(ClockState::Locked)
+    }));
+    sim.run_for(Duration::from_secs(30));
     let first = MediaTime(reply.at.0 + u64::from(HOST_LATENCY));
     (sim, sender, receiver, first)
 }

@@ -827,7 +827,7 @@ impl DelayFilter {
             }
             Some(floor) if delay < floor - FLOOR_TIGHT => check.tight = 1,
             Some(floor) if delay <= floor + FLOOR_TIGHT => {
-                check.tight = check.tight.saturating_add(1)
+                check.tight = check.tight.saturating_add(1);
             }
             Some(_) => check.tight = 0,
         }

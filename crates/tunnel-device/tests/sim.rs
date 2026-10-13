@@ -354,6 +354,13 @@ fn handover_to_a_named_backup() {
     system(&mut sim, &[a, b]);
     let client = sim.device_client(a).unwrap();
     let b_id = id(&sim, b);
+    // The master hands its role only to a device whose last status says
+    // Locked. A host-class device locks once its delay floor settles (02
+    // TIME-54), about 25 s; its next status follows within 1 s.
+    assert!(sim.run_until(Duration::from_mins(1), |sim| {
+        sim.status(b).clock == Some(ClockState::Locked)
+    }));
+    sim.run_for(Duration::from_secs(2));
 
     let name = client.set_roles(RoleChanges {
         backup: Some(BackupChange::Name(b_id)),
