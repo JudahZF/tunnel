@@ -10,6 +10,7 @@ mod dp83867;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::fmt::Write as _;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::rc::Rc;
@@ -138,7 +139,10 @@ impl LinuxSide for FakeLinux {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
 }
 
 fn unhex(text: &str) -> Vec<u8> {
@@ -184,6 +188,7 @@ fn ptp(message_type: u8, version: u8, sequence_id: u16) -> Vec<u8> {
     message
 }
 
+#[derive(Debug)]
 struct Summary {
     rx_frames: u64,
     rx_timestamps: u64,
@@ -194,44 +199,91 @@ struct Summary {
     tx_error_max_ps: i128,
 }
 
-impl Summary {
-    /// Error of a MAC timestamp (whole ns) against `ideal` (Q32 ns), in ps.
-    fn error_ps(time_ns: u128, ideal: u128) -> i128 {
-        (i128::try_from(time_ns << 32).unwrap() - i128::try_from(ideal).unwrap()) * 1000 >> 32
+/// Error of a MAC timestamp (whole ns) against `ideal` (Q32 ns), in ps.
+fn error_ps(time_ns: u128, ideal: u128) -> i128 {
+    ((i128::try_from(time_ns << 32).unwrap() - i128::try_from(ideal).unwrap()) * 1000) >> 32
+}
+
+/// One MAC port of the co-simulation behind the bridge.
+struct Rig {
+    cosim: Rc<RefCell<Cosim>>,
+    bridge: Bridge<Aperture, Aperture, FakeLinux>,
+    linux: FakeLinux,
+    table: HardwareTimestamps,
+    summary: Summary,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let cosim = Cosim::start();
+        let aperture = |base| Aperture {
+            cosim: Rc::clone(&cosim),
+            base,
+        };
+        let settings = MacSettings {
+            path: Path::A,
+            rx_latency_ns: RX_LATENCY_NS,
+            tx_latency_ns: TX_LATENCY_NS,
+            media_port: None,
+        };
+        let mac = MacPort::open(aperture(0x0000), aperture(0x1000), settings).unwrap();
+        let linux = FakeLinux::default();
+        let table = HardwareTimestamps::new();
+        let bridge = Bridge::new(mac, linux.clone(), table.clone()).unwrap();
+        Self {
+            cosim,
+            bridge,
+            linux,
+            table,
+            summary: Summary {
+                rx_frames: 0,
+                rx_timestamps: 0,
+                tx_frames: 0,
+                tx_timestamps: 0,
+                rx_error_min_ps: i128::MAX,
+                rx_error_max_ps: i128::MIN,
+                tx_error_max_ps: 0,
+            },
+        }
     }
-}
 
-/// The RX half of the test, with what it needs.
-struct Rig<'a> {
-    cosim: &'a Rc<RefCell<Cosim>>,
-    bridge: &'a mut Bridge<Aperture, Aperture, FakeLinux>,
-    linux: &'a FakeLinux,
-    table: &'a HardwareTimestamps,
-    summary: &'a mut Summary,
-}
+    fn ask(&self, line: &str) -> String {
+        self.cosim.borrow_mut().ask(line)
+    }
 
-impl Rig<'_> {
+    fn delivered(&self) -> usize {
+        self.linux.0.borrow().to_linux.len()
+    }
+
+    /// Polls the bridge and runs the RTL until `done` or a guard.
+    fn pump(&mut self, mut done: impl FnMut(&Self) -> bool) {
+        for _ in 0..2000 {
+            self.bridge.poll().unwrap();
+            if done(self) {
+                return;
+            }
+            self.cosim.borrow_mut().run(200);
+        }
+        panic!("the bridge did not finish");
+    }
+
     /// Injects `frames`, waits until Linux has them, and checks each one
     /// and each event frame's timestamp against its pin time.
     fn check_rx(&mut self, frames: &[Vec<u8>], latency_ns: u16) {
-        let start = self.linux.0.borrow().to_linux.len();
+        let start = self.delivered();
         let tags: Vec<String> = frames
             .iter()
-            .map(|frame| self.cosim.borrow_mut().ask(&format!("RX {}", hex(frame))))
+            .map(|frame| self.ask(&format!("RX {}", hex(frame))))
             .collect();
-        let linux = self.linux;
-        pump(self.cosim, self.bridge, || {
-            linux.0.borrow().to_linux.len() == start + frames.len()
-        });
+        self.pump(|rig| rig.delivered() == start + frames.len());
         for (n, (frame, tag)) in frames.iter().zip(&tags).enumerate() {
-            assert_eq!(&linux.0.borrow().to_linux[start + n], frame, "RX frame {tag}");
+            assert_eq!(&self.linux.0.borrow().to_linux[start + n], frame, "RX frame {tag}");
             let Some(key) = event_key(frame) else {
                 continue;
             };
             let matched = self.table.take_rx(Path::A, &key).expect("an RX timestamp");
-            let pin = q32(&self.cosim.borrow_mut().ask(&format!("RXPIN {tag}")));
-            let ideal = pin - (u128::from(latency_ns) << 32);
-            let error = Summary::error_ps(matched.time.as_nanos(), ideal);
+            let pin = q32(&self.ask(&format!("RXPIN {tag}")));
+            let error = error_ps(matched.time.as_nanos(), pin - (u128::from(latency_ns) << 32));
             assert!((-5000..=4000).contains(&error), "RX {tag}: error {error} ps");
             self.summary.rx_error_min_ps = self.summary.rx_error_min_ps.min(error);
             self.summary.rx_error_max_ps = self.summary.rx_error_max_ps.max(error);
@@ -239,22 +291,67 @@ impl Rig<'_> {
         }
         self.summary.rx_frames += frames.len() as u64;
     }
-}
 
-/// Polls the bridge and runs the RTL until `done` or a guard.
-fn pump(
-    cosim: &Rc<RefCell<Cosim>>,
-    bridge: &mut Bridge<Aperture, Aperture, FakeLinux>,
-    mut done: impl FnMut() -> bool,
-) {
-    for _ in 0..2000 {
-        bridge.poll().unwrap();
-        if done() {
-            return;
+    /// Sends `frames` from Linux and checks each on the wire, and the TX
+    /// timestamp of each event frame against its pin time.
+    fn check_tx(&mut self, frames: &[Vec<u8>]) {
+        self.linux.0.borrow_mut().from_linux.extend(frames.iter().cloned());
+        let mut sent = Vec::new();
+        self.pump(|rig| {
+            let reply = rig.ask("TX");
+            if let Some((frame, pin)) = reply.split_once(' ') {
+                sent.push((unhex(frame), q32(pin)));
+            }
+            sent.len() == frames.len()
+        });
+        // The last TX record comes after its frame's FCS.
+        self.cosim.borrow_mut().run(200);
+        self.bridge.poll().unwrap();
+        for (frame, (wire, pin)) in frames.iter().zip(&sent) {
+            let mut padded = frame.clone();
+            padded.resize(padded.len().max(60), 0);
+            assert_eq!(wire, &padded, "TX frame");
+            let Some(EventKey {
+                message_type,
+                sequence_id,
+                ..
+            }) = event_key(frame)
+            else {
+                continue;
+            };
+            let matched = self
+                .table
+                .take_tx(Path::A, message_type, sequence_id)
+                .expect("a TX timestamp");
+            let error = error_ps(matched.time.as_nanos(), pin + (u128::from(TX_LATENCY_NS) << 32));
+            assert!((-999..=0).contains(&error), "TX error {error} ps");
+            self.summary.tx_error_max_ps = self.summary.tx_error_max_ps.max(error.abs());
+            self.summary.tx_timestamps += 1;
         }
-        cosim.borrow_mut().run(200);
+        self.summary.tx_frames += sent.len() as u64;
     }
-    panic!("the bridge did not finish");
+
+    /// Ten event frames into the 4-record queue before the bridge reads
+    /// any: all frames reach Linux, the four oldest have timestamps, and
+    /// the six lost records are counted.
+    fn check_overflow(&mut self) {
+        let burst: Vec<Vec<u8>> = (100..110)
+            .map(|sequence_id| udp_frame(None, 319, &ptp(0, 2, sequence_id), 0))
+            .collect();
+        let start = self.delivered();
+        for frame in &burst {
+            self.ask(&format!("RX {}", hex(frame)));
+        }
+        self.cosim.borrow_mut().run(10 * 120);
+        self.pump(|rig| rig.delivered() == start + burst.len());
+        assert_eq!(self.linux.0.borrow().to_linux[start..], burst[..], "frames are not lost");
+        for (sequence_id, frame) in (100_u16..).zip(&burst) {
+            let taken = self.table.take_rx(Path::A, &event_key(frame).unwrap());
+            assert_eq!(taken.is_some(), sequence_id < 104, "Sync {sequence_id}");
+            self.summary.rx_timestamps += u64::from(taken.is_some());
+        }
+        self.summary.rx_frames += burst.len() as u64;
+    }
 }
 
 /// RX and TX through the bridge: every frame byte-exact, every event frame
@@ -266,134 +363,45 @@ fn pump(
 #[test]
 #[ignore = "needs the Verilated model: fpga/mac/tests/cosim/run.py"]
 fn timestamps_and_frames_through_the_rtl() {
-    let cosim = Cosim::start();
-    let aperture = |base| Aperture {
-        cosim: Rc::clone(&cosim),
-        base,
-    };
-    let settings = MacSettings {
-        path: Path::A,
-        rx_latency_ns: RX_LATENCY_NS,
-        tx_latency_ns: TX_LATENCY_NS,
-        media_port: None,
-    };
-    let mac = MacPort::open(aperture(0x0000), aperture(0x1000), settings).unwrap();
-    let linux = FakeLinux::default();
-    let table = HardwareTimestamps::new();
-    let mut bridge = Bridge::new(mac, linux.clone(), table.clone()).unwrap();
-    let mut summary = Summary {
-        rx_frames: 0,
-        rx_timestamps: 0,
-        tx_frames: 0,
-        tx_timestamps: 0,
-        rx_error_min_ps: i128::MAX,
-        rx_error_max_ps: i128::MIN,
-        tx_error_max_ps: 0,
-    };
-
-    // ---- RX: events and other frames ----
-    let rx_frames = vec![
-        udp_frame(None, 319, &ptp(0, 2, 1), 0),
-        udp_frame(None, 320, &ptp(8, 2, 1), 0),
-        [vec![0xff; 6], vec![2, 0, 0, 0, 0, 0x20, 0x08, 0x06], vec![0x11; 52]].concat(),
-        udp_frame(Some(5), 319, &ptp(1, 2, 2), 0),
-        udp_frame(None, 319, &ptp(0, 1, 3), 0),
-        udp_frame(None, 319, &ptp(0, 2, 4), 1000),
-        udp_frame(None, 319, &ptp(0, 2, 5), 1518),
-    ];
-    let mut rig = Rig {
-        cosim: &cosim,
-        bridge: &mut bridge,
-        linux: &linux,
-        table: &table,
-        summary: &mut summary,
-    };
-    rig.check_rx(&rx_frames, RX_LATENCY_NS);
+    let mut rig = Rig::new();
+    rig.check_rx(
+        &[
+            udp_frame(None, 319, &ptp(0, 2, 1), 0),
+            udp_frame(None, 320, &ptp(8, 2, 1), 0),
+            [vec![0xff; 6], vec![2, 0, 0, 0, 0, 0x20, 0x08, 0x06], vec![0x11; 52]].concat(),
+            udp_frame(Some(5), 319, &ptp(1, 2, 2), 0),
+            udp_frame(None, 319, &ptp(0, 1, 3), 0),
+            udp_frame(None, 319, &ptp(0, 2, 4), 1000),
+            udp_frame(None, 319, &ptp(0, 2, 5), 1518),
+        ],
+        RX_LATENCY_NS,
+    );
     assert_eq!(rig.summary.rx_timestamps, 4);
-
     // A new link adds its SFD variation to the RX latency.
     rig.bridge.set_link(true, 16).unwrap();
-    assert!(linux.0.borrow().carrier);
-    assert_eq!(rig.bridge.mac().queue_counts().rx_lost, 0);
+    assert!(rig.linux.0.borrow().carrier);
     rig.check_rx(&[udp_frame(None, 319, &ptp(0, 2, 6), 0)], RX_LATENCY_NS + 16);
-
-    // ---- TX ----
-    let tx_frames = vec![
+    rig.check_tx(&[
         udp_frame(None, 319, &ptp(0, 2, 10), 0),
         vec![0x5a; 20],
         udp_frame(None, 319, &ptp(1, 2, 11), 0),
         udp_frame(None, 320, &ptp(8, 2, 10), 1518),
-    ];
-    linux.0.borrow_mut().from_linux.extend(tx_frames.iter().cloned());
-    let mut sent = Vec::new();
-    pump(&cosim, &mut bridge, || {
-        let reply = cosim.borrow_mut().ask("TX");
-        if reply != "none" {
-            let (frame, pin) = reply.split_once(' ').unwrap();
-            sent.push((unhex(frame), q32(pin)));
-        }
-        sent.len() == tx_frames.len()
-    });
-    // The last TX record comes after its frame's FCS.
-    cosim.borrow_mut().run(200);
-    bridge.poll().unwrap();
-    for (frame, (wire, pin)) in tx_frames.iter().zip(&sent) {
-        let mut padded = frame.clone();
-        padded.resize(padded.len().max(60), 0);
-        assert_eq!(wire, &padded, "TX frame");
-        let Some(EventKey {
-            message_type,
-            sequence_id,
-            ..
-        }) = event_key(frame)
-        else {
-            continue;
-        };
-        let matched = table
-            .take_tx(Path::A, message_type, sequence_id)
-            .expect("a TX timestamp");
-        let ideal = pin + (u128::from(TX_LATENCY_NS) << 32);
-        let error = Summary::error_ps(matched.time.as_nanos(), ideal);
-        assert!((-999..=0).contains(&error), "TX error {error} ps");
-        summary.tx_error_max_ps = summary.tx_error_max_ps.max(error.abs());
-        summary.tx_timestamps += 1;
-    }
-    summary.tx_frames = sent.len() as u64;
-    assert_eq!(summary.tx_timestamps, 2);
+    ]);
+    assert_eq!(rig.summary.tx_timestamps, 2);
+    rig.check_overflow();
 
-    // ---- Overflow: 10 event frames into a 4-record queue ----
-    let burst: Vec<Vec<u8>> = (100..110)
-        .map(|sequence_id| udp_frame(None, 319, &ptp(0, 2, sequence_id), 0))
-        .collect();
-    let start = linux.0.borrow().to_linux.len();
-    for frame in &burst {
-        cosim.borrow_mut().ask(&format!("RX {}", hex(frame)));
-    }
-    // Let the PHY model send all ten before the bridge reads any.
-    cosim.borrow_mut().run(10 * 120);
-    pump(&cosim, &mut bridge, || {
-        linux.0.borrow().to_linux.len() == start + burst.len()
-    });
-    assert_eq!(linux.0.borrow().to_linux[start..], burst[..], "frames are not lost");
-    // The queue kept its four oldest records.
-    for (sequence_id, frame) in (100_u16..).zip(&burst) {
-        let key = event_key(frame).unwrap();
-        let taken = table.take_rx(Path::A, &key);
-        assert_eq!(taken.is_some(), sequence_id < 104, "Sync {sequence_id}");
-        summary.rx_timestamps += u64::from(taken.is_some());
-    }
-    let queue = bridge.mac().queue_counts();
-    let (rx, tx) = bridge.mac().match_counts();
+    let queue = rig.bridge.mac().queue_counts();
+    let (rx, tx) = rig.bridge.mac().match_counts();
     assert_eq!(queue.rx_lost, 6, "{queue:?}");
     assert_eq!((rx.matched, rx.missing, rx.mismatched, rx.orphaned), (5 + 4, 6, 0, 0), "{rx:?}");
     assert_eq!((tx.matched, tx.missing, tx.orphaned), (2, 0, 0), "{tx:?}");
-    let status = aperture(0x0000).read(mac::STATUS);
-    assert_ne!(status & 0b100, 0, "RX lost-record sticky bit");
-    let accesses = cosim.borrow().accesses;
+    let status = u32::from_str_radix(rig.ask(&format!("R {:x}", mac::STATUS)).split(' ').next().unwrap(), 16);
+    assert_ne!(status.unwrap() & 0b100, 0, "RX lost-record sticky bit");
+    let summary = &rig.summary;
     eprintln!(
         "COSIM-MAC rx_frames={} rx_timestamps={} tx_frames={} tx_timestamps={} rx_lost={} rx_missing={} \
-         rx_error_min_ps={} rx_error_max_ps={} tx_error_max_ps={} register_accesses={accesses}",
-        summary.rx_frames + burst.len() as u64,
+         rx_error_min_ps={} rx_error_max_ps={} tx_error_max_ps={} register_accesses={}",
+        summary.rx_frames,
         summary.rx_timestamps,
         summary.tx_frames,
         summary.tx_timestamps,
@@ -402,6 +410,7 @@ fn timestamps_and_frames_through_the_rtl() {
         summary.rx_error_min_ps,
         summary.rx_error_max_ps,
         summary.tx_error_max_ps,
+        rig.cosim.borrow().accesses,
     );
 }
 
