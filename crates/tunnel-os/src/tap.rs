@@ -49,7 +49,7 @@ impl Tap {
             _pad: [0; 22],
         };
         for (to, from) in request.name.iter_mut().zip(name.bytes()) {
-            *to = from.cast_signed();
+            *to = libc::c_char::from_ne_bytes([from]);
         }
         // SAFETY: an open tun descriptor and a live, initialised ifreq of
         // the kernel's layout (name, then the flags union member, padded to
