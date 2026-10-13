@@ -18,6 +18,7 @@ use tunnel_host::media::types::MediaConfig;
 use tunnel_host::net::Interfaces;
 use tunnel_host::net::sim::{HostClock, HostId, HostSpec};
 use tunnel_host::ptp::driver::{PtpDriver, PtpSetup};
+use tunnel_host::ptp::hardware::TimeBase;
 use tunnel_host::ptp::messages::{self, PtpCommand, PtpControlEnds, PtpEvent};
 use tunnel_host::ptp_clock::{ClockMapping, PtpClock, PtpClockWriter};
 use tunnel_host::runtime::sim::Scheduler;
@@ -122,6 +123,7 @@ impl Device {
                 clock: writer,
                 host_clock: runtime.clock(),
                 store: Arc::new(store.clone()),
+                time: TimeBase::Software,
             },
         )
         .unwrap();

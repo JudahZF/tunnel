@@ -159,3 +159,52 @@ RX error against the pin time is in (−4, +4] ns in simulation: the capture
 edge depends on the RXC/`clk` phase. TX has no quantization. Board, PHY and
 clock-buffer delays are not in these constants; set them in the latency
 registers after a calibration (`README.md`).
+
+# PS frame port · interface v1.0
+
+`tunnel_mac_frame_port` connects the MAC's PS streams to the PS without
+DMA: one received frame and one frame to send, each in a 1536-byte AXI4-Lite
+window. It is new and does not change any `tunnel_mac` or
+`tunnel_rgmii_mac` port. The PS driver is `tunnel_host::mac::device`.
+
+## Ports
+
+| Group | Inputs | Outputs |
+| --- | --- | --- |
+| Clock, reset | `clk`, `rst` (the MAC's `clk` and `rst`) | — |
+| AXI4-Lite (12-bit address) | as `tunnel_mac` | as `tunnel_mac` |
+| From `tunnel_mac` `m_axis_rx_*` | `s_axis_rx_tvalid`, `s_axis_rx_tdata[7:0]`, `s_axis_rx_tlast` | `s_axis_rx_tready` |
+| To `tunnel_mac` `s_axis_tx_*` | `m_axis_tx_tready` | `m_axis_tx_tvalid`, `m_axis_tx_tdata[7:0]`, `m_axis_tx_tlast` |
+| Interrupt | `mac_irq` (the MAC's `irq`) | `irq`: level, see control |
+
+Use the same `rst` as the MAC: the frame indices below then equal the MAC
+timestamp cookies.
+
+## Register map
+
+AXI rules as for `tunnel_mac` (full-word writes, SLVERR for unknown,
+read-only and write-only addresses and bad values, SLVERR reads return 0).
+A read of the RX window returns its data one cycle later than a register
+read; the bus protocol is unchanged.
+
+| Address | Access | Field |
+| --- | --- | --- |
+| 0x000 | R | `0x544d4650` ("TMFP") |
+| 0x004 | R | ABI `0x00010000` |
+| 0x008 | RW | Control, reset 0: [0] IRQ while an RX frame is held, [1] pass `mac_irq` to `irq` |
+| 0x00c | R | Status: [0] RX frame held, [1] TX busy, [2] `mac_irq` |
+| 0x010 | R | Length of the held RX frame (60..1518 bytes), 0 when none |
+| 0x014 | R | RX index: the held frame's position on the MAC's PS receive stream since reset (= its RX record cookie) |
+| 0x018 | W | Write 1: release the held frame (the index increments). SLVERR when none is held. |
+| 0x01c | W | TX send: the frame length, 14..1518. Sends bytes 0..length−1 of the TX window. SLVERR while TX is busy. |
+| 0x020 | R | TX index: the index of the next frame sent (= its TX record cookie) |
+| 0x024 | R | RX frames dropped because longer than the window (never from `tunnel_mac`) |
+| 0x400..0x9ff | R | RX window: word n = frame bytes 4n..4n+3, byte 4n in bits 7:0 |
+| 0xa00..0xfff | W | TX window, same layout. SLVERR while TX is busy. |
+
+The port takes the next RX frame from the MAC only after a release; the
+MAC holds later frames in its 4 KiB PS buffer and drops (and counts) what
+does not fit. TX busy clears when the MAC has accepted the frame's last
+byte. Throughput is set by PS register access: about 380 reads per
+1518-byte frame. It is for non-media traffic (PTP, ARP, IGMP, control,
+discovery), not for bulk data.
