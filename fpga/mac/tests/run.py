@@ -41,6 +41,16 @@ def run(command: list[str], log: Path) -> str:
     return result.stdout
 
 
+def frozen() -> dict[str, str]:
+    """Inputs this MAC was verified against; a change needs a new MAC review."""
+    expected = json.loads((MAC / "evidence/frozen-inputs.json").read_text())
+    changed = [path for path, digest in expected.items()
+               if hashlib.sha256((ROOT / path).read_bytes()).hexdigest() != digest]
+    if changed:
+        raise RuntimeError(f"frozen input changed: {changed}")
+    return expected
+
+
 def counts(text: str) -> dict[str, int]:
     return {key: int(value) for key, value in re.findall(r"(\w+)=(-?\d+)", text)}
 
@@ -81,6 +91,7 @@ def main() -> None:
         raise RuntimeError("Verilator required: nix develop --command python3 fpga/mac/tests/run.py")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    frozen_inputs = frozen()
     sources = [Path(__file__).resolve(), STRICT_CPP, *RTL, QUEUE, *ADAPTERS, *TESTS]
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
     build = output / "obj"
@@ -116,10 +127,12 @@ def main() -> None:
     for source, digest in hashes.items():
         if hashlib.sha256((ROOT / source).read_bytes()).hexdigest() != digest:
             raise RuntimeError(f"source changed during verification; rerun: {source}")
+    frozen()
     tools = {"verilator": subprocess.run([verilator, "--version"], env=ENV, text=True,
                                          stdout=subprocess.PIPE).stdout.strip()}
     (output / "results.json").write_text(json.dumps({
-        "pass": True, "counts": observed, "expected": EXPECTED, "mutations_rejected": sorted(MUTATIONS),
+        "pass": True, "status": "passed", "inputs_frozen": True, "frozen_sources_sha256": frozen_inputs,
+        "counts": observed, "expected": EXPECTED, "mutations_rejected": sorted(MUTATIONS),
         "synthesis": {"check": "yosys check -assert on tunnel_mac", "memories": memories},
         "compiler": "Verilator --assert -Wall; C++20 -O2 -Wall -Wextra -Werror, plus strict_cpp.py",
         "tools": tools, "sources_sha256": hashes,

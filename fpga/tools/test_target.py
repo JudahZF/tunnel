@@ -16,6 +16,9 @@ import time
 from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[2]
+# Shared by every agent that runs Vivado on this machine.
+VIVADO_LOCK = "/tmp/quanta-vivado.lock"
+MAC_PARTS = ("xc7z020clg400-1", "xc7z020clg400-2")
 
 
 def main() -> int:
@@ -25,6 +28,8 @@ def main() -> int:
     parser.add_argument("--vivado", type=Path, help="also package and route reference IP with this Vivado executable")
     parser.add_argument("--part", help="explicit reference part for --vivado; does not select a board")
     parser.add_argument("--period-ns", type=float, default=40.0)
+    parser.add_argument("--mac-part", action="append",
+                        help=f"part for the RGMII MAC timing harness with --vivado (default: {', '.join(MAC_PARTS)})")
     parser.add_argument("--board-build", type=Path, nargs=2, action="append", default=[],
                         metavar=("HARDWARE", "IMAGE"),
                         help="also verify a matching Zybo hardware/image pair; repeat for both targets")
@@ -36,6 +41,8 @@ def main() -> int:
     if bool(args.vivado) != bool(args.part):
         parser.error("--vivado and --part are required together")
     required = ("cargo", "verilator", "yosys", "cc", "c++", "armv7l-unknown-linux-gnueabihf-gcc")
+    if args.vivado:
+        required += ("flock",)
     for tool in required:
         if shutil.which(tool) is None:
             parser.error(f"missing {tool}; run inside nix develop")
@@ -48,7 +55,8 @@ def main() -> int:
     evidence: dict[str, object] = {
         "format_version": 3,
         "started_utc": datetime.now(timezone.utc).isoformat(),
-        "scope": "media profiles, bounded runtime layout/four-flow host tests, exact time, clock, network and AXI bench IP",
+        "scope": "media profiles, bounded runtime layout/four-flow host tests, exact time, clock, network, "
+                 "RGMII Ethernet MAC with PTP timestamps and AXI bench IP",
         "physical_hardware_tested": False,
         "steps": [],
     }
@@ -204,6 +212,12 @@ def main() -> int:
         if not network_tx["pass"] or network_tx["status"] != "passed" or not network_tx["inputs_frozen"]:
             raise RuntimeError("full network transmit/composition suite did not pass")
         evidence["network_tx"] = network_tx
+        run("ethernet-mac-and-ptp-timestamps", [sys.executable, "fpga/mac/tests/run.py", "--output",
+                                                str(output / "mac"), "--jobs", str(args.jobs)])
+        mac = json.loads((output / "mac/results.json").read_text())
+        if not mac["pass"] or mac["status"] != "passed" or not mac["inputs_frozen"]:
+            raise RuntimeError("Ethernet MAC qualification did not pass")
+        evidence["ethernet_mac"] = mac
         run("board-clock-network-bench", [sys.executable, "fpga/board/test-shell/tests/run.py", "--output",
                                           str(output / "test-shell"), "--jobs", str(args.jobs)])
         bench = json.loads((output / "test-shell/results.json").read_text())
@@ -285,8 +299,21 @@ def main() -> int:
                 ("vivado-reference-route", "fpga/tools/implement_ooc.tcl",
                  [args.part, str(args.period_ns), str(output / "vivado-route")]),
             ):
-                run(name, [vivado, "-mode", "batch", "-nojournal", "-log", str(logs / f"{name}-vivado.log"),
+                run(name, ["flock", VIVADO_LOCK, vivado, "-mode", "batch", "-nojournal",
+                           "-log", str(logs / f"{name}-vivado.log"),
                            "-source", str(ROOT / script), "-tclargs", *parameters], vivado_env, vivado_work)
+            # The MAC runner takes the same lock per part and limits Vivado to 4 threads.
+            mac_parts = args.mac_part or list(MAC_PARTS)
+            run("vivado-mac-timing", [sys.executable, "fpga/mac/vivado/run.py", "--vivado", vivado,
+                                      "--output", str(output / "mac-timing"),
+                                      *[argument for part in mac_parts for argument in ("--part", part)]],
+                vivado_env)
+            mac_timing = json.loads((output / "mac-timing/summary.json").read_text())
+            for part in mac_parts:
+                slack = mac_timing["parts"][part]["result"]["slack_ns"]
+                if mac_timing["parts"][part]["exit_code"] or slack["wns"] < 0 or slack["whs"] < 0:
+                    raise RuntimeError(f"RGMII MAC harness failed timing on {part}")
+            evidence["mac_timing"] = mac_timing
             components = list((output / "vivado-ip").rglob("component.xml"))
             if len(components) != 1:
                 raise RuntimeError("Vivado did not produce exactly one IP component.xml")
@@ -309,11 +336,11 @@ def main() -> int:
             for name in ("tunnel-arm", "tunnel-uio-test-arm", "tunnel-bench-arm", "evidence.json"):
                 archive.add(output / name, arcname="tunnel-fpga-test/" + name)
             for directory in ("rtl", "board", "tools", "sim", "time", "clock", "net", "net_tx",
-                              "runtime-layout", "multiflow"):
+                              "runtime-layout", "multiflow", "mac"):
                 archive.add(ROOT / "fpga" / directory, arcname="tunnel-fpga-test/fpga/" + directory,
                             filter=lambda info: None if {"__pycache__", ".build"}.intersection(Path(info.name).parts) else info)
             for directory in ("sim", "net-rx", "net-tx", "clock", "test-shell", "logs", "board-builds",
-                              "runtime-layout", "multiflow"):
+                              "runtime-layout", "multiflow", "mac"):
                 for path in sorted((output / directory).rglob("*")):
                     if path.is_file() and path.suffix in (".json", ".log", ".txt", ".vcd"):
                         archive.add(path, arcname="tunnel-fpga-test/evidence/" + str(path.relative_to(output)))
@@ -322,6 +349,10 @@ def main() -> int:
             if args.vivado:
                 archive.add(output / "vivado-ip/ip", arcname="tunnel-fpga-test/ip")
                 archive.add(output / "vivado-route", arcname="tunnel-fpga-test/reference-route")
+                for path in sorted((output / "mac-timing").rglob("*")):
+                    if path.is_file() and path.suffix in (".rpt", ".json"):
+                        archive.add(path, arcname="tunnel-fpga-test/mac-timing/" +
+                                    str(path.relative_to(output / "mac-timing")))
         print(f"PASS test target; evidence: {evidence_path}")
         print(f"Test bundle: {bundle}")
         return 0
