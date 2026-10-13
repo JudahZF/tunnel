@@ -195,6 +195,9 @@ not the SFD. Such an adapter must supply a calibrated capture interface or
 extend this block with a bounded earlier-capture/later-key join. This module's
 current event ports require the identity and boundary timestamp transfer to
 be coherent; they do not implement that later join or PHY latency correction.
+`fpga/mac` implements that adapter for RGMII at 1000 Mb/s: it captures this
+module's time at the SFD, joins the later PTP identity, and keeps its own
+bounded queues with this record layout (`fpga/mac/README.md`).
 
 The Zybo Z7-10's onboard PHY is on PS MIO. It is not connected to a PL MAC by
 these files. A measured supported PS timestamp mechanism, or a separately
@@ -241,11 +244,41 @@ actions. See `VERIFICATION.json` for per-reference counts and source hashes.
 Vivado 2025.2 routed this block alone on `xc7z010clg400-1` at **25 MHz**:
 3,035 LUTs, 2,853 registers, 0 BRAM, 0 DSP; WNS +23.441 ns and WHS +0.069 ns,
 with no failing setup/hold endpoints. The latest 100 MHz reference route
-missed setup by 1.107 ns. The 100/122.88/125 MHz simulation results establish
-arithmetic behavior; they do not qualify those frequencies on this part.
-Use `REF_HZ=25000000` in the parent's Zybo hardware test shell. Integrated
-timing, physical clock measurement, MAC/PHY capture and latency calibration
-remain separate qualification gates.
+missed setup by 1.107 ns. Use `REF_HZ=25000000` in the parent's Zybo hardware
+test shell. Integrated timing, physical clock measurement, MAC/PHY capture
+and latency calibration remain separate qualification gates.
+
+**125 MHz (13 October 2026).** For one clock domain with `fpga/mac`, three
+exact restructurings shorten the per-cycle paths. Every output is unchanged:
+- The second carry compares the current nanoseconds with a registered
+  `1 s − increment` (updated with the increment), so the sum, the wrapped
+  sum and the carry are parallel carry chains.
+- `timeline == 2^64−1` is a register that changes only with the timeline.
+  The ±500 ppm range check uses 30-bit signed arithmetic.
+- In `tunnel_clock_initialize`, constant addends (seed nanoseconds, the +1
+  sample and the +2 rounding term) start the product register instead of
+  following a multiply or divide step. The 16-bit distance subtraction moves
+  to the result wait state, long before the result is accepted (edge 513).
+
+The strict suite gives results identical to the previous RTL on the same
+fixtures (all four references). Routed alone at 125 MHz with this script's
+abstract 2 ns input delay: `xc7z020clg400-2` WNS +0.284 ns, WHS +0.052 ns
+(3,018 LUTs, 2,899 registers); `xc7z020clg400-1` WNS −0.039 ns, WHS
++0.065 ns. On −1 the failing paths start at command input ports (2 ns input
+delay) and end in time loads or this module's own queue flushes. Integrated
+with the MAC (`fpga/mac/vivado`: registered command sources, the MAC keeps
+its own queues), the clock meets 125 MHz on both grades: setup slack of
+paths from clock registers +0.284 ns (−1) and +0.890 ns (−2); whole harness
+WNS +0.152/+0.187 ns, WHS +0.054/+0.029 ns. Before 13 October the block alone
+missed 125 MHz on `xc7z020clg400-2` by 0.831 ns.
+
+The 13 October strict run used fixtures that the current Rust servo
+produces (`tunnel-ptp` changed on 10–13 October): 4,531,208 checked cycles,
+5,108 sample edges, 4,920 timestamp captures, 13,704 queue-head comparisons,
+1,436 command results including 180 rejections and 228 timeline flushes. Each
+reference compared 28 seed fixtures, 4 step actions, 215 frequency fixtures
+and 10 state actions. The previous RTL gives identical per-reference results
+on these fixtures.
 
 The successful target command, from `fpga/clock/.build`, was:
 

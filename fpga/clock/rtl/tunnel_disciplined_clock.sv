@@ -107,12 +107,20 @@ module tunnel_disciplined_clock #(
          cmd_op == 2 ? (frequency_error != 0 || frequency_result_valid) : 1'b1);
     assign snapshot_req_ready = !rst && (!snapshot_valid || snapshot_ready);
 
+    // Only the fraction carry is used: it feeds the now_ns low word.
+    /* verilator lint_off UNUSEDSIGNAL */
     wire [32:0] fraction_sum = {1'b0, fraction} + {1'b0, increment_q32[31:0]};
-    wire [31:0] next_ns_integer = nanoseconds_q32[63:32] + increment_q32[63:32] + 32'(fraction_sum[32]);
-    wire [63:0] next_ns_q32 = {next_ns_integer, fraction_sum[31:0]};
-    wire second_carry = next_ns_q32 >= SECOND_Q32;
+    /* verilator lint_on UNUSEDSIGNAL */
+    // ns + increment >= 1 s exactly when ns >= 1 s - increment. The threshold
+    // register changes only with the increment, so the sum, the wrapped sum
+    // and the carry are three parallel carry chains, not two in series
+    // (125 MHz timing). Both operands are below 2^63, so nothing wraps.
+    reg [63:0] second_threshold_q32;
+    wire [63:0] next_ns_q32 = nanoseconds_q32 + increment_q32;
+    wire [63:0] wrapped_ns_q32 = nanoseconds_q32 - second_threshold_q32;
+    wire second_carry = nanoseconds_q32 >= second_threshold_q32;
     wire [47:0] next_seconds = second_carry ? seconds_plus_one : seconds_reg;
-    wire [63:0] normalized_ns_q32 = second_carry ? next_ns_q32 - SECOND_Q32 : next_ns_q32;
+    wire [63:0] normalized_ns_q32 = second_carry ? wrapped_ns_q32 : next_ns_q32;
     wire tick_overflow = second_carry && seconds_reg == 48'hffffffffffff;
     wire [32:0] next_now_low = {1'b0, now_ns[31:0]} + {1'b0, increment_q32[63:32]} + 33'(fraction_sum[32]);
     wire [79:0] next_now_ns = {next_now_low[32] ? now_high_plus_one : now_ns[79:32], next_now_low[31:0]};
@@ -121,6 +129,13 @@ module tunnel_disciplined_clock #(
     // the per-cycle time and sample datapath.
     reg [3:0] command_error;
     reg [3:0] seed_error, step_error, frequency_error, state_error;
+    // 125 MHz decode: timeline == 2^64-1 is kept as a register that changes
+    // only with the timeline, and +/-500,000,000 ppt fits in 30-bit signed,
+    // so the range check needs no 64-bit comparator.
+    reg timeline_exhausted;
+    wire signed [29:0] frequency_low = cmd_frequency_ppt[29:0];
+    wire frequency_in_range = (&cmd_frequency_ppt[63:29] || !(|cmd_frequency_ppt[63:29])) &&
+        frequency_low >= -30'sd500000000 && frequency_low <= 30'sd500000000;
     wire accept = cmd_valid && cmd_ready;
     // Isolate unrelated command validation from the high-fanout timeline
     // gates. In particular frequency range checks cannot gate FIFO captures.
@@ -140,20 +155,20 @@ module tunnel_disciplined_clock #(
         if (clock_state == MASTER || clock_state == CLAIMING) seed_error = 4'd2;
         else if (cmd_seconds[63:48] != 0 || cmd_nanoseconds >= 32'd1000000000) seed_error = 4'd3;
         else if (state_invalid) seed_error = 4'd7;
-        else if (timeline == 64'hffffffffffffffff) seed_error = 4'd8;
+        else if (timeline_exhausted) seed_error = 4'd8;
         step_error = 0;
         if (clock_state == MASTER || clock_state == CLAIMING) step_error = 4'd2;
         else if ((!initialized || time_overflow) && !initialize_busy) step_error = 4'd4;
         else if (initialize_valid) step_error = initialize_error != 0 ? initialize_error : (time_overflow ? 4'd4 : 4'd0);
-        if (step_error == 0 && timeline == 64'hffffffffffffffff) step_error = 4'd8;
+        if (step_error == 0 && timeline_exhausted) step_error = 4'd8;
         frequency_error = 0;
-        if (cmd_frequency_ppt < -64'sd500000000 || cmd_frequency_ppt > 64'sd500000000) frequency_error = 4'd5;
+        if (!frequency_in_range) frequency_error = 4'd5;
         state_error = 0;
         if (cmd_rate_96k != rate_96k) state_error = 4'd6;
         else if (cmd_time_valid && (!initialized || time_overflow)) state_error = 4'd4;
         else if (state_invalid) state_error = 4'd7;
         else if ((cmd_epoch != epoch || (cmd_state == OFF && clock_state != OFF)) &&
-                 timeline == 64'hffffffffffffffff) state_error = 4'd8;
+                 timeline_exhausted) state_error = 4'd8;
         case (cmd_op)
             3'd0: command_error = seed_error;
             3'd1: command_error = step_error;
@@ -186,8 +201,10 @@ module tunnel_disciplined_clock #(
             clock_state <= OFF;
             epoch <= 0;
             timeline <= 0;
+            timeline_exhausted <= 0;
             frequency_ppt <= 0;
             increment_q32 <= NOMINAL_INCREMENT;
+            second_threshold_q32 <= SECOND_Q32 - NOMINAL_INCREMENT;
             media_time <= 0;
             sample_distance_q32 <= 0;
             next_sample_remainder <= 0;
@@ -239,6 +256,7 @@ module tunnel_disciplined_clock #(
             if (apply_frequency) begin
                 frequency_ppt <= cmd_frequency_ppt;
                 increment_q32 <= frequency_increment;
+                second_threshold_q32 <= SECOND_Q32 - frequency_increment;
             end
             if (apply_seed || apply_state) begin
                 clock_state <= cmd_state;
@@ -261,7 +279,10 @@ module tunnel_disciplined_clock #(
                 sample_edge <= 0;
                 if (apply_seed) rate_96k <= cmd_rate_96k;
             end
-            if (flush_events) timeline <= timeline + 1'b1;
+            if (flush_events) begin
+                timeline <= timeline + 1'b1;
+                timeline_exhausted <= timeline == 64'hfffffffffffffffe;
+            end
         end
     end
 

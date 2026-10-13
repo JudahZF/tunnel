@@ -2,6 +2,9 @@
 // External commands accept on edge 513 including the start edge. For STEP,
 // predict that edge's pre-tick clock (512 unchanged increments) so preparation
 // never stops the live clock or changes the requested relative step.
+// Constant addends (seed nanoseconds, the +1 sample and the +2 rounding term)
+// start the product register instead of following the last multiply or
+// divide step, so no carry chain feeds another in one clock (125 MHz).
 module tunnel_clock_initialize (
     input wire clk, rst, start, consume, is_step,
     input wire [63:0] req_seconds,
@@ -28,7 +31,6 @@ module tunnel_clock_initialize (
     reg [1:0] phase;
     reg [9:0] delay_count;
     reg done, rate_reg;
-    reg [31:0] seed_nanoseconds;
     reg signed [127:0] delta_reg;
     reg [111:0] predicted_time;
     reg signed [128:0] stepped_time;
@@ -36,6 +38,7 @@ module tunnel_clock_initialize (
     reg [29:0] multiplier;
     reg [7:0] count;
     reg [127:0] dividend;
+    reg [15:0] distance_quotient;
     reg [79:0] remainder_reg, divisor;
     wire [111:0] next_product = product + (multiplier[0] ? multiplicand : 112'd0);
     wire [80:0] shifted_remainder = {remainder_reg, dividend[127]};
@@ -51,7 +54,6 @@ module tunnel_clock_initialize (
             delay_count <= 0;
             done <= 0;
             rate_reg <= 0;
-            seed_nanoseconds <= 0;
             delta_reg <= 0;
             predicted_time <= 0;
             stepped_time <= 0;
@@ -60,6 +62,7 @@ module tunnel_clock_initialize (
             multiplier <= 0;
             count <= 0;
             dividend <= 0;
+            distance_quotient <= 0;
             remainder_reg <= 0;
             divisor <= 0;
             error <= 0;
@@ -81,14 +84,13 @@ module tunnel_clock_initialize (
                     rate_reg <= rate_96k;
                     delta_reg <= req_delta_ns;
                     predicted_time <= {now_ns, fraction} + (112'(increment_q32) << 9);
-                    seed_nanoseconds <= req_nanoseconds;
                     result_fraction <= 0;
                     phase <= 0;
                     if (is_step) state <= STEP_ADD;
                     else begin
                         multiplicand <= 112'(req_seconds);
                         multiplier <= 30'd1000000000;
-                        product <= 0;
+                        product <= 112'(req_nanoseconds); // seconds * 10^9 + ns
                         count <= 8'd30;
                         phase <= 3;
                         state <= MULTIPLY;
@@ -121,15 +123,15 @@ module tunnel_clock_initialize (
                     count <= count - 1'b1;
                     if (count == 1) begin
                         if (phase == 3) begin
-                            result_ns <= 80'(next_product) + 80'(seed_nanoseconds);
-                            dividend <= 128'(next_product) + 128'(seed_nanoseconds);
+                            result_ns <= 80'(next_product);
+                            dividend <= 128'(next_product);
                             divisor <= 80'd1000000000;
                             phase <= 0;
                         end else if (phase == 1) begin
                             dividend <= 128'(next_product);
                             divisor <= 80'd1000000000;
                         end else begin
-                            dividend <= 128'(next_product) + 128'd2;
+                            dividend <= 128'(next_product); // (q + 1) * m + 2
                             divisor <= 80'd3;
                         end
                         remainder_reg <= 0;
@@ -154,25 +156,30 @@ module tunnel_clock_initialize (
                         end else if (phase == 1) begin
                             result_media_overflow <= next_dividend[127:64] != 0;
                             result_media <= next_dividend[127:64] != 0 ? 64'd0 : next_dividend[63:0];
-                            multiplicand <= 112'(next_dividend) + 112'd1;
+                            // (q + 1) * m + 2 = m + 2 + q * m
+                            multiplicand <= 112'(next_dividend);
                             multiplier <= rate_reg ? 30'd31250 : 30'd62500;
-                            product <= 0;
+                            product <= rate_reg ? 112'd31252 : 112'd62502;
                             count <= 8'd16;
                             phase <= 2;
                             state <= MULTIPLY;
                         end else begin
-                            // Exact distance is at most one 48 kHz sample
-                            // period (<2^16 ns); subtract modulo that width.
-                            result_distance_q32 <= {next_dividend[15:0], 32'b0} - {result_ns[15:0], result_fraction};
+                            distance_quotient <= next_dividend[15:0];
                             result_remainder <= next_remainder[1:0];
                             done <= 1;
                             state <= WAIT_RESULT;
                         end
                     end
                 end
-                WAIT_RESULT: if (consume) begin
-                    done <= 0;
-                    state <= IDLE;
+                WAIT_RESULT: begin
+                    // Exact distance is at most one 48 kHz sample period
+                    // (<2^16 ns); subtract modulo that width. It settles one
+                    // clock after done, long before valid (edge 513).
+                    result_distance_q32 <= {distance_quotient, 32'b0} - {result_ns[15:0], result_fraction};
+                    if (consume) begin
+                        done <= 0;
+                        state <= IDLE;
+                    end
                 end
                 default: state <= IDLE;
             endcase
