@@ -22,6 +22,10 @@
 //!   optional native packet RX backend ([`media::packet`]).
 //! - [`product::driver::ProductDriver`]: the product channel.
 //!
+//! The hardware class (Qubit 2) adds [`mac`]: the PS driver of the PL MAC
+//! (timestamp queues, frame port, TAP bridge) and the PHY bring-up. Its
+//! timestamps reach the PTP driver through [`ptp::hardware`].
+//!
 //! # Real time
 //!
 //! The media driver's cycle never allocates, frees, locks or blocks
@@ -45,6 +49,7 @@ pub mod clock;
 pub mod config;
 pub mod driver;
 pub mod link;
+pub mod mac;
 pub mod media;
 pub mod net;
 pub mod product;
