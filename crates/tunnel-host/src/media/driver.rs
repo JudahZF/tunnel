@@ -161,7 +161,8 @@ const RETRY: Duration = Duration::from_millis(1);
 /// flow that the backend owns, by flow ID and timestamp, then goes to the
 /// backend with the held map that judged it. While the backend owns the
 /// current table, the cycle skips the CPU presentation, the audio buffers
-/// and the app, and TX flows send silence; with a backend that keeps its
+/// and the app, and TX flows send silence, or nothing when the backend
+/// sends them itself ([`PacketRx::sends_tx`]); with a backend that keeps its
 /// flows ([`PacketRx::keeps_ownership`]) the receiver also stores no
 /// samples then, unless a committed next table is the CPU's. Every cycle
 /// still runs, receives, sends, takes commands and reports.
@@ -241,6 +242,8 @@ struct Io {
     arrival_offset: Option<ArrivalOffset>,
     /// [`PacketRx::keeps_ownership`] of the backend.
     keeps_ownership: bool,
+    /// [`PacketRx::sends_tx`] of the backend.
+    sends_tx: bool,
 }
 
 impl fmt::Debug for MediaDriver {
@@ -311,6 +314,7 @@ impl MediaDriver {
             .as_deref()
             .map_or_else(Cadence::default, PacketRx::cadence);
         let keeps_ownership = backend.as_deref().is_some_and(PacketRx::keeps_ownership);
+        let sends_tx = backend.as_deref().is_some_and(PacketRx::sends_tx);
         cadence.wake_cycles = cadence.wake_cycles.min(MAX_WAKE_CYCLES);
         let capacity = Capacity {
             rx: usize::from(max_rx_flows),
@@ -371,6 +375,7 @@ impl MediaDriver {
                 packet_stats: PacketStats::default(),
                 arrival_offset: None,
                 keeps_ownership,
+                sends_tx,
             },
             commands: command_reader,
             media: None,
@@ -479,7 +484,7 @@ impl Driver for MediaDriver {
         let cycle_start = media.next.or_else(|| media.grid_start(&mapping, now));
         media.next = cycle_start;
         let wake = cycle_start
-            .map(|c| media.wake_cycle(c, self.cadence.wake_cycles))
+            .map(|c| media.wake_cycle(c, self.cadence.wake_cycles, self.io.sends_tx))
             .and_then(|c| self.deadline_cache.get(&mapping, c, media.rate));
         // The batched readers have not drained up to the wake cycle: only a
         // drain can make it due, and each drain wakes the driver, so the
@@ -513,11 +518,12 @@ impl Media {
     }
 
     /// The cycle at whose start the timer wakes the driver: `c`, or, while
-    /// the backend presents and no TX flow sends, the first cycle start at
-    /// or after `c` that is a multiple of `wake_cycles` cycles. The cycles
-    /// before it run at that wake, each with its own datagrams.
-    fn wake_cycle(&self, c: MediaTime, wake_cycles: NonZeroU8) -> MediaTime {
-        if self.owner != RxBackend::Packet || !self.tx.is_empty() {
+    /// the backend presents and no TX flow sends on the CPU (none, or the
+    /// backend sends them: `sends_tx`), the first cycle start at or after
+    /// `c` that is a multiple of `wake_cycles` cycles. The cycles before it
+    /// run at that wake, each with its own datagrams.
+    fn wake_cycle(&self, c: MediaTime, wake_cycles: NonZeroU8, sends_tx: bool) -> MediaTime {
+        if self.owner != RxBackend::Packet || !(self.tx.is_empty() || sends_tx) {
             return c;
         }
         let span = u64::from(self.cycle.samples()) * u64::from(wake_cycles.get());
@@ -599,8 +605,8 @@ impl Media {
         }
 
         // Step 5: every packet whose samples are now complete
-        // ([TIME-39], [PROF-16]).
-        if valid {
+        // ([TIME-39], [PROF-16]), unless the backend sends them.
+        if valid && !(io.sends_tx && owner == RxBackend::Packet) {
             for flow in &mut self.tx {
                 flow.send(
                     c,

@@ -515,8 +515,12 @@ requests, and responses that match a `CreateSystem` of this node.
   table that `mac::bridge` fills (RX by path and PTP fields, TX polled for
   each sent Sync and `Delay_Req`); general messages get no timestamp. Each
   clock action also goes to the fabric clock (`FabricClock`: SEED, STEP,
-  FREQUENCY, STATE); the fabric clock is seeded from the RTC with
-  validity false when a machine starts, so that a follower can acquire.
+  FREQUENCY, STATE; on the board `ptp::fabric::BridgeClock` through the
+  register bridge `fpga/clock/ps/tunnel_clock_axi.sv`); the fabric clock
+  and the software mirror are seeded from the RTC with validity false when
+  a machine starts, so that a follower can acquire. Holdover without
+  validity goes to the fabric clock as acquiring (the RTL requires
+  validity in holdover).
   Timestamps of another fabric timeline, missing and late ones are counted
   in `mac::timestamps::TableCounts`, never replaced by software times.
   The `PtpClockWriter` still gets every action and gives the other drivers
@@ -528,8 +532,10 @@ requests, and responses that match a `CreateSystem` of this node.
 
 ### 6.1 Assembly (`assembly.rs`)
 
-`assemble<R: Runtime>(rt, config, store, discovery, app)` builds one device
-for `Device::start` and `SimSystem`:
+`assemble<R: Runtime>(rt, config, store, discovery, app, class)` builds
+one device for `Device::start`, `Device::start_hardware` and `SimSystem`.
+`class` is `Class::Host(Option<PacketBackend>)` or
+`Class::Hardware(HardwareParts)` (`hardware.rs`):
 
 1. The device ID: `config.device_id`, else the stored `DeviceId`, else a
    random one that is stored once ([DISC-08]).
@@ -544,6 +550,32 @@ for `Device::start` and `SimSystem`:
    cell.
 
 Every bind error (`NetError::Bind`) stops the start ([PROF-29]).
+
+The hardware class (09 section 5.1) changes three things:
+
+- The PTP driver gets `TimeBase::Hardware`: the MAC timestamp table and
+  the board clock driver.
+- The media driver's packet backend is the PL engine
+  (`tunnel_host::pl::backend`): it owns every RX and TX flow
+  (`keeps_ownership`, `sends_tx`), Stage refuses (`BUSY`) a table that the
+  engine cannot run (`pl::plan`), and Commit programs the engine through
+  the media control block with T as the activation. The CPU media driver
+  still runs the transactions, the swap at T and the multicast joins, and
+  presents and sends nothing.
+- On the board, `Device::start_hardware` opens the PL blocks by UIO name
+  (`tunnel_host::board`, contract in `fpga/board/README.md`) and runs
+  `board::MacService` (TAP bridge, timestamp matching, DP83867 bring-up of
+  both ports) in its own thread. In `SimSystem::add_hardware_device` the
+  same drivers run on models: `ptp::fabric::model` (the clock bridge's
+  registers on a linear clock), `mac::model` (MAC timestamps at the PTP
+  driver's net) and `pl::model` (the engine's registers, and its media
+  lane, presentation and sends at the media driver's net on the fabric
+  clock).
+
+`DeviceConfig::hardware(name, interfaces, shape, endpoints)` declares only
+what the PL build runs: its rate and packet time, one TX and one RX flow,
+no A/B, one destination; the endpoints' sink and source channels are the
+engine's channels in order.
 
 ### 6.2 The control driver (`control/`)
 
@@ -1103,13 +1135,19 @@ use Simplified Technical English.
   symmetric jitter the host follower stays within about −93 to +28 µs of
   the master (`host_follower_holds_bound_a_under_heavy_jitter`). The
   example filter of 02 section 7.2 does not say how to filter the delay.
-- Hardware class: `FabricClock` has no board implementation yet (the
-  Qubit 2 shell's register bridge to `tunnel_disciplined_clock`), and
-  `tunnel-device` assembly always passes `TimeBase::Software`; a Qubit 2
-  assembly must pass the hardware time base and run the MAC bridge
-  (`mac::bridge::board::run`). The software mirror drifts from the fabric
-  clock by the CPU/PL oscillator difference; drivers that need exact time
-  on Qubit 2 must read the fabric clock.
+- Hardware class: the board path (`Device::start_hardware`,
+  `tunnel_host::board`) has not run on hardware; the media control block
+  is a register contract with a model, not RTL. The first PL engine has
+  one flow ID for receive and send and compile-time packet time, channels
+  and latency, so a hardware-class device runs one RX or one TX flow (or
+  both of one flow ID) of exactly that shape, and refuses other tables at
+  Stage. A Qubit 2 build with packet time 3 therefore does not yet meet
+  [PROF-03] (packet time 12) or [PROF-04] (any channel count), and cannot
+  run a host-class flow (packet time 12, 144 samples). The CPU media
+  driver still runs its cycle (one wake per 32 cycles) and builds no
+  packets. The software mirror drifts from the fabric clock by the CPU/PL
+  oscillator difference; drivers that need exact time on Qubit 2 must read
+  the fabric clock.
 - Receive DSCP (PF-6) and kernel timestamps need `recvmsg` control
   messages: `UdpNet` gives `dscp: None` and reader-thread timestamps.
   `SimNet` gives the DSCP.

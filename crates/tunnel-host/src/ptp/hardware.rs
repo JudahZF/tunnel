@@ -45,15 +45,21 @@ pub enum FabricAction {
     Frequency(FrequencyAdjust),
 }
 
-/// A refused fabric clock command: the response error code (1..8) of the
-/// command contract.
+/// A fabric clock command that did not apply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("fabric clock refused the command: error {0}")]
-pub struct FabricClockError(pub u8);
+pub enum FabricClockError {
+    /// The clock refused it: the response error code (1..8) of the command
+    /// contract.
+    #[error("fabric clock refused the command: error {0}")]
+    Refused(u8),
+    /// The register bridge did not answer.
+    #[error("the fabric clock bridge did not answer")]
+    NoResponse,
+}
 
 /// The PL disciplined clock, as the PTP driver steers it. The board
-/// implementation is the shell's register bridge to
-/// `tunnel_disciplined_clock`.
+/// implementation is [`super::fabric::BridgeClock`], through the register
+/// bridge `fpga/clock/ps/tunnel_clock_axi.sv`.
 pub trait FabricClock: Send {
     /// Applies `action`. Returns the clock's timeline afterwards: SEED and
     /// STEP start a new one and flush the timestamp queues.

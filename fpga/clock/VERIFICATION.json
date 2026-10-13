@@ -708,5 +708,58 @@
         "clock_register_setup_ns": 0.89
       }
     }
+  },
+  "clock_bridge_pps": {
+    "date": "2026-10-13",
+    "scope": "PS register bridge, clock and 1 PPS routed alone, out of context, 2 ns abstract AXI input delay; Rust driver co-simulated with the RTL; not integrated board qualification",
+    "vivado_125mhz": {
+      "xc7z020clg400-2": {
+        "top": "tunnel_clock_axi",
+        "part": "xc7z020clg400-2",
+        "wns_ns": 0.731,
+        "whs_ns": 0.132,
+        "luts": 2881,
+        "registers": 3869,
+        "result": "pass"
+      },
+      "xc7z020clg400-1": {
+        "top": "tunnel_clock_axi",
+        "part": "xc7z020clg400-1",
+        "wns_ns": 0.06,
+        "whs_ns": 0.118,
+        "luts": 2893,
+        "registers": 3869,
+        "result": "pass"
+      },
+      "clock_alone_xc7z020clg400-2": {
+        "top": "tunnel_disciplined_clock",
+        "part": "xc7z020clg400-2",
+        "wns_ns": 0.284,
+        "whs_ns": 0.052,
+        "luts": 3018,
+        "registers": 2899,
+        "result": "pass"
+      }
+    },
+    "vivado_command": "flock /tmp/quanta-vivado.lock vivado -mode batch -nojournal -source WRAP.tcl -tclargs PART 125000000 OUT TOP (WRAP.tcl: set_param general.maxThreads 4; source fpga/clock/tests/synth_ooc.tcl)",
+    "cosim_command": "nix develop --command python3 fpga/clock/tests/cosim/run.py --output OUT",
+    "cosim_counts": {
+      "cycles": 286538,
+      "reads": 2747,
+      "writes": 348,
+      "pps_rises": 3,
+      "pps_checked": 286546,
+      "commands_refused": 5
+    },
+    "strict_suite_unchanged": "4,531,208 checked cycles, totals equal to the 13 October run",
+    "source_sha256": {
+      "fpga/clock/ps/tunnel_clock_axi.sv": "c3a73b326bfaa263c34d37e073e7803f174efcf160bdfa369a9c37d31915181c",
+      "fpga/clock/rtl/tunnel_clock_pps.sv": "2cde0f1397af81cd23518e006b04114a55bc57fb75e099fca609eec030524590",
+      "fpga/clock/tests/synth_ooc.tcl": "15a086c5dd15a55e4e2df610962ccb3ddd853a59dccf372daf75d872fb9c0ac3",
+      "fpga/clock/tests/cosim/cosim_tb.cpp": "770c937071a9bc336a238488e85c84ebf2eb6c89313d26bba86aeb5b1338aeb9",
+      "fpga/clock/tests/cosim/run.py": "69af39f40c54476c899afffc23f7f87959fe9800f01c10ed63008782c9926341",
+      "fpga/board/test-shell/rtl/tunnel_test_axil.sv": "fd6f33677dcd18343f6b22f83ae7aa2ccec41259e101d9a4b47d4dedea9fbd95",
+      "crates/tunnel-host/tests/clock_cosim.rs": "66e00b8077ba6b7916562a7f1782b3f943f38cf7bc6e1a83c2542cf75083bb21"
+    }
   }
 }

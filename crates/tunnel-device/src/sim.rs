@@ -7,21 +7,24 @@ use std::time::Duration;
 
 use tunnel_host::audio::AudioApp;
 use tunnel_host::audio::apps::Silence;
+use tunnel_host::clock::Clock;
 use tunnel_host::media::packet::PacketBackend;
 use tunnel_host::net::Interfaces;
 use tunnel_host::net::sim::{HostClock, HostId, HostSpec, SimNet};
 use tunnel_host::product::port::ProductPort;
+use tunnel_host::ptp_clock::PtpClock;
 use tunnel_host::runtime::sim::Scheduler;
 use tunnel_host::runtime::{Runtime, WorkerId};
 use tunnel_host::store::MemoryStore;
 use tunnel_types::{DeviceId, ErrorCode, Instant, Interface, SampleRate, SystemId};
 
-use crate::assembly::{assemble, assemble_with};
+use crate::assembly::{Class, assemble};
 use crate::client::{Client, ClientConfig, ClientError, ClientIdentity, Credentials, Pending};
 use crate::config::DeviceConfig;
 use crate::control::{StatusCell, read_cell};
 use crate::device::{DeviceError, DeviceStatus};
 use crate::discovery::SimDiscoveryHub;
+use crate::hardware::{SimHardware, SimPl};
 
 /// The step of [`SimSystem::run_until`] between two checks.
 const CHECK_STEP: Duration = Duration::from_millis(10);
@@ -82,6 +85,11 @@ struct SimDevice {
     workers: Vec<WorkerId>,
     status: StatusCell,
     port: Option<ProductPort>,
+    /// The PL models of a hardware-class device.
+    pl: Option<SimPl>,
+    /// The host's clock and the device's software PTP clock.
+    host_clock: Arc<dyn Clock>,
+    clock: PtpClock,
 }
 
 /// Many simulated devices on one simulated network, in virtual time. Each
@@ -138,25 +146,64 @@ impl SimSystem {
         self.add_device_with(spec, Some(backend))
     }
 
+    /// Adds a hardware-class device (`crate::hardware`): its PTP driver
+    /// uses the MAC timestamp model and steers the fabric clock model
+    /// through the board clock driver, and its committed flows program
+    /// the PL media engine model through the board engine driver. The
+    /// configuration should come from [`DeviceConfig::hardware`] with
+    /// `hardware.shape`. [`SimSystem::pl`] gives the models.
+    ///
+    /// # Errors
+    ///
+    /// [`DeviceError::Hardware`] when the configuration does not fit the
+    /// engine, and the other [`DeviceError`]s of the assembly.
+    pub fn add_hardware_device(
+        &mut self,
+        spec: SimDeviceSpec,
+        hardware: SimHardware,
+    ) -> Result<DeviceIndex, DeviceError> {
+        let host = self.add_host(&spec);
+        let pl = SimPl::new(self.scheduler.host(host).clock(), &spec.config, hardware);
+        self.start(host, spec, Some(pl), None)
+    }
+
     fn add_device_with(
         &mut self,
         spec: SimDeviceSpec,
         backend: Option<PacketBackend>,
     ) -> Result<DeviceIndex, DeviceError> {
-        let SimDeviceSpec { config, clock, app } = spec;
-        let host = self.scheduler.net().add_host(HostSpec {
-            name: config.info.name.clone(),
-            interfaces: config.interfaces,
-            clock,
-        });
+        let host = self.add_host(&spec);
+        self.start(host, spec, None, backend)
+    }
+
+    fn add_host(&self, spec: &SimDeviceSpec) -> HostId {
+        self.scheduler.net().add_host(HostSpec {
+            name: spec.config.info.name.clone(),
+            interfaces: spec.config.interfaces,
+            clock: spec.clock,
+        })
+    }
+
+    fn start(
+        &mut self,
+        host: HostId,
+        spec: SimDeviceSpec,
+        pl: Option<SimPl>,
+        backend: Option<PacketBackend>,
+    ) -> Result<DeviceIndex, DeviceError> {
+        let SimDeviceSpec { config, app, .. } = spec;
+        let class = match &pl {
+            Some(pl) => Class::Hardware(pl.parts(&config)?),
+            None => Class::Host(backend),
+        };
         let store = MemoryStore::new();
-        let parts = assemble_with(
+        let parts = assemble(
             &mut self.scheduler.host(host),
             config.clone(),
             Arc::new(store.clone()),
             Box::new(self.hub.join()),
             app,
-            backend,
+            class,
         )?;
         self.devices.push(SimDevice {
             host,
@@ -166,8 +213,28 @@ impl SimSystem {
             workers: parts.workers,
             status: parts.status,
             port: Some(parts.port),
+            pl,
+            host_clock: self.scheduler.host(host).clock(),
+            clock: parts.clock,
         });
         Ok(DeviceIndex(self.devices.len() - 1))
+    }
+
+    /// The PL models of a hardware-class device; `None` for the host class.
+    pub fn pl(&self, device: DeviceIndex) -> Option<&SimPl> {
+        self.devices[device.0].pl.as_ref()
+    }
+
+    /// A device's PTP time now in ns: its fabric clock on the hardware
+    /// class, its software PTP clock on the host class. `None` before it
+    /// has a time.
+    pub fn ptp_now_ns(&self, device: DeviceIndex) -> Option<i128> {
+        let entry = &self.devices[device.0];
+        if let Some(pl) = &entry.pl {
+            return pl.fabric.now_ns();
+        }
+        let ptp = entry.clock.mapping().ptp(entry.host_clock.now())?;
+        i128::try_from(ptp.as_nanos()).ok()
     }
 
     /// A device's state now.
@@ -207,7 +274,8 @@ impl SimSystem {
     }
 
     /// Powers a device on again with `app`: the same host, config and store
-    /// ([ROUTE-32]).
+    /// ([ROUTE-32]); a hardware-class device keeps its PL models (its
+    /// assembly resets the engine) and gets no packet backend of its own.
     ///
     /// # Errors
     ///
@@ -219,16 +287,22 @@ impl SimSystem {
     ) -> Result<(), DeviceError> {
         self.power_off(device);
         let entry = &mut self.devices[device.0];
+        let class = match &entry.pl {
+            Some(pl) => Class::Hardware(pl.parts(&entry.config)?),
+            None => Class::Host(None),
+        };
         let parts = assemble(
             &mut self.scheduler.host(entry.host),
             entry.config.clone(),
             Arc::new(entry.store.clone()),
             Box::new(self.hub.join()),
             app,
+            class,
         )?;
         entry.workers = parts.workers;
         entry.status = parts.status;
         entry.port = Some(parts.port);
+        entry.clock = parts.clock;
         Ok(())
     }
 

@@ -188,6 +188,15 @@ pub trait PacketRx: Send {
     fn keeps_ownership(&self) -> bool {
         false
     }
+
+    /// True when the backend also sends the TX flows of the tables that it
+    /// owns, from samples that the CPU never sees (a PL media engine):
+    /// while it owns the current table the CPU sends no media. After a
+    /// switch back the CPU's TX flows send from the next packet boundary.
+    /// Read once, when the media driver binds its media sockets.
+    fn sends_tx(&self) -> bool {
+        false
+    }
 }
 
 /// A complete table at Stage, before the final `StageAck`.

@@ -51,8 +51,12 @@ Equipment: a PTP grandmaster with hardware timestamps calibrated to its MDI
 and a 1 PPS output; a time-interval counter or oscilloscope; a cable whose
 delay d is known (measure it with a TDR, or length × the cable's velocity
 factor; about 5 ns/m). The DUT needs a 1 PPS output from the fabric clock
-(`tunnel_disciplined_clock` second boundary) on a test pin; the current
-shell plan has none, so add one for calibration.
+on a test pin: the `pps` output of `../clock/ps/tunnel_clock_axi.sv`
+(`../clock/README.md`, "1 PPS"). Its rising edge is 1 to 2 clock
+increments after each second, and the bridge records the clock reading at
+that edge: take the DUT edge time as the measured edge minus the recorded
+nanoseconds and fraction (`BridgeClock::pps_edge`). The output buffer,
+pin and trace delays of the PPS path are calibration terms of their own.
 
 1. Program the start values (RX 288, TX 88) and connect the DUT port
    directly to the reference with the known cable. No switch.
