@@ -510,6 +510,17 @@ requests, and responses that match a `CreateSystem` of this node.
   `mapping.mono_at(m, rate)`. The control driver wakes at least every
   50 ms while it waits for a media time, because the mapping can change
   before it.
+- Hardware class (`PtpSetup::time = TimeBase::Hardware`, `ptp::hardware`):
+  the machine's event timestamps come only from the PL MAC, through the
+  table that `mac::bridge` fills (RX by path and PTP fields, TX polled for
+  each sent Sync and `Delay_Req`); general messages get no timestamp. Each
+  clock action also goes to the fabric clock (`FabricClock`: SEED, STEP,
+  FREQUENCY, STATE); the fabric clock is seeded from the RTC with
+  validity false when a machine starts, so that a follower can acquire.
+  Timestamps of another fabric timeline, missing and late ones are counted
+  in `mac::timestamps::TableCounts`, never replaced by software times.
+  The `PtpClockWriter` still gets every action and gives the other drivers
+  `valid` and an approximate PTP time on the CPU oscillator.
 
 ---
 
@@ -1089,6 +1100,13 @@ use Simplified Technical English.
   symmetric jitter the host follower stays within about −93 to +28 µs of
   the master (`host_follower_holds_bound_a_under_heavy_jitter`). The
   example filter of 02 section 7.2 does not say how to filter the delay.
+- Hardware class: `FabricClock` has no board implementation yet (the
+  Qubit 2 shell's register bridge to `tunnel_disciplined_clock`), and
+  `tunnel-device` assembly always passes `TimeBase::Software`; a Qubit 2
+  assembly must pass the hardware time base and run the MAC bridge
+  (`mac::bridge::board::run`). The software mirror drifts from the fabric
+  clock by the CPU/PL oscillator difference; drivers that need exact time
+  on Qubit 2 must read the fabric clock.
 - Receive DSCP (PF-6) and kernel timestamps need `recvmsg` control
   messages: `UdpNet` gives `dscp: None` and reader-thread timestamps.
   `SimNet` gives the DSCP.

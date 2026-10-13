@@ -24,8 +24,10 @@ nix develop --command python3 fpga/tools/test_target.py \
 
 The command checks vector drift, all media/time profiles with bounded VCDs,
 the bounded layout transition and four-flow burst, network receive and transmit
-composition, the RGMII MAC with both adapters, clock actions and timestamps, the
-combined AXI bench, protocol and real-core register tests, client refusal paths,
+composition, the RGMII MAC with both adapters, the MDIO master against a
+DP83867 model, the co-simulation of the Rust MAC PS driver and PHY bring-up
+with the MAC/frame-port/MDIO RTL, the latency calibration tool, clock
+actions and timestamps, the combined AXI bench, protocol and real-core register tests, client refusal paths,
 strict Rust/C builds, static ARM executables, and XC7 mapping. It records source/spec hashes,
 logs and coverage in `evidence.json`, then packages sources, reports and ARM
 programs in `tunnel-fpga-test.tar.gz`. A changed source or failed check fails
@@ -51,6 +53,8 @@ nix develop --command python3 fpga/net/tests/run.py --output /tmp/tunnel-net-rx
 nix develop --command python3 fpga/net_tx/tests/run.py --output /tmp/tunnel-net-tx
 nix develop --command python3 fpga/clock/tests/run.py --output /tmp/tunnel-clock
 nix develop --command python3 fpga/mac/tests/run.py --output /tmp/tunnel-mac
+nix develop --command python3 fpga/mdio/tests/run.py --output /tmp/tunnel-mdio
+nix develop --command python3 fpga/mac/tests/cosim/run.py --output /tmp/tunnel-mac-cosim
 nix develop --command python3 fpga/runtime-layout/tests/run.py --output /tmp/tunnel-layout
 nix develop --command python3 fpga/multiflow/tests/run.py --output /tmp/tunnel-multiflow
 nix develop --command python3 fpga/board/test-shell/tests/run.py --output /tmp/tunnel-bench --jobs 2
@@ -78,7 +82,8 @@ actual board timing requires the PS, clocks, pins and constraints in that image.
 | `time/` | Exact PTP/media conversion with range checks and held responses |
 | `net/` | Ethernet/IPv4/UDP receive validation and whole-packet admission |
 | `net_tx/` | UDP-to-Ethernet framing, configured endpoints and checksums |
-| `mac/` | RGMII 1000 Mb/s MAC, PTP event timestamps at the pins, PS frame streams |
+| `mac/` | RGMII 1000 Mb/s MAC, PTP event timestamps at the pins, PS frame port, latency calibration |
+| `mdio/` | Clause 22 MDIO master with DP83867 extended access, PHY reset and interrupt pins |
 | `clock/` | PS clock actions, sample enables, snapshots and RX/TX event queues |
 | `runtime-layout/` | Bounded C2/N3 sink-map and L16→L8 transition with old-segment retention |
 | `multiflow/` | Shared UDP router, packet TX arbitration and four N12 flows carrying 128 channels |
@@ -127,9 +132,11 @@ are not included merely because their simulations pass.
 
 `mac/` supplies the RGMII MAC, FCS handling, SFD timestamps with later
 packet-key association, and one 125 MHz clock domain shared with the
-disciplined clock (see `mac/README.md`). It is verified in simulation and in
-a timing harness only. A PHY, the Qubit 2 pin map, latency calibration and a
-PS driver remain. The onboard Zybo PHY is on PS MIO, so Zybo images cannot use
+disciplined clock (see `mac/README.md`), and a PS frame port. `mdio/` and
+the Rust PS driver (`tunnel_host::mac`: UIO, TAP bridge, timestamp matching,
+DP83867 bring-up) are verified in simulation and co-simulation only. A real
+PHY, board timing of the frame port and MDIO, the fabric clock register
+bridge and a measured latency calibration remain. The onboard Zybo PHY is on PS MIO, so Zybo images cannot use
 it. The UIO test does not turn PS GEM into a qualified hardware timing source.
 
 PS servo/control integration, runtime flow tables, DMA/audio streams, multiple

@@ -24,7 +24,7 @@ Tunnel replaces RTP/AES67-style audio between Quanta devices and does not intero
 | `tunnel-product` | yes | Product control channel |
 | `tunnel-core` | yes | One facade over the six crates above |
 | `tunnel-os` | no | The few OS calls that std and socket2 do not wrap (`unsafe`, like the PipeWire driver calls of `tunnel-pipewire`) |
-| `tunnel-host` | no | Data plane runtime: UDP and simulated networks, software PTP clock, media cycle, threads and simulation scheduler |
+| `tunnel-host` | no | Data plane runtime: UDP and simulated networks, software PTP clock, media cycle, threads and simulation scheduler; for the hardware class the PS driver of the PL MAC (`mac`) and the MAC-timestamp time base of the PTP driver |
 | `tunnel-device` | no | Control plane, `Device` and `Client` API, `SimSystem` for multi-device tests |
 | `tunnel-pipewire` | no | The Linux sound card: two PipeWire nodes that Tunnel media time drives (Linux only) |
 | `tunnel-cli` | no | The `tunnel` command |
