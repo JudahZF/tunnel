@@ -94,7 +94,7 @@ impl FabricClock for SharedFabric {
             }
             FabricAction::Step(delta) => {
                 if !fabric.seeded {
-                    return Err(FabricClockError(4));
+                    return Err(FabricClockError::Refused(4));
                 }
                 let now = fabric.now_ns();
                 fabric.reanchor(now + delta);
@@ -117,7 +117,7 @@ impl FabricClock for SharedFabric {
             ClockState::Locked | ClockState::Holdover | ClockState::Claiming | ClockState::Master
         );
         if needs_valid && !valid {
-            return Err(FabricClockError(7));
+            return Err(FabricClockError::Refused(7));
         }
         fabric.valid = valid;
         Ok(fabric.timeline)
