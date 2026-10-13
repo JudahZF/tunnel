@@ -267,9 +267,12 @@ abstract 2 ns input delay: `xc7z020clg400-2` WNS +0.284 ns, WHS +0.052 ns
 +0.065 ns. On −1 the failing paths start at command input ports (2 ns input
 delay) and end in time loads or this module's own queue flushes. Integrated
 with the MAC (`fpga/mac/vivado`: registered command sources, the MAC keeps
-its own queues), the clock meets 125 MHz on both grades: setup slack of
-paths from clock registers +0.284 ns (−1) and +0.890 ns (−2); whole harness
-WNS +0.152/+0.187 ns, WHS +0.054/+0.029 ns. Before 13 October the block alone
+its own queues): with one MAC port, the clock met 125 MHz on both grades
+(clock-register setup +0.284 ns on −1, +0.890 ns on −2; evidence in commit
+3bb95fd). On the two-port Qubit 2 harness, −2 meets (clock-register setup
++0.607 ns, whole harness WNS +0.129 ns) and −1 misses by 0.159 ns on three
+endpoints: the second carry compare to the `now_ns` clock enable. The Qubit 2
+plan requires −2. Before 13 October the block alone
 missed 125 MHz on `xc7z020clg400-2` by 0.831 ns.
 
 The 13 October strict run used fixtures that the current Rust servo

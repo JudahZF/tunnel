@@ -27,7 +27,7 @@ All valid/ready transfers occur on the rising edge of `clk` when both are high.
 | `PS_RX_BYTES`, `PS_TX_BYTES` | 4096 | PS frame buffers, powers of two; RX at least 2048, TX at least 4096 |
 | `TXC_SHIFT_NS` | 2 | TXC delay after the data launch edge, 0..7 ns; it enters the TX timestamp constant |
 | `USE_IDELAY` | 1 | Fixed IDELAYE2 on RXC and RXD/RX_CTL |
-| `RXC_DELAY_TAPS`, `RXD_DELAY_TAPS` | 6, 0 | Fixed taps, 78.125 ps each. 6 is the Vivado result for the harness pins and the assumed PHY; repeat the sweep for a board. |
+| `RXC_DELAY_TAPS`, `RXD_DELAY_TAPS` | 6, 0 | Fixed taps, 78.125 ps each. 6 is inside the RX window of both Qubit 2 ports on -2 (2..14) and -1 (2..8) with the DP83867 RX delay off; repeat the sweep for another board or PHY. |
 
 ## Ports
 

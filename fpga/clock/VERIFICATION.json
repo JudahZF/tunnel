@@ -241,11 +241,11 @@
     "RX earlier capture/later decoded identity association",
     "actual integrated setup/hold constraints and route",
     "REF_HZ=25000000 for the existing Zybo test image; rebuild that image before using it with this source (it was built from the 8 October RTL)",
-    "125 MHz alone on xc7z020clg400-1 misses by 0.039 ns with abstract 2 ns input delays; integrated with registered command sources it meets"
+    "125 MHz on xc7z020clg400-1: alone -0.039 ns (abstract 2 ns input delays); two-port Qubit 2 harness -0.159 ns. The Qubit 2 plan requires -2, where both meet"
   ],
   "source_sha256": {
     "fpga/clock/.gitignore": "03824949a66ab6db1429bd078d10d1bc2d75706aa1b756c547f9a7ff541c77cb",
-    "fpga/clock/README.md": "c0ddcf421701207c12145b0c26906ac693c5c90dac2866a7134c9da8c2fcc96c",
+    "fpga/clock/README.md": "d56453990b922e4d5478512ceddb96fda10b4581432f6c9b6456e4f99306ae52",
     "fpga/clock/rtl/tunnel_clock_frequency.sv": "9527f51641caee51ebf216b6c5dbfc4c5d24c7f93f6a50785e520aba36de13b9",
     "fpga/clock/rtl/tunnel_clock_initialize.sv": "1d8d3d39ed47cf315a967deb16d124b7406925d3212a5eee1057d4056f149819",
     "fpga/clock/rtl/tunnel_disciplined_clock.sv": "6703ad575f75bae53902d408bdb380a777bf4db0cdf3458262d1cfc9fcf0c9a2",
@@ -681,23 +681,32 @@
     }
   },
   "clock_with_mac_125mhz": {
-    "scope": "fpga/mac/vivado harness: MAC + this block (REF_HZ=125000000) in one 125 MHz domain, real RGMII pins, registered command sources, 100 ps input jitter",
+    "scope": "fpga/mac/vivado Qubit 2 harness: two MACs + this block (REF_HZ=125000000) in one 125 MHz domain from the 25 MHz reference, board-plan pins, registered command sources, 100 ps input jitter, recommended DP83867 mode",
     "evidence": "fpga/mac/evidence/timing-summary.json",
-    "xc7z020clg400-1": {
-      "wns_ns": 0.152,
-      "whs_ns": 0.054,
-      "clock_register_setup_ns": 0.284,
-      "clock_register_hold_ns": 0.109,
-      "luts": 2250,
-      "registers": 2564
-    },
     "xc7z020clg400-2": {
-      "wns_ns": 0.187,
-      "whs_ns": 0.029,
-      "clock_register_setup_ns": 0.89,
-      "clock_register_hold_ns": 0.08,
-      "luts": 2234,
-      "registers": 2564
+      "wns_ns": 0.129,
+      "whs_ns": 0.032,
+      "clock_register_setup_ns": 0.607,
+      "result": "pass",
+      "luts": 2254,
+      "registers": 2567
+    },
+    "xc7z020clg400-1": {
+      "wns_ns": -0.159,
+      "whs_ns": 0.019,
+      "clock_register_setup_ns": -0.159,
+      "result": "fail",
+      "failing_paths": "3 endpoints: nanoseconds_q32 second-carry compare to the now_ns clock enable"
+    },
+    "one_port_harness_commit_3bb95fd": {
+      "xc7z020clg400-1": {
+        "wns_ns": 0.152,
+        "clock_register_setup_ns": 0.284
+      },
+      "xc7z020clg400-2": {
+        "wns_ns": 0.187,
+        "clock_register_setup_ns": 0.89
+      }
     }
   }
 }
