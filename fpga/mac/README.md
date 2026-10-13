@@ -472,7 +472,7 @@ The Verilated `tunnel_rgmii_mac` (Qubit 2 settings), frame port and
 `tunnel_mdio`, with two DP83867 MDIO models, run as a server; the Rust test
 `crates/tunnel-host/tests/mac_cosim.rs` drives them through the real
 driver, bridge, matchers and bring-up. Result on 13 October 2026: 18 RX
-frames byte-exact to Linux, 9 RX timestamps at −0.512 to +3.783 ns from
+frames byte-exact to Linux, 9 RX timestamps at −0.512 to +3.789 ns from
 the pin time (inside (−4, +4] ns plus the nanosecond truncation), 4 TX
 frames and 2 TX timestamps exact, a 10-frame burst into the 4-record queue
 with 6 records lost and counted by both the MAC and the matcher while all
