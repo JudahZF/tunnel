@@ -2,7 +2,9 @@
 //! library and socket2 do not wrap: the IPv4 Don't Fragment option
 //! ([WIRE-01]), on Linux the batched media receive ([`batch`]) and, on Windows, the high-resolution timer and the MMCSS
 //! task of [PROF-35]. Also the datagram ring of the socket readers
-//! ([`ring`]), whose windows a receive fills in place.
+//! ([`ring`]), whose windows a receive fills in place. On Linux, for the
+//! hardware class: UIO register maps and interrupts ([`uio`]) and a TAP
+//! interface ([`tap`]) for the PL MAC.
 //!
 //! The rest of the workspace forbids `unsafe` code. Here each foreign call
 //! sits in one small function: its arguments are plain values that live
@@ -14,6 +16,10 @@ pub mod batch;
 #[cfg(target_os = "linux")]
 mod linux_policy;
 pub mod ring;
+#[cfg(target_os = "linux")]
+pub mod tap;
+#[cfg(target_os = "linux")]
+pub mod uio;
 #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
 mod unix;
 #[cfg(windows)]
