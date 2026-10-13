@@ -456,6 +456,46 @@ public:
     }
     uint64_t axi_writes = 0;
 
+    // Pop with a write, and issue a read after AW/W are accepted but before
+    // the write response. The read must observe the write (the new head).
+    uint32_t pop_then_read(uint32_t pop_address, uint32_t read_address) {
+        m_->s_axi_awaddr = pop_address;
+        m_->s_axi_awvalid = 1;
+        m_->s_axi_wdata = 1;
+        m_->s_axi_wstrb = 0xf;
+        m_->s_axi_wvalid = 1;
+        m_->eval();
+        for (bool aw = false, w = false; !aw || !w;) {
+            const bool take_aw = m_->s_axi_awvalid && m_->s_axi_awready;
+            const bool take_w = m_->s_axi_wvalid && m_->s_axi_wready;
+            cycle();
+            if (take_aw) { aw = true; m_->s_axi_awvalid = 0; }
+            if (take_w) { w = true; m_->s_axi_wvalid = 0; }
+        }
+        check(!m_->s_axi_bvalid, "write response before the overlapping read");
+        m_->s_axi_araddr = read_address;
+        m_->s_axi_arvalid = 1;
+        m_->s_axi_bready = 1;
+        m_->s_axi_rready = 1;
+        m_->eval();
+        bool ar = false, r = false, b = false;
+        uint32_t data = 0;
+        while (!r || !b) {
+            const bool take_ar = m_->s_axi_arvalid && m_->s_axi_arready;
+            const bool take_r = m_->s_axi_rvalid && m_->s_axi_rready;
+            const bool take_b = m_->s_axi_bvalid && m_->s_axi_bready;
+            if (take_r) data = m_->s_axi_rdata;
+            if (take_b) check(m_->s_axi_bresp == OKAY, "overlapping pop refused");
+            cycle();
+            if (take_ar) { ar = true; m_->s_axi_arvalid = 0; }
+            if (take_r) { r = true; m_->s_axi_rready = 0; }
+            if (take_b) { b = true; m_->s_axi_bready = 0; }
+            m_->eval();
+        }
+        check(ar, "overlapping read not accepted");
+        return data;
+    }
+
     std::vector<Record> drain_timestamps(bool rx) {
         std::vector<Record> out;
         const uint32_t base = rx ? 0x100 : 0x140;
@@ -1164,7 +1204,17 @@ void timestamp_overflow(Bench& b, Tally& t) {
     b.settle();
     expect_ps_frames(b, expected, t, "rx-overflow");
     check(b.read(0x024) == TS_DEPTH && b.read(0x02c) == 3 && (b.read(0x020) & 4U), "RX queue overflow state");
+    // Read ordering: a read issued during the pop write sees the next head.
     std::vector<SentPtp> kept(sent.begin(), sent.begin() + TS_DEPTH);
+    uint32_t words[12];
+    for (int i = 0; i < 12; ++i) words[i] = b.read(0x100 + 4U * static_cast<uint32_t>(i));
+    const Record first = decode(words);
+    int64_t first_error = 0;
+    expect_record(b, first, b.expected_rx(kept[0].tag, &first_error), kept[0].ptp, kept[0].cookie, true,
+                  first_error, t, "rx-overflow record 0");
+    const uint32_t overlapped = b.pop_then_read(0x130, 0x104);
+    check(overlapped == b.read(0x104) && overlapped != words[1], "read during pop returned the old head");
+    kept.erase(kept.begin());
     check_rx_records(b, kept, t, "rx-overflow");
     b.expect.rx_good += static_cast<uint32_t>(expected.size());
     b.expect.rx_ps += static_cast<uint32_t>(expected.size());

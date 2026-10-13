@@ -148,7 +148,7 @@ module tunnel_mac #(
     wire rx_ts_ready, rx_ts_valid, tx_ts_ready, tx_ts_valid, rx_ts_overflow, tx_ts_overflow;
     wire [373:0] rx_ts_head, tx_ts_head;
     wire [31:0] rx_ts_level, rx_ts_dropped, rx_ts_flushed, tx_ts_level, tx_ts_dropped, tx_ts_flushed;
-    reg rx_ts_pop, tx_ts_pop;
+    wire rx_ts_pop, tx_ts_pop;
     tunnel_timestamp_queue #(.DEPTH(TS_DEPTH)) rx_queue (
         .clk(clk), .rst(rst), .flush(ptp_flush), .enabled(rx_ts_enable),
         .in_valid(rx_event_valid), .dropped(rx_event_valid && rx_ts_enable && !rx_ts_ready),
@@ -168,6 +168,8 @@ module tunnel_mac #(
     assign irq = irq_enable && (rx_ts_valid || tx_ts_valid);
 
     // ---- AXI4-Lite: one write and one read outstanding; full-word writes only ----
+    // A write takes effect on the edge that issues its response. A read is
+    // not accepted while a write is being collected, so it sees that write.
     reg aw_full, w_full;
     reg [11:0] aw_addr;
     reg [31:0] w_data;
@@ -177,8 +179,10 @@ module tunnel_mac #(
     reg [1:0] read_resp;
     assign s_axi_awready = !rst && !aw_full && !s_axi_bvalid;
     assign s_axi_wready = !rst && !w_full && !s_axi_bvalid;
-    assign s_axi_arready = !rst && !s_axi_rvalid;
+    assign s_axi_arready = !rst && !s_axi_rvalid && !aw_full && !w_full;
     wire write_now = aw_full && w_full && !s_axi_bvalid;
+    assign rx_ts_pop = write_now && write_allowed && aw_addr == 12'h130;
+    assign tx_ts_pop = write_now && write_allowed && aw_addr == 12'h170;
     wire [383:0] rx_head_words = {10'd0, rx_ts_head};
     wire [383:0] tx_head_words = {10'd0, tx_ts_head};
 
@@ -252,10 +256,7 @@ module tunnel_mac #(
             rx_enable <= 0; tx_enable <= 0; media_enable <= 0; rx_ts_enable <= 0;
             tx_ts_enable <= 0; path <= 0; irq_enable <= 0;
             media_port <= 0; rx_latency_ns <= 0; tx_latency_ns <= 0;
-            rx_ts_pop <= 0; tx_ts_pop <= 0;
         end else begin
-            rx_ts_pop <= 0;
-            tx_ts_pop <= 0;
             if (s_axi_awvalid && s_axi_awready) begin
                 aw_full <= 1;
                 aw_addr <= s_axi_awaddr;
@@ -278,9 +279,7 @@ module tunnel_mac #(
                         12'h014: media_port <= w_data[15:0];
                         12'h018: rx_latency_ns <= w_data[15:0];
                         12'h01c: tx_latency_ns <= w_data[15:0];
-                        12'h130: rx_ts_pop <= 1;
-                        12'h170: tx_ts_pop <= 1;
-                        default: begin end
+                        default: begin end // 0x130/0x170 pop through rx_ts_pop/tx_ts_pop
                     endcase
                 end
             end
