@@ -437,7 +437,14 @@ impl<R: Registers + Send> FabricClock for BridgeClock<R> {
         self.timeline()
     }
 
+    /// The clock requires validity in holdover; a machine can enter
+    /// holdover before it ever locked, so holdover without validity goes to
+    /// the clock as acquiring.
     fn set_state(&mut self, state: ClockState, valid: bool) -> Result<u64, FabricClockError> {
+        let state = match state {
+            ClockState::Holdover if !valid => ClockState::Acquiring,
+            state => state,
+        };
         let rate_96k = (self.status() & regs::RATE_96K) >> 8;
         let mut words = [0; 12];
         words[0] = regs::OP_STATE;

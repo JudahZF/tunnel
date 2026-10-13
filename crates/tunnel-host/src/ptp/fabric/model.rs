@@ -525,6 +525,9 @@ mod tests {
         host.advance(Duration::from_secs(1));
         assert_eq!(ns(clock.now().unwrap()) - before, 1_000_100_000);
 
+        // A machine can enter holdover before it ever locked.
+        assert_eq!(clock.set_state(ClockState::Holdover, false), Ok(2));
+        assert_eq!(clock.snapshot().unwrap().state, 1);
         assert_eq!(clock.set_state(ClockState::Locked, true), Ok(2));
         assert!(bridge.time_valid());
         let snapshot = clock.snapshot().unwrap();

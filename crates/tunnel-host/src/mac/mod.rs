@@ -16,6 +16,8 @@
 //!   interface, and feeds the matcher.
 //! - [`phy`] and [`mdio`]: the sans-IO DP83867 bring-up and its MDIO
 //!   backend.
+//! - [`model`]: the MAC's PTP timestamps at a PTP driver's net, for the
+//!   simulation.
 //!
 //! The host class does not use this module.
 
@@ -24,6 +26,7 @@ pub mod device;
 pub mod frame;
 pub mod matcher;
 pub mod mdio;
+pub mod model;
 pub mod phy;
 pub mod record;
 pub mod registers;
