@@ -24,17 +24,18 @@ use std::num::NonZeroU16;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use tunnel_device::{ClientError, DeviceError, DiscoveryError};
 use tunnel_host::store::StoreError;
 use tunnel_types::{
     BackupChange, DeviceId, EndpointId, ErrorBody, Interface, QueryKind, RoleChanges, RouteOp,
-    RouteOpKind, RouteRange, SampleRate,
+    RouteOpKind, RoutePolicy, RouteRange, SampleRate, SinkGrant,
 };
 
 use crate::master::{ConfigChanges, MasterArgs, REQUEST_LIMIT, Session, ask_again_while_busy};
 use crate::parse::{
-    parse_control_address, parse_device_id, parse_endpoint_id, parse_interface, parse_rate,
+    parse_control_address, parse_device_id, parse_endpoint_id, parse_grant, parse_interface,
+    parse_rate,
 };
 use crate::report::{Created, Done, Format, Identified};
 use crate::run::RunArgs;
@@ -171,6 +172,45 @@ enum Command {
     Preflight {
         #[command(subcommand)]
         action: PreflightAction,
+    },
+    /// Read, replace or remove the route policy (05 section 8.6).
+    ///
+    /// With a policy, the master refuses routes that it does not grant
+    /// (DENIED). With none, every route is allowed. It is admission
+    /// control, not security.
+    RoutePolicy {
+        #[command(subcommand)]
+        action: RoutePolicyAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum RoutePolicyAction {
+    /// Print the route policy.
+    Show {
+        #[command(flatten)]
+        master: MasterArgs,
+    },
+    /// Replace the route policy (ROUTE-82). A source with no grant gets no
+    /// sink. Routes that the new policy refuses are removed in the same
+    /// transaction.
+    #[command(group(ArgGroup::new("policy").required(true).multiple(true)))]
+    Set {
+        /// A grant: SOURCE=SINK (endpoint UUIDs) or SOURCE=DEVICE (16 hex
+        /// digits: every sink while that device hosts it). Repeat it for
+        /// more grants.
+        #[arg(long = "allow", value_name = "GRANT", value_parser = parse_grant, group = "policy")]
+        grants: Vec<(EndpointId, SinkGrant)>,
+        /// Set a policy with no rules: refuse every route.
+        #[arg(long, group = "policy", conflicts_with = "grants")]
+        deny_all: bool,
+        #[command(flatten)]
+        master: MasterArgs,
+    },
+    /// Remove the route policy: every route is allowed again.
+    Clear {
+        #[command(flatten)]
+        master: MasterArgs,
     },
 }
 
@@ -412,6 +452,7 @@ fn execute(command: Command, format: Format) -> Result<(), CliError> {
         }
         Command::SystemConfig { action } => system_config(action, format)?,
         Command::Preflight { action } => preflight(action, format)?,
+        Command::RoutePolicy { action } => route_policy(action, format)?,
     }
     Ok(())
 }
@@ -439,6 +480,30 @@ fn system_config(action: SystemConfigAction, format: Format) -> Result<(), CliEr
             })?)?;
         }
     }
+    Ok(())
+}
+
+/// Query kind route-policy ([ROUTE-69]) and `SetRoutePolicy` ([ROUTE-82]).
+fn route_policy(action: RoutePolicyAction, format: Format) -> Result<(), CliError> {
+    let (policy, master) = match action {
+        RoutePolicyAction::Show { master } => {
+            let session = Session::of_system(&master)?;
+            let value = session
+                .client
+                .query(QueryKind::RoutePolicy, None)
+                .wait(REQUEST_LIMIT)?;
+            return Ok(format.print(&value)?);
+        }
+        // `--deny-all` gives no grants: a policy with no rules.
+        RoutePolicyAction::Set { grants, master, .. } => {
+            (RoutePolicy::Rules(grants.into_iter().collect()), master)
+        }
+        RoutePolicyAction::Clear { master } => (RoutePolicy::Open, master),
+    };
+    let session = Session::of_system(&master)?;
+    format.print(&ask_again_while_busy(|| {
+        session.client.set_route_policy(policy.clone())
+    })?)?;
     Ok(())
 }
 

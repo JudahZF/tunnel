@@ -3,7 +3,7 @@
 use std::net::SocketAddrV4;
 use std::num::NonZeroU16;
 
-use tunnel_types::{DeviceId, Dscp, EndpointId, Interface, MulticastRange, SampleRate};
+use tunnel_types::{DeviceId, Dscp, EndpointId, Interface, MulticastRange, SampleRate, SinkGrant};
 
 /// An endpoint of `tunnel run`: `label:channels` or `label:channels:uuid`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,6 +89,20 @@ pub fn parse_dscp(text: &str) -> Result<Dscp, String> {
         .ok_or_else(|| format!("{text}: expected a DSCP from 0 to 63"))
 }
 
+/// A route policy grant ([ROUTE-76]): `SOURCE=SINK` with two endpoint
+/// UUIDs, or `SOURCE=DEVICE` with a device ID of 16 hex digits. The two
+/// forms cannot be confused: a device ID is not a UUID.
+pub fn parse_grant(text: &str) -> Result<(EndpointId, SinkGrant), String> {
+    let (source, sink) = text
+        .split_once('=')
+        .ok_or_else(|| format!("{text}: expected SOURCE=SINK or SOURCE=DEVICE"))?;
+    let grant = match parse_device_id(sink) {
+        Ok(device) => SinkGrant::Device(device),
+        Err(_) => SinkGrant::Endpoint(parse_endpoint_id(sink)?),
+    };
+    Ok((parse_endpoint_id(source)?, grant))
+}
+
 /// `label:channels` or `label:channels:uuid`. The label may hold `:`; the
 /// channel count and the UUID are read from the end.
 pub fn parse_endpoint(text: &str) -> Result<EndpointArg, String> {
@@ -139,6 +153,29 @@ mod tests {
         );
         for bad in ["mic", "mic:0", ":8", "mic:8:not-a-uuid"] {
             assert!(parse_endpoint(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// The grant grammar of `tunnel route-policy set`: the sink side is a
+    /// device ID or an endpoint UUID.
+    #[test]
+    fn grant_arguments() {
+        let source = "0192b3c4-d5e6-7f80-9a1b-2c3d4e5f6071";
+        let sink = "0192b3c4-d5e6-7f80-9a1b-2c3d4e5f6072";
+        let id = |text| parse_endpoint_id(text).unwrap();
+        assert_eq!(
+            parse_grant(&format!("{source}={sink}")),
+            Ok((id(source), SinkGrant::Endpoint(id(sink))))
+        );
+        assert_eq!(
+            parse_grant(&format!("{source}=020000fffe000002")),
+            Ok((
+                id(source),
+                SinkGrant::Device(parse_device_id("020000fffe000002").unwrap())
+            ))
+        );
+        for bad in [source, "x=020000fffe000002", &format!("{source}=0200")] {
+            assert!(parse_grant(bad).is_err(), "{bad}");
         }
     }
 }
