@@ -55,7 +55,7 @@ use core::time::Duration;
 use tunnel_types::constants::SYNC_INTERVAL;
 use tunnel_types::{Instant, LatencyClass};
 
-use crate::timing::OFFSET_WINDOW;
+use crate::timing::{LOCK_COUNT, OFFSET_WINDOW};
 
 /// Syncs that the offset filter keeps; it is full at [`OFFSET_WINDOW`]. The
 /// host class keeps as many `Delay_Req` exchanges.
@@ -206,9 +206,13 @@ pub(crate) struct Servo {
     /// True after a clock step: estimate the frequency when the window is
     /// next full.
     estimate_pending: bool,
-    /// Host class: the clock locked since the windows were last cleared.
-    /// The integral term then holds −ε, so [`Servo::offset_rate`] is the
-    /// rate of the offset also after the clock leaves the locked state.
+    /// Syncs in a row with `offset_f` within bound A since the windows were
+    /// last cleared, up to [`LOCK_COUNT`].
+    within: u8,
+    /// Host class: [`LOCK_COUNT`] Syncs in a row within bound A since the
+    /// windows were last cleared. The integral term then holds −ε, so
+    /// [`Servo::offset_rate`] is the rate of the offset, before the clock
+    /// locks and after it leaves the locked state.
     tracking: bool,
 }
 
@@ -224,6 +228,7 @@ impl Servo {
             phase: 0,
             phase_at: None,
             estimate_pending: true,
+            within: 0,
             tracking: false,
         }
     }
@@ -240,13 +245,23 @@ impl Servo {
         self.spreads.is_some()
     }
 
-    /// Notes that the clock locked: see [`Servo::tracks`].
-    pub(crate) fn track(&mut self) {
-        self.tracking = self.tuning.noisy;
+    /// Notes whether the window was full and `offset_f` within bound A at
+    /// the last Sync, on either estimate: see [`Servo::tracks`].
+    pub(crate) fn note(&mut self, within: bool) {
+        self.within = if within {
+            self.within.saturating_add(1).min(LOCK_COUNT)
+        } else {
+            0
+        };
+        if self.within >= LOCK_COUNT {
+            self.tracking = self.tuning.noisy;
+        }
     }
 
-    /// Host class: returns whether the clock locked since the windows were
-    /// last cleared, so that [`Servo::offset_rate`] holds.
+    /// Host class: returns whether [`LOCK_COUNT`] Syncs in a row were within
+    /// bound A since the windows were last cleared, so that
+    /// [`Servo::offset_rate`] holds. A first delay floor can then settle
+    /// before the clock locks ([`DelayFilter`]).
     pub(crate) const fn tracks(&self) -> bool {
         self.tracking
     }
@@ -259,6 +274,7 @@ impl Servo {
         self.spreads = None;
         self.phase = 0;
         self.phase_at = None;
+        self.within = 0;
         self.tracking = false;
     }
 
@@ -566,11 +582,19 @@ const FLOOR_RISE: i128 = 100_000;
 /// does not fill the run.
 const RISE_RUN: usize = 48;
 
-/// Host class: the trusted measurements, counting the run that showed it,
-/// after which a restarted floor qualifies timing again (about 24 s). In
-/// the B4b model the smallest of 48 in a row was up to 80 µs above the
-/// floor of the full window, of 128 up to 54 µs.
+/// Host class: the trusted measurements after which a new floor qualifies
+/// timing (about 24 s): a floor that restarted, counting the run that
+/// showed the rise, or one that an empty window builds. In the B4b model
+/// the smallest of 48 in a row was up to 80 µs above the floor of the full
+/// window, of 128 up to 54 µs.
 const FLOOR_SETTLE: usize = 128;
+
+/// Host class: a new floor also qualifies once [`OFFSET_WINDOW`] trusted
+/// measurements in a row are at most this far from it: the path has
+/// little jitter, so a few measurements find the floor. A floor that fell
+/// by more starts the run again. In the B4b model a measurement is this
+/// close to the floor about once in a thousand.
+const FLOOR_TIGHT: i128 = 10_000;
 
 /// Host class: the longest that the window keeps a measurement, also when
 /// few exchanges arrive. 1024 exchanges take 192 s on average.
@@ -644,10 +668,17 @@ const DELAY_AGE: Duration = Duration::from_secs(200);
 ///   more than [`FLOOR_RISE`] above it, or when [`FLOOR_TIMEOUT`] passed
 ///   with at least [`OFFSET_WINDOW`] of them and no confirmation. The
 ///   window then restarts from the smallest measurement of that run, and
-///   the clock machine leaves the locked state. The new floor qualifies
-///   timing once [`FLOOR_SETTLE`] trusted measurements set it. One
-///   delayed exchange, or a Sync episode of a few seconds, does neither. A
-///   floor that falls is the new minimum at once.
+///   the clock machine leaves the locked state. One delayed exchange, or a
+///   Sync episode of a few seconds, does neither. A floor that falls is
+///   the new minimum at once.
+/// - A window without a trusted measurement has no floor that qualifies
+///   timing: at the start, after a clear, and after [`DELAY_AGE`] removed
+///   every measurement (R5-1). A new floor, restarted or built from an
+///   empty window, qualifies once [`FLOOR_SETTLE`] trusted measurements set
+///   it, or [`OFFSET_WINDOW`] in a row within [`FLOOR_TIGHT`] of it. The
+///   smallest of a few sits far above the floor under jitter, and the
+///   follower then moved up to 563 µs behind the master while it reported
+///   locked (B4b model, first lock).
 /// - The clock machine clears the filter when the clock steps and when the
 ///   follower enters holdover.
 #[derive(Clone, Copy, Debug, Default)]
@@ -684,9 +715,12 @@ struct Floor {
     /// Of those, the last ones in a row more than [`FLOOR_RISE`] above
     /// the floor.
     rise: Run,
-    /// The trusted measurements that a restarted floor still needs
+    /// The trusted measurements that a new floor still needs
     /// ([`FLOOR_SETTLE`]).
     unsettled: usize,
+    /// The last trusted measurements in a row within [`FLOOR_TIGHT`] of the
+    /// floor.
+    tight: usize,
 }
 
 /// Trusted measurements that do not confirm the floor.
@@ -741,9 +775,8 @@ impl DelayFilter {
     }
 
     /// Host class, at a Sync at `now`: drops the blocks older than
-    /// [`DELAY_AGE`], and returns whether the floor is current: settled and
-    /// confirmed within [`FLOOR_TIMEOUT`], or not yet set by a trusted
-    /// measurement.
+    /// [`DELAY_AGE`], and returns whether the floor is current: set by a
+    /// trusted measurement, settled, and confirmed within [`FLOOR_TIMEOUT`].
     pub(crate) fn refresh(&mut self, now: Instant) -> bool {
         let old = |since: Instant| now >= since.saturating_add(DELAY_AGE);
         self.blocks.retain(|block| !old(block.since));
@@ -753,7 +786,7 @@ impl DelayFilter {
         }
         if self.smallest().is_none() {
             self.floor = Floor::default();
-            return true;
+            return false;
         }
         self.floor.unsettled == 0 && now < self.floor.confirmed.saturating_add(FLOOR_TIMEOUT)
     }
@@ -783,11 +816,29 @@ impl DelayFilter {
     /// Returns true when the floor rose; the window then holds only the
     /// smallest measurement of the run that showed it.
     fn floor_rose(&mut self, delay: i128, now: Instant) -> bool {
-        self.floor.unsettled = self.floor.unsettled.saturating_sub(1);
-        let Some(floor) = self.smallest().filter(|floor| delay > floor + FLOOR_SLACK) else {
+        let smallest = self.smallest();
+        let check = &mut self.floor;
+        check.unsettled = check.unsettled.saturating_sub(1);
+        match smallest {
+            // This measurement starts a new floor.
+            None => {
+                check.unsettled = FLOOR_SETTLE - 1;
+                check.tight = 1;
+            }
+            Some(floor) if delay < floor - FLOOR_TIGHT => check.tight = 1,
+            Some(floor) if delay <= floor + FLOOR_TIGHT => {
+                check.tight = check.tight.saturating_add(1)
+            }
+            Some(_) => check.tight = 0,
+        }
+        if check.tight >= OFFSET_WINDOW {
+            check.unsettled = 0;
+        }
+        let Some(floor) = smallest.filter(|floor| delay > floor + FLOOR_SLACK) else {
             self.floor = Floor {
                 confirmed: now,
                 unsettled: self.floor.unsettled,
+                tight: self.floor.tight,
                 ..Floor::default()
             };
             return false;
@@ -1149,7 +1200,9 @@ mod tests {
         ));
         assert!(!filter.refresh(confirmed.saturating_add(FLOOR_TIMEOUT)));
         assert_eq!(filter.mean_path_delay(), 140_000);
-        assert!(filter.refresh(confirmed.saturating_add(DELAY_AGE)));
+        // The age empties the window, and an empty window has no current
+        // floor (R5-1).
+        assert!(!filter.refresh(confirmed.saturating_add(DELAY_AGE)));
         assert_eq!(
             filter.mean_path_delay(),
             140_000,

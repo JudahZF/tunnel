@@ -48,9 +48,9 @@ use crate::tlv::{AnnounceContext, AnnounceError, TunnelTlv, VerifiedAnnounce, se
 const FOREIGN_REPORTS_PER_SECOND: u8 = 32;
 
 /// Host class: after a change of the parent port ([AB-19]) the servo
-/// windows fill again on the new port, and the lock holds this long on the
-/// Sync estimate alone ([TIME-54]). 8 Syncs take 1 s, and 8 `Delay_Req`
-/// exchanges at most 2 s.
+/// windows fill again on the new port, and the lock holds at most this long
+/// on the Sync estimate alone ([TIME-54]). 8 Syncs take 1 s, and 8
+/// `Delay_Req` exchanges at most 2 s.
 const PORT_CHANGE_FILL: Duration = Duration::from_secs(3);
 
 /// The settings of a clock state machine. They are fixed for its life,
@@ -372,8 +372,11 @@ pub struct ClockMachine {
     reported: Option<Grandmaster>,
     /// `offset_f` with the largest magnitude since the last Status.
     status_offset: Option<i128>,
-    /// When the parent port last changed ([AB-19]).
-    port_changed: Option<Instant>,
+    /// Host class: the end of the lock on the Sync estimate alone after a
+    /// change of the parent port ([AB-19], [TIME-54]). The first change
+    /// after the offset last qualified sets it; later changes do not move
+    /// it (R5-2).
+    port_grace: Option<Instant>,
     /// The start of the current second of foreign Announce reports, and the
     /// reports in it.
     foreign_reports: (Instant, u8),
@@ -413,7 +416,7 @@ impl ClockMachine {
             outputs: VecDeque::new(),
             reported: None,
             status_offset: None,
-            port_changed: None,
+            port_grace: None,
             foreign_reports: (Instant::ZERO, 0),
         }
     }
@@ -1024,12 +1027,13 @@ impl ClockMachine {
         // TIME-54: a host-class offset qualifies only from both directions
         // on a current delay floor. The Sync estimate alone still slews,
         // and keeps the lock while the windows fill after a change of the
-        // parent port ([AB-19]).
+        // parent port ([AB-19]), until the first such change's deadline.
         let both = !noisy || self.servo.weighs_both();
         let qualified = floor_current && both;
-        let filling = self
-            .port_changed
-            .is_some_and(|at| now < at.saturating_add(PORT_CHANGE_FILL));
+        if qualified {
+            self.port_grace = None;
+        }
+        let filling = self.port_grace.is_some_and(|until| now < until);
         if self.state == ClockState::Locked && !(floor_current && (both || filling)) {
             // Row 11b.
             self.good_count = 0;
@@ -1054,15 +1058,20 @@ impl ClockMachine {
                     self.step_clock(offset);
                 } else {
                     self.slew(offset);
-                    self.good_count = if full && offset.abs() <= bound {
+                    // Row 10. The servo follows the rate on either
+                    // estimate, so that a first delay floor can settle. A
+                    // good Sync counts only on both directions, and the
+                    // lock needs a current floor (R5-1).
+                    let within = full && offset.abs() <= bound;
+                    self.servo.note(within);
+                    self.good_count = if within && both {
                         self.good_count.saturating_add(1)
                     } else {
                         0
                     };
-                    if self.good_count >= LOCK_COUNT && qualified {
+                    if self.good_count >= LOCK_COUNT && floor_current {
                         self.bad_count = 0;
                         self.over_count = 0;
-                        self.servo.track();
                         self.set_state(ClockState::Locked);
                     } else {
                         self.set_state(ClockState::Acquiring);
@@ -1104,6 +1113,7 @@ impl ClockMachine {
         self.good_count = 0;
         self.bad_count = 0;
         self.over_count = 0;
+        self.port_grace = None;
         let noisy = self.servo.noisy();
         for port in &mut self.ports {
             port.forget_timeline(noisy);
@@ -1121,6 +1131,7 @@ impl ClockMachine {
     /// Free-runs at the frequency estimate ([TIME-35], [TIME-49]).
     fn hold_frequency(&mut self) {
         self.servo.clear_window();
+        self.port_grace = None;
         if let Some(adjust) = self.servo.hold() {
             self.push(Output::Clock(ClockAction::Frequency(adjust)));
         }
@@ -1229,6 +1240,7 @@ impl ClockMachine {
             since: now,
         });
         self.servo.clear_window();
+        self.port_grace = None;
         self.good_count = 0;
         self.bad_count = 0;
         self.over_count = 0;
@@ -1350,14 +1362,19 @@ impl ClockMachine {
         seen.saturating_add(T_SYNC_RX)
     }
 
-    /// [AB-19]: a new parent port is not a step; the servo slews.
+    /// [AB-19]: a new parent port is not a step; the servo slews. A locked
+    /// host-class follower keeps the lock on the Sync estimate alone until
+    /// [`PORT_CHANGE_FILL`] after the first change since its offset last
+    /// qualified ([TIME-54]).
     fn switch_path(&mut self, now: Instant, path: Path) {
         if let Some(parent) = &mut self.parent {
             parent.path = path;
             parent.since = now;
         }
         self.servo.clear_window();
-        self.port_changed = Some(now);
+        if self.servo.noisy() && self.state == ClockState::Locked && self.port_grace.is_none() {
+            self.port_grace = Some(now.saturating_add(PORT_CHANGE_FILL));
+        }
     }
 
     fn forget_parent(&mut self) {

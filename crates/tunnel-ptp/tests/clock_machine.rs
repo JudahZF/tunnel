@@ -949,6 +949,147 @@ fn host_follower_relocks_on_fresh_delay_evidence_after_lost_responses() {
     );
 }
 
+/// R5's Sync noise: each Sync and its `Follow_Up` wait the same delay, the
+/// sum of U(0, 40 µs), U(0, 150 µs) and U(0, 250 µs) drawn from the
+/// sequenceId and `seed`. Other messages wait none.
+fn sync_noise(message: &Message, seed: u64) -> u64 {
+    if !matches!(
+        message.message_type(),
+        MessageType::Sync | MessageType::FollowUp
+    ) {
+        return 0;
+    }
+    let z = (u64::from(message.header.sequence_id) ^ seed.wrapping_mul(7_549_264_371))
+        .wrapping_mul(6_364_136_223_846_793_005);
+    z % 40_000 + z.rotate_left(13) % 150_000 + z.rotate_left(29) % 250_000
+}
+
+/// [TIME-54], R5-1: under R5's Sync noise every `Delay_Resp` is lost from
+/// 200 s to 500 s. The 200 s age empties the delay window, and the first
+/// measurements after the loss build a new floor. Before, that floor was
+/// current at once: seed 1 locked again 1.3 s after the loss, while the
+/// floor and the frequency estimate still moved, and was up to 139 µs off.
+/// A floor that an empty window builds now qualifies only once it settles.
+#[test]
+fn host_follower_relocks_on_a_settled_floor_after_the_window_ages_out() {
+    for seed in 1..=4 {
+        let (samples, states, steps) = host_follower_from_200_s(
+            move |message, now| {
+                let lost = message.message_type() == MessageType::DelayResp
+                    && (200 * SECOND..500 * SECOND).contains(&now);
+                (!lost).then(|| sync_noise(message, seed))
+            },
+            600 * SECOND,
+        );
+        let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+        assert!(
+            false_lock == 0
+                && steps == 0
+                && samples[3_500..]
+                    .iter()
+                    .all(|(_, state)| *state == ClockState::Locked),
+            "seed {seed}: {false_lock} samples Locked beyond bound A, worst offset {worst} ns, \
+             {steps} steps, states {states:?}"
+        );
+    }
+}
+
+/// [TIME-54]: a host-class follower starts under R5's Sync noise. Before,
+/// an empty delay window counted as current, so the follower locked on the
+/// first few measurements, whose smallest sits far above the floor: 30 of
+/// 50 seeds were Locked beyond bound A, up to 667 µs off. It now locks only
+/// on a settled floor.
+#[test]
+fn host_follower_starts_on_a_settled_floor() {
+    for seed in 1..=8 {
+        let mut sim = Sim::new();
+        sim.impairment = Some(Box::new(move |message, _| Some(sync_noise(message, seed))));
+        let master = sim.create_system(&config(1, true, false));
+        let follower = sim.start(&host_config(2, false), stored(255, 0), 0, 0);
+        let samples = sim.trace(follower, master, 90 * SECOND);
+        let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+        assert!(
+            false_lock == 0
+                && samples
+                    .last()
+                    .is_some_and(|(_, state)| *state == ClockState::Locked),
+            "seed {seed}: {false_lock} samples Locked beyond bound A, worst offset {worst} ns"
+        );
+    }
+}
+
+/// [TIME-54]: under R5's Sync noise all PTP traffic is lost for 1 s at
+/// 200 s. Holdover clears the delay window. Before, the first measurements
+/// after it built a floor that was current at once, and the follower locked
+/// on it: 40 of 50 seeds were Locked beyond bound A. It now locks again only
+/// once the new floor settles.
+#[test]
+fn host_follower_relocks_on_a_settled_floor_after_holdover() {
+    for seed in 1..=4 {
+        let (samples, states, steps) = host_follower_from_200_s(
+            move |message, now| {
+                (!(200 * SECOND..201 * SECOND).contains(&now)).then(|| sync_noise(message, seed))
+            },
+            260 * SECOND,
+        );
+        let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+        assert!(
+            false_lock == 0
+                && steps == 0
+                && states.first() == Some(&ClockState::Holdover)
+                && samples[400..]
+                    .iter()
+                    .all(|(_, state)| *state == ClockState::Locked),
+            "seed {seed}: {false_lock} samples Locked beyond bound A, worst offset {worst} ns, \
+             {steps} steps, states {states:?}"
+        );
+    }
+}
+
+/// [TIME-54], [AB-19], R5-2: from 200 s Sync and `Follow_Up` arrive on one
+/// path at a time, alternating every 500 ms, under R5's noise on the
+/// Syncs. Each change of parent port clears the windows, and they never
+/// fill again. Before, each change renewed the 3 s exception, and the
+/// follower stayed Locked on the Sync estimate throughout, up to 315 µs
+/// off. The exception now runs from the first change only: the follower
+/// acquires 3 s after it and does not lock again.
+#[test]
+fn port_changes_do_not_extend_the_sync_estimate_exception() {
+    let mut sim = Sim::new();
+    sim.impairment = Some(Box::new(|message, now| {
+        if !matches!(
+            message.message_type(),
+            MessageType::Sync | MessageType::FollowUp
+        ) {
+            return Some(0);
+        }
+        let active = (now.saturating_sub(200 * SECOND) / (500 * MS)) % 2;
+        let on_b = message.header.source.port == 2;
+        (now < 200 * SECOND || u64::from(on_b) == active).then(|| sync_noise(message, 0))
+    }));
+    let master = sim.create_system(&config(1, true, true));
+    let follower_config = ClockConfig {
+        latency_class: LatencyClass::Host,
+        ..config(2, false, true)
+    };
+    let follower = sim.start(&follower_config, stored(255, 0), 0, 0);
+    sim.run_until(200 * SECOND);
+    assert_eq!(sim.nodes[follower].machine.state(), ClockState::Locked);
+    let samples = sim.trace(follower, master, 120 * SECOND);
+    let states = sim.nodes[follower].states_since(200 * SECOND);
+    // The first change: Syncs move to B at 200.5 s, and T_sync_rx expires
+    // on A 375 ms later.
+    let first_change = 200 * SECOND + 875 * MS;
+    assert!(
+        states.first().is_some_and(
+            |&(at, state)| state == ClockState::Acquiring && at <= first_change + 3 * SECOND
+        ) && samples[40..]
+            .iter()
+            .all(|(_, state)| *state != ClockState::Locked),
+        "states {states:?}"
+    );
+}
+
 /// CT-TIME-05 (b), [TIME-26], rows 6, 14 and 15, 05 section 5.4: with no
 /// master, two master-capable devices listen for `T_listen`, claim with `E_s`
 /// and priority1 128, BMCA keeps the lower device ID, and after `T_settle`

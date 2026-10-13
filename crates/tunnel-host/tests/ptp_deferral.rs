@@ -29,8 +29,10 @@ const N_NS: i128 = 125_000;
 const BOUND_A_NS: i128 = 100_000;
 /// The master's oscillator error, in ppb.
 const MASTER_PPB: i32 = 50_000;
-/// Lock-in before the samples.
-const LOCK_IN: Duration = Duration::from_secs(30);
+/// Lock-in before the samples. A host-class follower locks only on a
+/// settled delay floor ([TIME-54]): 25 to 36 s after the start in these
+/// models.
+const LOCK_IN: Duration = Duration::from_secs(45);
 
 /// A small deterministic generator (xorshift64).
 struct Noise(u64);
@@ -637,8 +639,8 @@ fn b4b_follower_is_not_locked_on_the_sync_estimate_alone() {
             ..Follower::B4B
         };
         let run = run(follower, 1, 700);
-        // Sample k is at 30.1 s + k × 100 ms: 540 s is sample 5100.
-        let back = run.from(5_100);
+        // Sample k is at 45.1 s + k × 100 ms: 540 s is sample 4949.
+        let back = run.from(4_949);
         let seen = back.early_ppm(follower);
         assert!(
             run.false_lock() == 0
@@ -654,6 +656,34 @@ fn b4b_follower_is_not_locked_on_the_sync_estimate_alone() {
             back.worst_us(),
         );
     }
+}
+
+/// R5-1: the B4b model, seed 90, loses every `Delay_Resp` from 200 s to
+/// 500 s. The 200 s age empties the delay window, and the first
+/// measurements after the loss build a new floor. Before, that floor was
+/// current at once, and the follower locked again at 501 s while the floor
+/// and the frequency estimate still moved: 37 samples Locked beyond bound
+/// A, up to 158 µs off. It now locks only once the new floor settles.
+#[test]
+fn b4b_follower_relocks_on_a_settled_floor_after_a_long_loss() {
+    let follower = Follower {
+        fault: Some(Fault::SparseResponses {
+            n: u16::MAX,
+            until_s: 500,
+        }),
+        ..Follower::B4B
+    };
+    let run = run(follower, 90, 570);
+    // Sample k is at 45.1 s + k × 100 ms: 560 s is sample 5149.
+    let back = run.from(5_149);
+    assert!(
+        run.false_lock() == 0 && back.locked == back.offsets.len(),
+        "{} samples Locked beyond bound A, worst offset {} µs; from 560 s locked {}/{}",
+        run.false_lock(),
+        run.worst_us(),
+        back.locked,
+        back.offsets.len(),
+    );
 }
 
 /// R4-1: the B4b model, seed 1, with a path delay that rises by 10 µs in
