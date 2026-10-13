@@ -804,7 +804,10 @@ Per device, `ThreadRuntime` runs:
   (`park_timeout` there rounds up to the 15.6 ms system tick) and spins
   the last 500 µs; without that timer (before Windows 10 1803) it spins.
 - `Device::shutdown` and `ThreadRuntime` drop set stop flags, wake every
-  thread and join.
+  thread and join. UDP socket readers are the exception: they are detached,
+  so each socket stays bound until its reader sees the stop, up to the
+  200 ms read timeout (a batched reader: its next grid tick). A device that
+  restarts on the same ports must retry the bind.
 
 ---
 

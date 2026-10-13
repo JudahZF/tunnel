@@ -245,8 +245,11 @@ impl Device {
         Ok(Client::start(&mut self.runtime, config, discovery)?)
     }
 
-    /// Stops the device: withdraws mDNS, stops every thread and closes every
-    /// socket. The stored state stays.
+    /// Stops the device: withdraws mDNS, stops every thread and requests a
+    /// stop of every socket reader. The stored state stays. Socket readers
+    /// are detached: each one closes its socket when it sees the stop, up to
+    /// the 200 ms read timeout (a batched reader at its next grid tick) after
+    /// this returns. A new device on the same ports must retry its bind.
     pub fn shutdown(mut self) {
         for worker in self.workers.drain(..) {
             self.runtime.stop(worker);
