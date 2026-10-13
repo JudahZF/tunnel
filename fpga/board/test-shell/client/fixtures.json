@@ -1,0 +1,39 @@
+{
+  "oracle": "crates/tunnel-conformance/src/bin/tunnel-fpga-net-tx-oracle.rs",
+  "oracle_sha256": "77e3a8929389cd7bf5433bc5df7505cc24e4c23711f76c5ff14c501496a3050b",
+  "trace_sha256": "c8e72bd82c7f9365a30d3dd221db72ec0318949e1dbf629fa0865ca7f6b966e4",
+  "cases": [
+    {
+      "name": "length-0-tag-false-zero-false-group-false",
+      "frame_sha256": "0f5529cf0f76a7a5e798a4a9b93a4713a24430f503b221950825397d47150b5f"
+    },
+    {
+      "name": "length-0-tag-false-zero-false-group-true",
+      "frame_sha256": "45874618ccd5d27a868c60d65c418d10cc4c4095b96d598a498c18e17498d6bd"
+    },
+    {
+      "name": "length-18-tag-false-zero-false-group-false",
+      "frame_sha256": "bc491bfa636eceb0bb274a6c1d8b5d8daa76058817422f00c3749d41661f1d97"
+    },
+    {
+      "name": "length-18-tag-false-zero-false-group-true",
+      "frame_sha256": "3a8a4a27c283605fa53ef6114696e612ead5499847c07b264f6a9f1d23cf871e"
+    },
+    {
+      "name": "length-18-tag-true-zero-false-group-false",
+      "frame_sha256": "7d6ae26f3a141d7a7ca7b650b564b3f3989ef468fa86951061e2b875c1dd75a6"
+    },
+    {
+      "name": "length-18-tag-true-zero-false-group-true",
+      "frame_sha256": "b0db11754b57f3babdaa857a5df8b227b273fcd5002c55eebb5bf4682695a212"
+    },
+    {
+      "name": "length-1472-tag-false-zero-false-group-false",
+      "frame_sha256": "c5ab27726e81affebeb825ac42ce117116ea516dc059d1bca4b72bd696c4ea98"
+    },
+    {
+      "name": "media-c2",
+      "frame_sha256": "1475f6384787aa13d70335d37e6a8637f3cbddb166a18abf8a2532978029fe87"
+    }
+  ]
+}

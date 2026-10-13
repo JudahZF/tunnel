@@ -1,0 +1,7 @@
+%Warning-UNUSEDSIGNAL: /home/user/Projects/quanta/tunnel/target/fpga-multiflow-qualification-20261008-v3/warning-mutant/tunnel_multiflow.sv:47:10: Signal is not driven, nor used: 'warning_probe'
+                                                                                                                                                   : ... note: In instance 'tunnel_multiflow'
+   47 |     wire warning_probe;
+      |          ^~~~~~~~~~~~~
+                       ... For warning description see https://verilator.org/warn/UNUSEDSIGNAL?v=5.052
+                       ... Use "/* verilator lint_off UNUSEDSIGNAL */" and lint_on around source to disable this message.
+%Error: Exiting due to 1 warning(s)

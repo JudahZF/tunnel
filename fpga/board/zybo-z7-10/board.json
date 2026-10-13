@@ -1,0 +1,28 @@
+{
+  "board": "Digilent Zybo Z7-10",
+  "part": "xc7z010clg400-1",
+  "board_part": "digilentinc.com:zybo-z7-10:part0:1.2",
+  "pcb_revision": null,
+  "phy_model": null,
+  "source_commit": "36f34ab687b7fa9c778b779d027f3bce63b3ace9",
+  "source_url": "https://github.com/Digilent/vivado-boards",
+  "sources_sha256": {
+    "board_files/zybo-z7-10/A.0/board.xml": "42719beb0128dd3a4f36a997d31bdffbe92d93c1f3303957e62dc0a13f40fd25",
+    "board_files/zybo-z7-10/A.0/preset.xml": "9115766deb0235d32d75d4e4e7bc327a13f9014e0d9b1a8abcb7eb697634ade5",
+    "board_files/zybo-z7-10/A.0/part0_pins.xml": "faaef948ac252228abc4eb2e349939cb6ddc2bf85ec462691e3451a6f555af8a",
+    "LICENSE": "28a42137bb9c77a6aa931c5ca670134620f448051dbd708a05921280a7b277ba",
+    "SOURCES": "84432074e7ce0c8524ace904b479409abcdf66ece7ae4e84975d83cc962a5b35"
+  },
+  "confirmed_target": "Judah selected Zybo Z7-10 for Tunnel on 2026-10-08",
+  "pl_network_path": "Onboard GEM0 RGMII is PS MIO16..27; no PL MAC route is supplied",
+  "test_image": {
+    "axi_address": "0x43c10000",
+    "axi_bytes": 4096,
+    "clock_mhz": 25,
+    "channels": 2,
+    "packet_samples": 3,
+    "latency_samples": 16,
+    "rate_hz": 96000
+  },
+  "physical_hardware_tested": false
+}

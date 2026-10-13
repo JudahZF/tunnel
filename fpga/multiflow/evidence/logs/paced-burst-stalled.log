@@ -1,0 +1,5 @@
+FLOW flow=0 received=64 tx_packets=64 max_tx_banks=4 max_ring=32 max_wait=15
+FLOW flow=1 received=64 tx_packets=64 max_tx_banks=4 max_ring=32 max_wait=1626
+FLOW flow=2 received=64 tx_packets=64 max_tx_banks=4 max_ring=32 max_wait=3233
+FLOW flow=3 received=64 tx_packets=64 max_tx_banks=4 max_ring=32 max_wait=4876
+PASS MULTIFLOW rx_packets=256 rx_bytes=299008 source_samples=98304 capture_samples=98304 tx_bytes=299008 tx_packets=256 cycles=474627 wave_cycles=12000 simultaneous=44937 max_prefix=8 max_tx_pending=4 max_capture_pending=4 max_tx_banks=4 max_ring=32 max_wait=4876 max_rx_service=1583 max_present_service=154 max_source_start_delay=4 capture_late_cycles=0 missed_source_deadlines=0 missed_capture_deadlines=0 source_interface_refusals=2 ingress_backpressure=1959 source_backpressure=0

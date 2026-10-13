@@ -1,0 +1,3 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running `target/debug/tunnel-fpga-net-tx-oracle /home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures`
+PASS oracle cases=280 official_headers=22 checksum_anchors=2 composition_packets=64

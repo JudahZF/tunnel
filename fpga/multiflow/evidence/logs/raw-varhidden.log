@@ -1,0 +1,10 @@
+%Warning-VARHIDDEN: /home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_tx.sv:43:31: Declaration of signal hides declaration in upper scope: 'media_scaled'
+                                                                                         : ... note: In instance 'tunnel_multiflow.engines[2].core'
+   43 |     function automatic [81:0] media_scaled(input [64:0] media);
+      |                               ^~~~~~~~~~~~
+                    /home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_engine.sv:63:31: ... Location of original declaration
+   63 |     function automatic [81:0] media_scaled(input [64:0] media);
+      |                               ^~~~~~~~~~~~
+                    ... For warning description see https://verilator.org/warn/VARHIDDEN?v=5.052
+                    ... Use "/* verilator lint_off VARHIDDEN */" and lint_on around source to disable this message.
+%Error: Exiting due to 1 warning(s)

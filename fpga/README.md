@@ -1,108 +1,132 @@
-# FPGA media test target
+# FPGA logic and Zybo test builds
 
-This is a synthesizable, one-flow Tunnel media prototype with a PS-controlled
-AXI4-Lite test interface. It accepts a validated UDP payload, schedules signed
-24-bit samples, suppresses redundant A/B copies, and builds TX payloads. A Rust
-oracle uses the real `tunnel-media` receiver and transmitter to compare RTL
-behavior. The test target injects time; it does not implement Ethernet or PTP.
+The FPGA sources provide a single-flow media engine, exact time conversion,
+post-MAC network adapters, a fabric clock actuator, and an AXI4-Lite logic-test
+interface. The Rust oracles use the real Tunnel APIs and committed vectors.
+Each module has a strict simulation runner and a documented boundary.
 
-The first configuration is 2 channels, 3 samples per packet, 16 samples of
-presentation latency, and 96 kHz. Differential simulation also builds 128
-channels. These are single-flow tests. A 128-channel simulation does not prove
-the mixer, total FPGA budget, continuous network throughput, or physical timing.
+The media suite passes 18 build profiles in continuous and bounded-stall modes:
+22 header, 25 packing, 36 time and 12 A/B vectors. It covers full 80-bit PTP
+nanoseconds, empty datagrams, nonzero receiver delay, exact deadline boundaries,
+clock-step flushes, and two TX packet banks. At 50 MHz, the finite C128/N3/96k
+source test completes 192 frames with zero late handoffs in continuous mode.
+Bounded output stalls cause 177 late handoffs; that mode checks correctness.
+These results do not establish sustained simultaneous RX/TX throughput.
 
 ## Build and verify
 
-From the repository root:
-
-```sh
-nix develop --command python3 fpga/tools/test_target.py
-```
-
-The command fails on any failed check and writes `target/fpga-test/evidence.json`,
-source hashes, logs, simulator fixtures, XC7 synthesis statistics, and host/ARM
-UIO test binaries. It checks that both ARM programs are static ELF32 ARM
-executables and packages them with the test sources in `tunnel-fpga-test.tar.gz`.
-The Vivado option also includes packaged IP and reference routing reports.
-It runs the Rust/RTL comparisons at both channel counts,
-with and without bounded stalls; AXI protocol checks and a real-core register
-roundtrip; client refusal checks; strict C builds; an ARMv7 Linux CLI link; and
-XC7 technology mapping of both cores and the default AXI target. It opens no
-hardware. Use `--output PATH` for a separate run.
-
-Individual commands:
-
-```sh
-nix develop --command python3 fpga/sim/run.py
-nix develop --command bash fpga/board/tests/run.sh all
-nix develop --command bash fpga/board/tests/client_test.sh
-```
-
-To package the IP, elaborate a block design, and route it for an **explicit reference part**, use a fresh
-output directory and a licensed Vivado installation:
+From the repository root, use a new evidence directory:
 
 ```sh
 nix develop --command python3 fpga/tools/test_target.py \
-  --output target/fpga-test-reference \
-  --vivado /path/to/Vivado/bin/vivado \
-  --part YOUR_COMPLETE_FPGA_PART --period-ns 40
+  --output target/fpga-qualification
 ```
 
-The test IP uses a 25 MHz reference clock and explicit virtual synchronous I/O
-budgets (input 2..5 ns, output 0..5 ns). This checks the standalone IP. It does not check actual board
-clocks, PS connections, pins, DDR, or the combined mixer image. Negative setup
-or hold slack fails the run. No script writes a bitstream or programs a device.
+The command checks vector drift, all media/time profiles with bounded VCDs,
+the bounded layout transition and four-flow burst, network receive and transmit
+composition, clock actions and timestamps, the
+combined AXI bench, protocol and real-core register tests, client refusal paths,
+strict Rust/C builds, static ARM executables, and XC7 mapping. It records source/spec hashes,
+logs and coverage in `evidence.json`, then packages sources, reports and ARM
+programs in `tunnel-fpga-test.tar.gz`. A changed source or failed check fails
+qualification. The command accesses no hardware.
 
-The 25 MHz reference Zynq-7020 run passed with +13.584 ns setup and +0.094 ns
-hold slack. The first 100 MHz run failed setup timing (−9.114 ns). Its zero-delay
-virtual inputs also failed hold timing (−0.441 ns). The slower logic-test clock
-does not establish continuous 128-channel endpoint throughput. The actual PS
-interconnect must provide and verify its own timing budgets. OOC ports have no
-board placement or partial routes; their timing remains a reference assumption.
+For finished board images, repeat `--board-build HARDWARE_DIR IMAGE_DIR` for
+each matching pair. Qualification checks the closed source/artifact manifests,
+replays the actual generated reset wrapper against the vendor reset model,
+and verifies the image's hardware chain and all packaged hashes before and
+after the component suite. `--board-vendor` selects the vendor installation.
+Older images without this reset proof and manifest chain are refused.
+
+Each project C++ driver also compiles separately with C++20, `-Wall`, `-Wextra`
+and `-Werror` through `tools/strict_cpp.py`. This check bypasses Verilator's
+makefile warning suppressions. Only installed Verilator headers use system
+include paths; project drivers retain all warnings.
+
+Individual checks:
+
+```sh
+nix develop --command python3 fpga/sim/run.py --waves --output /tmp/tunnel-media
+nix develop --command python3 fpga/net/tests/run.py --output /tmp/tunnel-net-rx
+nix develop --command python3 fpga/net_tx/tests/run.py --output /tmp/tunnel-net-tx
+nix develop --command python3 fpga/clock/tests/run.py --output /tmp/tunnel-clock
+nix develop --command python3 fpga/runtime-layout/tests/run.py --output /tmp/tunnel-layout
+nix develop --command python3 fpga/multiflow/tests/run.py --output /tmp/tunnel-multiflow
+nix develop --command python3 fpga/board/test-shell/tests/run.py --output /tmp/tunnel-bench --jobs 2
+nix develop --command bash fpga/board/tests/run.sh all
+```
+
+For packaged IP, block-design validation and routed reference timing, add
+`--vivado /path/to/Vivado/bin/vivado --part YOUR_COMPLETE_PART --period-ns 40`.
+`tools/implement_ooc.tcl` also accepts a fourth CHANNELS argument for a separate
+C128 reference route. Its virtual I/O budgets are input 2..5 ns and output
+0..5 ns. A bounded post-route physical optimisation pass runs if needed.
+Negative setup or hold slack fails. These reports describe standalone IP;
+actual board timing requires the PS, clocks, pins and constraints in that image.
 
 ## Source and interfaces
 
 | Location | Purpose |
 | --- | --- |
-| `rtl/tunnel_media_engine.sv` | Atomic packet RX, validation, deadlines, A/B arbitration, sample presentation and counters |
-| `rtl/tunnel_media_tx.sv` | Ordered source samples to wire payload, packet generation and TX stalls |
-| `rtl/tunnel_media_modulo.sv` | Constant-modulus timestamp alignment logic |
-| `INTERFACE.md` | Clock/reset, stream, time, configuration and validation contract |
-| `sim/` | Verilator differential comparison and deterministic stall checks |
-| `../crates/tunnel-conformance/src/bin/tunnel-fpga-oracle.rs` | Traces generated with Tunnel's Rust receiver/transmitter and official vectors |
-| `board/` | AXI register ABI, IP packaging, protocol/integration tests and Linux UIO client |
-| `tools/` | Combined evidence build and reference routed implementation |
+| `rtl/` | Atomic media RX, scheduled capture, A/B merge, loss counters and two-bank TX |
+| `INTERFACE.md` | Full time range, streams, configuration, delay and flush contract |
+| `sim/` | Official-vector replay, Rust comparison, backpressure and bounded waveforms |
+| `time/` | Exact PTP/media conversion with range checks and held responses |
+| `net/` | Ethernet/IPv4/UDP receive validation and whole-packet admission |
+| `net_tx/` | UDP-to-Ethernet framing, configured endpoints and checksums |
+| `clock/` | PS clock actions, sample enables, snapshots and RX/TX event queues |
+| `runtime-layout/` | Bounded C2/N3 sink-map and L16→L8 transition with old-segment retention |
+| `multiflow/` | Shared UDP router, packet TX arbitration and four N12 flows carrying 128 channels |
+| `board/` | AXI ABI 1.0, IP packaging, real-core tests and Linux UIO client |
+| `board/zybo-z7-10/` | Confirmed Z7-10 board inputs and manual-timeline image build |
+| `board/test-shell/` | Combined clock/network bench, AXI client and image build |
+| `tools/` | Qualification bundle, reference routing and Zybo image build |
 
-Read `INTERFACE.md` before connecting the core and `board/README.md` before
-connecting the PS interface. All logic uses one clock. Active configuration
-has fixed channels, packet size, rate and latency; a future generation can
-change the generation number of that flow. Changing flow/shape, stepping the
-clock, or recovery requires reset and re-arm in this prototype.
+The media engine has compile-time N/C/L/rate/D and one identity-mapped flow.
+Generation commits retain the old map through its presentation/loss window.
+Runtime shape changes, channel maps, flow removal and multiple-flow routing
+remain implementation work. Passing all packing vectors verifies separately
+built shapes; it does not add runtime flow-table support.
 
-## Ready for board integration
+The original differential milestone also requires a mapped layout change with
+a latency decrease and a shared four-flow N12 burst. The separate bounded
+`runtime-layout/` target passes 14 scenarios in both modes, including old-map
+presentation/loss retention, invalid-time recovery, channel permutations, and
+TX commits deferred to an unstarted packet boundary. The `multiflow/` target
+passes 64 coincident bursts in both modes, with
+256 RX/TX packets and 98,304 source/capture samples per mode. Stalled service
+reaches 4,876 of 6,250 clocks with zero source/capture deadline misses.
+Both targets use real Rust media APIs and bounded VCDs with a 50 MHz axis.
+They are separate simulation targets; the current board images retain the
+original C2/N3/L16 media IP. Generic runtime tables and endpoint integration
+remain outside these bounded proofs.
 
-The AXI test IP and ARM UIO client provide a deterministic first logic test.
-The client checks its explicit UIO device, map identity, aperture, signature,
-ABI and parameters before writing registers. On a configured board it resets
-and arms the core, injects a packet and time, checks signed capture samples,
-feeds them to TX, compares payload bytes, checks counters, and resets on success.
-It has bounded software polls. It uses no guessed physical addresses.
+## Zybo Z7-10 logic image
 
-The board image needs the exact board/revision and FPGA part, its verified PS
-preset and DDR setup, PS AXI connection/address, common clock/reset, actual XDC,
-and Linux UIO device-tree resource. Then build and route that image, check its
-timing, load it with the board's normal procedure, and use the client commands
-in `board/README.md`. A reference-device build cannot supply these board facts.
+The board target is the user-confirmed Zybo Z7-10, `xc7z010clg400-1`, using pinned
+Digilent PS/DDR board inputs. The manual-timeline C2/N3/L16/96k test IP uses
+25 MHz FCLK0 and a 4-KiB PS aperture at `0x43c10000`. Its builder produces
+matching bitstream/XSA/FSBL and Linux/SD artifacts with provenance and timing
+checks. See `board/zybo-z7-10/` and `tools/build_zybo.py` for the build contract
+and generated evidence. The PCB revision remains unconfirmed. Observer's
+separate physical test identifies the shared board's PS PHY as RTL8211F at
+MDIO address 0. Tunnel images remain physically untested.
 
-## Remaining endpoint work
+The ARM UIO client verifies its explicit device/map names, aperture, signature,
+ABI and shape before its first write. It injects deterministic time and media,
+compares signed capture samples and TX bytes, and checks counters. The board
+image uses the ABI 1.0 manual interface; separate clock and network modules
+are not included merely because their simulations pass.
 
-This target begins at the UDP payload boundary. An upstream adapter must check
-Ethernet FCS, IPv4/fragment rules and the nonzero UDP checksum before publishing
-a packet. Production hardware still needs a MAC/PHY path with reliable timestamp
-association, PTP discipline and clock-step recovery, control-plane activation,
-stream/DMA interfaces, multiple flows, and combined mixer resource/timing proof.
-The Zynq PS Linux CLI is a separate host implementation; the UIO client tests
-PL logic and does not convert PS GEM into a qualified hardware timing source.
+## Endpoint integration still required
 
-The existing FPGA and Zynq readiness plans remain the broader endpoint design
-record. This prototype completes their first injected-time logic milestone.
+The generic network boundaries need a physical MAC/PHY, FCS handling and clock
+domain integration. The generic timestamp queues capture a fabric event with
+its supplied key; physical SFD capture, later packet-key association and
+calibrated path latency need an adapter. The onboard Zybo PHY is on PS MIO.
+The UIO test does not turn PS GEM into a qualified hardware timing source.
+
+PS servo/control integration, runtime flow tables, DMA/audio streams, multiple
+flows and destinations, physical test outputs, continuous load checks and a
+combined mixer resource/timing build remain separate work. Hardware accuracy,
+latency class and on-board behaviour require physical measurements.

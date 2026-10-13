@@ -1,0 +1,398 @@
+{
+  "schema_version": 1,
+  "status": "frozen",
+  "date": "2026-10-08",
+  "commands": [
+    "nix develop --command python3 fpga/clock/tests/run.py --output /tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v --jobs 2",
+    "cargo clippy --locked -p tunnel-conformance --bin tunnel-fpga-clock-oracle -- -D warnings",
+    "vivado -mode batch -nojournal -source fpga/clock/tests/synth_ooc.tcl -tclargs xc7z010clg400-1 25000000 fpga/clock/.build/ooc25"
+  ],
+  "strict_simulation": {
+    "result": "pass",
+    "verilator_flags": [
+      "--assert",
+      "-Wall"
+    ],
+    "cxx_flags": [
+      "-std=c++20",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror"
+    ],
+    "strict_cpp_checks": [
+      {
+        "argv": [
+          "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+          "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+          "/home/user/Projects/quanta/tunnel/fpga/clock/tests/clock_tb.cpp",
+          "--build",
+          "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r125000000-d3/obj",
+          "--define",
+          "TEST_REF_HZ=125000000",
+          "--define",
+          "TEST_DEPTH=3"
+        ],
+        "log": "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r125000000-d3/strict-cpp.log",
+        "exit_code": 0,
+        "log_sha256": "f47db14e427be6e0256d488fbaf5d5c3c7bff3360397f1a90cd83ddaec1f531a"
+      },
+      {
+        "argv": [
+          "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+          "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+          "/home/user/Projects/quanta/tunnel/fpga/clock/tests/clock_tb.cpp",
+          "--build",
+          "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r100000000-d1/obj",
+          "--define",
+          "TEST_REF_HZ=100000000",
+          "--define",
+          "TEST_DEPTH=1"
+        ],
+        "log": "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r100000000-d1/strict-cpp.log",
+        "exit_code": 0,
+        "log_sha256": "c3dcda516d844f8bf94bb656b55a0f78a07ea40526688fb2a282f5ac172252ca"
+      },
+      {
+        "argv": [
+          "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+          "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+          "/home/user/Projects/quanta/tunnel/fpga/clock/tests/clock_tb.cpp",
+          "--build",
+          "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r122880000-d4/obj",
+          "--define",
+          "TEST_REF_HZ=122880000",
+          "--define",
+          "TEST_DEPTH=4"
+        ],
+        "log": "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r122880000-d4/strict-cpp.log",
+        "exit_code": 0,
+        "log_sha256": "07f185b6e6168ea1a18dbda423583cd3fa4738982b8fbd53e0bbb9beb4e1f2c2"
+      },
+      {
+        "argv": [
+          "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+          "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+          "/home/user/Projects/quanta/tunnel/fpga/clock/tests/clock_tb.cpp",
+          "--build",
+          "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r25000000-d2/obj",
+          "--define",
+          "TEST_REF_HZ=25000000",
+          "--define",
+          "TEST_DEPTH=2"
+        ],
+        "log": "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/r25000000-d2/strict-cpp.log",
+        "exit_code": 0,
+        "log_sha256": "1ceba5fe2372a211b3e6dfb94e9059b509c2807fb320fe0cced4581af4753d61"
+      }
+    ],
+    "source_sha256": {
+      "fpga/clock/tests/run.py": "e65510dc51e519aa062bf19734bbb7790fd550d8c41af175727d282da07b2785",
+      "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea",
+      "fpga/clock/tests/clock_tb.cpp": "ba79844592ec110374afb515babb617ac41fc5aabf332493b6b15750e9628abc",
+      "crates/tunnel-conformance/src/bin/tunnel-fpga-clock-oracle.rs": "3352175daa4f28e6980ba692710b5dd19de5995fafa4278970399907f3c04b45",
+      "fpga/clock/rtl/tunnel_clock_frequency.sv": "9527f51641caee51ebf216b6c5dbfc4c5d24c7f93f6a50785e520aba36de13b9",
+      "fpga/clock/rtl/tunnel_clock_initialize.sv": "dfd80c9549603b362b50ae86fa8ffa4531658fb61dff56b69ad1aeb1e93c250a",
+      "fpga/clock/rtl/tunnel_disciplined_clock.sv": "fe4a90c8b938eed5227b05aee37fc7af0ac864f3d1545123488c6aa1b4902b49",
+      "fpga/clock/rtl/tunnel_timestamp_queue.sv": "1ae6e72b67ef4d7380f5e1902cf8cc0ef5b3630acefa89125ba49ee60a52d6e6"
+    },
+    "fixtures_sha256": {
+      "r125000000-d3/fixtures.txt": "9419d2abfc8a45889701ddbcce7f71a314ba86b5cb987f829ef8d7c3fa4e74f9",
+      "r125000000-d3/rust-manifest.json": "b45b7070a16fb4ee78f0d1141d5433b5187382b3d3f94888b3fb9a771834c22d",
+      "r100000000-d1/fixtures.txt": "bbe40df73227a677207cef47a931ffb58777bbf81a5944a09f45ea6219ac49d1",
+      "r100000000-d1/rust-manifest.json": "ac6a5ecd0123d0d39a76e71d7d6d1a8997f18802bac051347ecf31e5e885f47a",
+      "r122880000-d4/fixtures.txt": "307dee32ed8e7a61ee6186fefa41097d75880fa3f4ba164d4d5e2444d38835c2",
+      "r122880000-d4/rust-manifest.json": "e0d4bb42cb3631c481618071f8e97afd257530e424ea7e2a3e4a66fce143e0d2",
+      "r25000000-d2/fixtures.txt": "d95dc7a624ae6d95ccfd2a9f60e5698cc05cb98f9808b2c6b88b58f2ac17563a",
+      "r25000000-d2/rust-manifest.json": "29011c59f86dd31bccabdcb345b91eb97f374ce57244e0e0748636160afc8bf9"
+    },
+    "simulations": [
+      {
+        "result": "pass",
+        "reference_hz": 125000000,
+        "queue_depth": 3,
+        "cycles": 1169764,
+        "sample_edges": 649,
+        "rust_seed_vectors": 28,
+        "rust_step_actions": 4,
+        "rust_frequency_actions": 446,
+        "rust_state_actions": 10,
+        "commands": 590,
+        "rejected_commands": 45,
+        "timestamp_captures": 1234,
+        "timestamp_head_comparisons": 3428,
+        "held_head_comparisons": 2220,
+        "simultaneous_rx_tx": 617,
+        "timeline_flushes": 57,
+        "snapshots": 2
+      },
+      {
+        "result": "pass",
+        "reference_hz": 100000000,
+        "queue_depth": 1,
+        "cycles": 1169756,
+        "sample_edges": 801,
+        "rust_seed_vectors": 28,
+        "rust_step_actions": 4,
+        "rust_frequency_actions": 446,
+        "rust_state_actions": 10,
+        "commands": 590,
+        "rejected_commands": 45,
+        "timestamp_captures": 1218,
+        "timestamp_head_comparisons": 3420,
+        "held_head_comparisons": 2212,
+        "simultaneous_rx_tx": 609,
+        "timeline_flushes": 57,
+        "snapshots": 2
+      },
+      {
+        "result": "pass",
+        "reference_hz": 122880000,
+        "queue_depth": 4,
+        "cycles": 1169768,
+        "sample_edges": 658,
+        "rust_seed_vectors": 28,
+        "rust_step_actions": 4,
+        "rust_frequency_actions": 446,
+        "rust_state_actions": 10,
+        "commands": 590,
+        "rejected_commands": 45,
+        "timestamp_captures": 1242,
+        "timestamp_head_comparisons": 3432,
+        "held_head_comparisons": 2224,
+        "simultaneous_rx_tx": 621,
+        "timeline_flushes": 57,
+        "snapshots": 2
+      },
+      {
+        "result": "pass",
+        "reference_hz": 25000000,
+        "queue_depth": 2,
+        "cycles": 1169760,
+        "sample_edges": 3237,
+        "rust_seed_vectors": 28,
+        "rust_step_actions": 4,
+        "rust_frequency_actions": 446,
+        "rust_state_actions": 10,
+        "commands": 590,
+        "rejected_commands": 45,
+        "timestamp_captures": 1226,
+        "timestamp_head_comparisons": 3424,
+        "held_head_comparisons": 2216,
+        "simultaneous_rx_tx": 613,
+        "timeline_flushes": 57,
+        "snapshots": 2
+      }
+    ],
+    "phy_accuracy_qualified": false,
+    "target_timing_qualified": false
+  },
+  "totals": {
+    "cycles": 4679048,
+    "sample_edges": 5345,
+    "commands": 2360,
+    "rejected_commands": 180,
+    "timestamp_captures": 4920,
+    "timestamp_head_comparisons": 13704,
+    "held_head_comparisons": 8872,
+    "simultaneous_rx_tx": 2460,
+    "timeline_flushes": 228,
+    "snapshots": 8
+  },
+  "clock_ooc_25mhz": {
+    "part": "xc7z010clg400-1",
+    "reference_hz": 25000000,
+    "wns_ns": 23.441,
+    "whs_ns": 0.069,
+    "input_delay_ns": 2,
+    "output_delay_ns": 0,
+    "board_pins_assigned": false,
+    "result": "pass",
+    "scope": "clock block out of context; not integrated board qualification",
+    "vivado_version": "2025.2",
+    "resources": {
+      "luts": 3035,
+      "registers": 2853,
+      "bram_tiles": 0,
+      "dsps": 0,
+      "event_depth": 4
+    },
+    "reports": [
+      "fpga/clock/.build/ooc25/timing.rpt",
+      "fpga/clock/.build/ooc25/utilization.rpt"
+    ]
+  },
+  "clock_ooc_100mhz": {
+    "part": "xc7z010clg400-1",
+    "reference_hz": 100000000,
+    "wns_ns": -1.107,
+    "whs_ns": 0.098,
+    "input_delay_ns": 2,
+    "output_delay_ns": 0,
+    "board_pins_assigned": false
+  },
+  "integrated_board_qualified": false,
+  "phy_accuracy_qualified": false,
+  "integration_gates": [
+    "same-clock PS command bridge holding the full request until accepted",
+    "REF_HZ=25000000 for the parent Zybo test image",
+    "physical clock measurement",
+    "PHY/MAC capture boundary and measured per-path RX/TX fixed latency",
+    "RX earlier capture/later decoded identity association",
+    "actual integrated setup/hold constraints and route"
+  ],
+  "source_sha256": {
+    "fpga/clock/.gitignore": "03824949a66ab6db1429bd078d10d1bc2d75706aa1b756c547f9a7ff541c77cb",
+    "fpga/clock/README.md": "6d718560342ed54cf69013622273036e7ab098a2cbbfd1024362ea6be002f8af",
+    "fpga/clock/rtl/tunnel_clock_frequency.sv": "9527f51641caee51ebf216b6c5dbfc4c5d24c7f93f6a50785e520aba36de13b9",
+    "fpga/clock/rtl/tunnel_clock_initialize.sv": "dfd80c9549603b362b50ae86fa8ffa4531658fb61dff56b69ad1aeb1e93c250a",
+    "fpga/clock/rtl/tunnel_disciplined_clock.sv": "fe4a90c8b938eed5227b05aee37fc7af0ac864f3d1545123488c6aa1b4902b49",
+    "fpga/clock/rtl/tunnel_timestamp_queue.sv": "1ae6e72b67ef4d7380f5e1902cf8cc0ef5b3630acefa89125ba49ee60a52d6e6",
+    "fpga/clock/tests/clock_tb.cpp": "ba79844592ec110374afb515babb617ac41fc5aabf332493b6b15750e9628abc",
+    "fpga/clock/tests/run.py": "e65510dc51e519aa062bf19734bbb7790fd550d8c41af175727d282da07b2785",
+    "fpga/clock/tests/synth_ooc.tcl": "95d1ce9335bb50c8b3a8f318cf883f80dda0a336a18f35b681a4bab90b7c45a3",
+    "crates/tunnel-conformance/src/bin/tunnel-fpga-clock-oracle.rs": "3352175daa4f28e6980ba692710b5dd19de5995fafa4278970399907f3c04b45",
+    "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea"
+  },
+  "strict_simulation_history": [
+    {
+      "scope": "Original simulation evidence retained with its original source hashes.",
+      "commands": [
+        "nix develop --command python3 fpga/clock/tests/run.py",
+        "cargo clippy --locked -p tunnel-conformance --bin tunnel-fpga-clock-oracle -- -D warnings",
+        "vivado -mode batch -nojournal -source fpga/clock/tests/synth_ooc.tcl -tclargs xc7z010clg400-1 25000000 fpga/clock/.build/ooc25"
+      ],
+      "strict_simulation": {
+        "result": "pass",
+        "verilator_flags": [
+          "--assert",
+          "-Wall"
+        ],
+        "cxx_flags": [
+          "-std=c++20",
+          "-Wall",
+          "-Wextra",
+          "-Werror"
+        ],
+        "simulations": [
+          {
+            "result": "pass",
+            "reference_hz": 125000000,
+            "queue_depth": 3,
+            "cycles": 1169764,
+            "sample_edges": 649,
+            "rust_seed_vectors": 28,
+            "rust_step_actions": 4,
+            "rust_frequency_actions": 446,
+            "rust_state_actions": 10,
+            "commands": 590,
+            "rejected_commands": 45,
+            "timestamp_captures": 1234,
+            "timestamp_head_comparisons": 3428,
+            "held_head_comparisons": 2220,
+            "simultaneous_rx_tx": 617,
+            "timeline_flushes": 57,
+            "snapshots": 2
+          },
+          {
+            "result": "pass",
+            "reference_hz": 100000000,
+            "queue_depth": 1,
+            "cycles": 1169756,
+            "sample_edges": 801,
+            "rust_seed_vectors": 28,
+            "rust_step_actions": 4,
+            "rust_frequency_actions": 446,
+            "rust_state_actions": 10,
+            "commands": 590,
+            "rejected_commands": 45,
+            "timestamp_captures": 1218,
+            "timestamp_head_comparisons": 3420,
+            "held_head_comparisons": 2212,
+            "simultaneous_rx_tx": 609,
+            "timeline_flushes": 57,
+            "snapshots": 2
+          },
+          {
+            "result": "pass",
+            "reference_hz": 122880000,
+            "queue_depth": 4,
+            "cycles": 1169768,
+            "sample_edges": 658,
+            "rust_seed_vectors": 28,
+            "rust_step_actions": 4,
+            "rust_frequency_actions": 446,
+            "rust_state_actions": 10,
+            "commands": 590,
+            "rejected_commands": 45,
+            "timestamp_captures": 1242,
+            "timestamp_head_comparisons": 3432,
+            "held_head_comparisons": 2224,
+            "simultaneous_rx_tx": 621,
+            "timeline_flushes": 57,
+            "snapshots": 2
+          },
+          {
+            "result": "pass",
+            "reference_hz": 25000000,
+            "queue_depth": 2,
+            "cycles": 1169760,
+            "sample_edges": 3237,
+            "rust_seed_vectors": 28,
+            "rust_step_actions": 4,
+            "rust_frequency_actions": 446,
+            "rust_state_actions": 10,
+            "commands": 590,
+            "rejected_commands": 45,
+            "timestamp_captures": 1226,
+            "timestamp_head_comparisons": 3424,
+            "held_head_comparisons": 2216,
+            "simultaneous_rx_tx": 613,
+            "timeline_flushes": 57,
+            "snapshots": 2
+          }
+        ],
+        "phy_accuracy_qualified": false,
+        "target_timing_qualified": false
+      },
+      "totals": {
+        "cycles": 4679048,
+        "sample_edges": 5345,
+        "commands": 2360,
+        "rejected_commands": 180,
+        "timestamp_captures": 4920,
+        "timestamp_head_comparisons": 13704,
+        "held_head_comparisons": 8872,
+        "simultaneous_rx_tx": 2460,
+        "timeline_flushes": 228,
+        "snapshots": 8
+      },
+      "source_sha256": {
+        "fpga/clock/.gitignore": "03824949a66ab6db1429bd078d10d1bc2d75706aa1b756c547f9a7ff541c77cb",
+        "fpga/clock/README.md": "6d718560342ed54cf69013622273036e7ab098a2cbbfd1024362ea6be002f8af",
+        "fpga/clock/rtl/tunnel_clock_frequency.sv": "9527f51641caee51ebf216b6c5dbfc4c5d24c7f93f6a50785e520aba36de13b9",
+        "fpga/clock/rtl/tunnel_clock_initialize.sv": "dfd80c9549603b362b50ae86fa8ffa4531658fb61dff56b69ad1aeb1e93c250a",
+        "fpga/clock/rtl/tunnel_disciplined_clock.sv": "fe4a90c8b938eed5227b05aee37fc7af0ac864f3d1545123488c6aa1b4902b49",
+        "fpga/clock/rtl/tunnel_timestamp_queue.sv": "1ae6e72b67ef4d7380f5e1902cf8cc0ef5b3630acefa89125ba49ee60a52d6e6",
+        "fpga/clock/tests/clock_tb.cpp": "ba79844592ec110374afb515babb617ac41fc5aabf332493b6b15750e9628abc",
+        "fpga/clock/tests/run.py": "8a7ea327fa7be0d75d935a37b0ab8128110259bceb047f22a1900c42b59c410d",
+        "fpga/clock/tests/synth_ooc.tcl": "95d1ce9335bb50c8b3a8f318cf883f80dda0a336a18f35b681a4bab90b7c45a3",
+        "crates/tunnel-conformance/src/bin/tunnel-fpga-clock-oracle.rs": "3352175daa4f28e6980ba692710b5dd19de5995fafa4278970399907f3c04b45"
+      },
+      "original_verification_sha256": "780d7ce94ae1c4a074f3d0e0b7f7a35db921b8a474341799847a2e28cb4f0186",
+      "original_verification_path": "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/previous-VERIFICATION.json"
+    }
+  ],
+  "strict_simulation_evidence": {
+    "path": "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/evidence.json",
+    "sha256": "f13dd50f39e682124f823a845c4d35b0188ac2b7ed9ed19170e6d08d6c1c6772",
+    "run_log": "/tmp/tunnel-clock-strict-fresh-20261008-vcnsic_v/run.log",
+    "run_log_sha256": "5db7f028fd6703e88af3802fda05651e5e414175fdec037296a0a0d758b52582",
+    "simulation_logs": {
+      "r100000000-d1/simulation.log": "ccd630f8679919101dae3bec19beaeb321d1ddfa86644945552ff3aeecd43d69",
+      "r122880000-d4/simulation.log": "f46ab021712d7d7393f3716fe6ad3f0a50038912ef3f42fb15a45d31917eecc3",
+      "r125000000-d3/simulation.log": "4fbe2461bbc556ccc2d9ba3ef8b4bdec70b77b7a3e9a7e95e4eedf3a6e659ed8",
+      "r25000000-d2/simulation.log": "f8acb0c3acedff685077b1f58c9688aba5ef36b44ca9dac8f8745ea226e59e03"
+    }
+  }
+}

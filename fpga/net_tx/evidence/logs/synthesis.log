@@ -1,0 +1,2288 @@
+
+-- Running command `read_verilog -sv /home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv; hierarchy -check -top tunnel_net_tx; proc; opt; memory_dff; opt_clean; memory_collect; check -assert; stat; write_json /home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/synthesis.json' --
+
+1. Executing Verilog-2005 frontend: /home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv
+Parsing SystemVerilog input from `/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv' to AST representation.
+Generating RTLIL representation for module `\tunnel_net_tx'.
+Successfully finished Verilog frontend.
+
+2. Executing HIERARCHY pass (managing design hierarchy).
+
+2.1. Analyzing design hierarchy..
+Top module:  \tunnel_net_tx
+
+2.2. Analyzing design hierarchy..
+Top module:  \tunnel_net_tx
+Removed 0 unused modules.
+
+3. Executing PROC pass (convert processes to netlists).
+
+3.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+3.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 10 switch rules as full_case in process $proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309 in module tunnel_net_tx.
+Marked 1 switch rules as full_case in process $proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297 in module tunnel_net_tx.
+Marked 9 switch rules as full_case in process $proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:135$149 in module tunnel_net_tx.
+Removed a total of 0 dead cases.
+
+3.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 2 redundant assignments.
+Promoted 82 assignments to connections.
+
+3.4. Executing PROC_INIT pass (extract init attributes).
+
+3.5. Executing PROC_ARST pass (detect async resets in processes).
+
+3.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~28 debug messages>
+
+3.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:119$661'.
+Creating decoders for process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:116$648'.
+Creating decoders for process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+     1/273: $5$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$641
+     2/273: $5$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_DATA[15:0]$640
+     3/273: $5$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_ADDR[1:0]$639
+     4/273: $5$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$638
+     5/273: $5$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_DATA[15:0]$637
+     6/273: $5$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_ADDR[1:0]$636
+     7/273: $5$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$635
+     8/273: $5$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_DATA[10:0]$634
+     9/273: $5$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_ADDR[1:0]$633
+    10/273: $5\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.slot[1:0]$632
+    11/273: $5\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.$result[1:0]$631
+    12/273: $4$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$629
+    13/273: $4$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_DATA[15:0]$628
+    14/273: $4$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_ADDR[1:0]$627
+    15/273: $4$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$626
+    16/273: $4$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_DATA[15:0]$625
+    17/273: $4$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_ADDR[1:0]$624
+    18/273: $4$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$623
+    19/273: $4$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_DATA[10:0]$622
+    20/273: $4$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_ADDR[1:0]$621
+    21/273: $4\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.slot[1:0]$620
+    22/273: $4\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.$result[1:0]$619
+    23/273: $4$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN[79:0]$614
+    24/273: $4$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_DATA[79:0]$613
+    25/273: $4$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_ADDR[1:0]$612
+    26/273: $4$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN[31:0]$611
+    27/273: $4$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_DATA[31:0]$610
+    28/273: $4$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_ADDR[1:0]$609
+    29/273: $4$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN[31:0]$608
+    30/273: $4$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_DATA[31:0]$607
+    31/273: $4$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_ADDR[1:0]$606
+    32/273: $4$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_EN[0:0]$605
+    33/273: $4$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_DATA[0:0]$604
+    34/273: $4$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_ADDR[1:0]$603
+    35/273: $4$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN[15:0]$602
+    36/273: $4$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_DATA[15:0]$601
+    37/273: $4$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_ADDR[1:0]$600
+    38/273: $4$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_EN[0:0]$599
+    39/273: $4$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_DATA[0:0]$598
+    40/273: $4$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_ADDR[1:0]$597
+    41/273: $4$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_EN[0:0]$596
+    42/273: $4$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_DATA[0:0]$595
+    43/273: $4$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_ADDR[1:0]$594
+    44/273: $4$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_EN[0:0]$593
+    45/273: $4$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_DATA[0:0]$592
+    46/273: $4$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_ADDR[1:0]$591
+    47/273: $4$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN[5:0]$590
+    48/273: $4$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_DATA[5:0]$589
+    49/273: $4$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_ADDR[1:0]$588
+    50/273: $4$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN[15:0]$587
+    51/273: $4$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_DATA[15:0]$586
+    52/273: $4$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_ADDR[1:0]$585
+    53/273: $4$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN[15:0]$584
+    54/273: $4$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_DATA[15:0]$583
+    55/273: $4$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_ADDR[1:0]$582
+    56/273: $4$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN[31:0]$581
+    57/273: $4$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_DATA[31:0]$580
+    58/273: $4$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_ADDR[1:0]$579
+    59/273: $4$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN[31:0]$578
+    60/273: $4$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_DATA[31:0]$577
+    61/273: $4$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_ADDR[1:0]$576
+    62/273: $4$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN[47:0]$575
+    63/273: $4$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_DATA[47:0]$574
+    64/273: $4$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_ADDR[1:0]$573
+    65/273: $4$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN[47:0]$572
+    66/273: $4$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_DATA[47:0]$571
+    67/273: $4$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_ADDR[1:0]$570
+    68/273: $3$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$568
+    69/273: $3$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_DATA[15:0]$567
+    70/273: $3$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_ADDR[1:0]$566
+    71/273: $3$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$565
+    72/273: $3$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_DATA[15:0]$564
+    73/273: $3$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_ADDR[1:0]$563
+    74/273: $3$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$562
+    75/273: $3$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_DATA[10:0]$561
+    76/273: $3$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_ADDR[1:0]$560
+    77/273: $3\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.slot[1:0]$514
+    78/273: $3\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.$result[1:0]$513
+    79/273: $3$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN[79:0]$559
+    80/273: $3$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_DATA[79:0]$558
+    81/273: $3$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_ADDR[1:0]$557
+    82/273: $3$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN[31:0]$556
+    83/273: $3$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_DATA[31:0]$555
+    84/273: $3$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_ADDR[1:0]$554
+    85/273: $3$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN[31:0]$553
+    86/273: $3$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_DATA[31:0]$552
+    87/273: $3$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_ADDR[1:0]$551
+    88/273: $3$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_EN[0:0]$550
+    89/273: $3$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_DATA[0:0]$549
+    90/273: $3$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_ADDR[1:0]$548
+    91/273: $3$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN[15:0]$547
+    92/273: $3$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_DATA[15:0]$546
+    93/273: $3$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_ADDR[1:0]$545
+    94/273: $3$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_EN[0:0]$544
+    95/273: $3$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_DATA[0:0]$543
+    96/273: $3$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_ADDR[1:0]$542
+    97/273: $3$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_EN[0:0]$541
+    98/273: $3$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_DATA[0:0]$540
+    99/273: $3$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_ADDR[1:0]$539
+   100/273: $3$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_EN[0:0]$538
+   101/273: $3$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_DATA[0:0]$537
+   102/273: $3$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_ADDR[1:0]$536
+   103/273: $3$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN[5:0]$535
+   104/273: $3$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_DATA[5:0]$534
+   105/273: $3$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_ADDR[1:0]$533
+   106/273: $3$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN[15:0]$532
+   107/273: $3$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_DATA[15:0]$531
+   108/273: $3$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_ADDR[1:0]$530
+   109/273: $3$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN[15:0]$529
+   110/273: $3$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_DATA[15:0]$528
+   111/273: $3$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_ADDR[1:0]$527
+   112/273: $3$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN[31:0]$526
+   113/273: $3$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_DATA[31:0]$525
+   114/273: $3$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_ADDR[1:0]$524
+   115/273: $3$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN[31:0]$523
+   116/273: $3$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_DATA[31:0]$522
+   117/273: $3$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_ADDR[1:0]$521
+   118/273: $3$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN[47:0]$520
+   119/273: $3$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_DATA[47:0]$519
+   120/273: $3$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_ADDR[1:0]$518
+   121/273: $3$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN[47:0]$517
+   122/273: $3$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_DATA[47:0]$516
+   123/273: $3$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_ADDR[1:0]$515
+   124/273: $2$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$511
+   125/273: $2$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_DATA[15:0]$510
+   126/273: $2$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_ADDR[1:0]$509
+   127/273: $2$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$508
+   128/273: $2$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_DATA[15:0]$507
+   129/273: $2$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_ADDR[1:0]$506
+   130/273: $2$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$505
+   131/273: $2$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_DATA[10:0]$504
+   132/273: $2$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_ADDR[1:0]$503
+   133/273: $2$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN[79:0]$502
+   134/273: $2$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_DATA[79:0]$501
+   135/273: $2$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_ADDR[1:0]$500
+   136/273: $2$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN[31:0]$499
+   137/273: $2$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_DATA[31:0]$498
+   138/273: $2$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_ADDR[1:0]$497
+   139/273: $2$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN[31:0]$496
+   140/273: $2$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_DATA[31:0]$495
+   141/273: $2$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_ADDR[1:0]$494
+   142/273: $2$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_EN[0:0]$493
+   143/273: $2$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_DATA[0:0]$492
+   144/273: $2$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_ADDR[1:0]$491
+   145/273: $2$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN[15:0]$490
+   146/273: $2$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_DATA[15:0]$489
+   147/273: $2$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_ADDR[1:0]$488
+   148/273: $2$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_EN[0:0]$487
+   149/273: $2$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_DATA[0:0]$486
+   150/273: $2$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_ADDR[1:0]$485
+   151/273: $2$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_EN[0:0]$484
+   152/273: $2$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_DATA[0:0]$483
+   153/273: $2$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_ADDR[1:0]$482
+   154/273: $2$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_EN[0:0]$481
+   155/273: $2$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_DATA[0:0]$480
+   156/273: $2$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_ADDR[1:0]$479
+   157/273: $2$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN[5:0]$478
+   158/273: $2$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_DATA[5:0]$477
+   159/273: $2$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_ADDR[1:0]$476
+   160/273: $2$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN[15:0]$475
+   161/273: $2$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_DATA[15:0]$474
+   162/273: $2$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_ADDR[1:0]$473
+   163/273: $2$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN[15:0]$472
+   164/273: $2$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_DATA[15:0]$471
+   165/273: $2$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_ADDR[1:0]$470
+   166/273: $2$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN[31:0]$469
+   167/273: $2$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_DATA[31:0]$468
+   168/273: $2$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_ADDR[1:0]$467
+   169/273: $2$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN[31:0]$466
+   170/273: $2$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_DATA[31:0]$465
+   171/273: $2$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_ADDR[1:0]$464
+   172/273: $2$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN[47:0]$463
+   173/273: $2$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_DATA[47:0]$462
+   174/273: $2$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_ADDR[1:0]$461
+   175/273: $2$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN[47:0]$460
+   176/273: $2$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_DATA[47:0]$459
+   177/273: $2$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_ADDR[1:0]$458
+   178/273: $2\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.slot[1:0]$457
+   179/273: $2\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.$result[1:0]$456
+   180/273: $4\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.$result[1:0]$450
+   181/273: $4\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.slot[1:0]$451
+   182/273: $3\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.slot[1:0]$449
+   183/273: $3\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.$result[1:0]$448
+   184/273: $2\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.slot[1:0]$446
+   185/273: $2\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.$result[1:0]$445
+   186/273: $0\reject_pending[0:0]
+   187/273: $0\cfg_error[0:0]
+   188/273: $1$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$437
+   189/273: $1$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_DATA[15:0]$436
+   190/273: $1$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_ADDR[1:0]$435
+   191/273: $1$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$434
+   192/273: $1$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_DATA[15:0]$433
+   193/273: $1$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_ADDR[1:0]$432
+   194/273: $1$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$431
+   195/273: $1$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_DATA[10:0]$430
+   196/273: $1$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_ADDR[1:0]$429
+   197/273: $1$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN[79:0]$428
+   198/273: $1$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_DATA[79:0]$427
+   199/273: $1$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_ADDR[1:0]$426
+   200/273: $1$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN[31:0]$425
+   201/273: $1$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_DATA[31:0]$424
+   202/273: $1$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_ADDR[1:0]$423
+   203/273: $1$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN[31:0]$422
+   204/273: $1$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_DATA[31:0]$421
+   205/273: $1$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_ADDR[1:0]$420
+   206/273: $1$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_EN[0:0]$419
+   207/273: $1$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_DATA[0:0]$418
+   208/273: $1$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_ADDR[1:0]$417
+   209/273: $1$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN[15:0]$416
+   210/273: $1$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_DATA[15:0]$415
+   211/273: $1$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_ADDR[1:0]$414
+   212/273: $1$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_EN[0:0]$413
+   213/273: $1$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_DATA[0:0]$412
+   214/273: $1$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_ADDR[1:0]$411
+   215/273: $1$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_EN[0:0]$410
+   216/273: $1$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_DATA[0:0]$409
+   217/273: $1$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_ADDR[1:0]$408
+   218/273: $1$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_EN[0:0]$407
+   219/273: $1$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_DATA[0:0]$406
+   220/273: $1$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_ADDR[1:0]$405
+   221/273: $1$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN[5:0]$404
+   222/273: $1$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_DATA[5:0]$403
+   223/273: $1$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_ADDR[1:0]$402
+   224/273: $1$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN[15:0]$401
+   225/273: $1$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_DATA[15:0]$400
+   226/273: $1$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_ADDR[1:0]$399
+   227/273: $1$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN[15:0]$398
+   228/273: $1$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_DATA[15:0]$397
+   229/273: $1$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_ADDR[1:0]$396
+   230/273: $1$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN[31:0]$395
+   231/273: $1$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_DATA[31:0]$394
+   232/273: $1$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_ADDR[1:0]$393
+   233/273: $1$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN[31:0]$392
+   234/273: $1$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_DATA[31:0]$391
+   235/273: $1$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_ADDR[1:0]$390
+   236/273: $1$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN[47:0]$389
+   237/273: $1$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_DATA[47:0]$388
+   238/273: $1$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_ADDR[1:0]$387
+   239/273: $1$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN[47:0]$386
+   240/273: $1$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_DATA[47:0]$385
+   241/273: $1$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_ADDR[1:0]$384
+   242/273: $1\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.slot[1:0]$383
+   243/273: $1\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.$result[1:0]$382
+   244/273: $1\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.slot[1:0]$381
+   245/273: $1\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.$result[1:0]$380
+   246/273: $0\payload_sum[31:0]
+   247/273: $0\input_reason[2:0]
+   248/273: $0\output_offset[10:0]
+   249/273: $0\input_length[10:0]
+   250/273: $0\output_active[0:0]
+   251/273: $0\active[0:0]
+   252/273: $0\queued[2:0]
+   253/273: $0\read_slot[1:0]
+   254/273: $0\write_slot[1:0]
+   255/273: $0\path[0:0]
+   256/273: $0\tag_enabled[0:0]
+   257/273: $0\udp_zero[0:0]
+   258/273: $0\multicast[0:0]
+   259/273: $0\dscp[5:0]
+   260/273: $0\vlan_tci[15:0]
+   261/273: $0\dst_port[15:0]
+   262/273: $0\src_port[15:0]
+   263/273: $0\epoch[31:0]
+   264/273: $0\dst_ip[31:0]
+   265/273: $0\src_ip[31:0]
+   266/273: $0\dst_mac[47:0]
+   267/273: $0\src_mac[47:0]
+   268/273: $0\configured[0:0]
+   269/273: $0\reject_packet_id[31:0]
+   270/273: $0\reject_reason[2:0]
+   271/273: $0\sent_count[31:0]
+   272/273: $0\rejected_count[31:0]
+   273/273: $0\accepted_count[31:0]
+Creating decoders for process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297'.
+     1/4: $1$memwr$\payload_ram$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:185$19_EN[7:0]$307
+     2/4: $1$memwr$\payload_ram$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:185$19_DATA[7:0]$306
+     3/4: $1$memwr$\payload_ram$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:185$19_ADDR[12:0]$305
+     4/4: $0\read_data[7:0]
+Creating decoders for process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:135$149'.
+     1/91: $9\mac_data[7:0]
+     2/91: $8\mac_data[7:0]
+     3/91: $7$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:173$18[15:0]$263
+     4/91: $7$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:172$17[15:0]$262
+     5/91: $7$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:169$16[15:0]$261
+     6/91: $7$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:168$15[15:0]$260
+     7/91: $7$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:167$14[15:0]$259
+     8/91: $7$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:166$13[15:0]$258
+     9/91: $7$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:163$12[15:0]$257
+    10/91: $7$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:162$11[15:0]$256
+    11/91: $7$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:157$10[31:0]$255
+    12/91: $7$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:156$9[31:0]$254
+    13/91: $6$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:173$18[15:0]$253
+    14/91: $6$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:172$17[15:0]$252
+    15/91: $6$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:169$16[15:0]$251
+    16/91: $6$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:168$15[15:0]$250
+    17/91: $6$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:167$14[15:0]$249
+    18/91: $6$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:166$13[15:0]$248
+    19/91: $6$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:163$12[15:0]$247
+    20/91: $6$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:162$11[15:0]$246
+    21/91: $6$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:157$10[31:0]$245
+    22/91: $6$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:156$9[31:0]$244
+    23/91: $7\mac_data[7:0]
+    24/91: $6\mac_data[7:0]
+    25/91: $6$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:145$7[15:0]$239
+    26/91: $6$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:146$8[15:0]$240
+    27/91: $5$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:146$8[15:0]$228
+    28/91: $5$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:145$7[15:0]$227
+    29/91: $5\mac_data[7:0]
+    30/91: $5$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:173$18[15:0]$238
+    31/91: $5$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:172$17[15:0]$237
+    32/91: $5$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:169$16[15:0]$236
+    33/91: $5$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:168$15[15:0]$235
+    34/91: $5$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:167$14[15:0]$234
+    35/91: $5$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:166$13[15:0]$233
+    36/91: $5$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:163$12[15:0]$232
+    37/91: $5$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:162$11[15:0]$231
+    38/91: $5$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:157$10[31:0]$230
+    39/91: $5$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:156$9[31:0]$229
+    40/91: $4\mac_data[7:0]
+    41/91: $4$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:173$18[15:0]$223
+    42/91: $4$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:172$17[15:0]$222
+    43/91: $4$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:169$16[15:0]$221
+    44/91: $4$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:168$15[15:0]$220
+    45/91: $4$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:167$14[15:0]$219
+    46/91: $4$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:166$13[15:0]$218
+    47/91: $4$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:163$12[15:0]$217
+    48/91: $4$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:162$11[15:0]$216
+    49/91: $4$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:157$10[31:0]$215
+    50/91: $4$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:156$9[31:0]$214
+    51/91: $4$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:146$8[15:0]$213
+    52/91: $4$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:145$7[15:0]$212
+    53/91: $3\mac_data[7:0]
+    54/91: $3$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:173$18[15:0]$208
+    55/91: $3$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:172$17[15:0]$207
+    56/91: $3$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:169$16[15:0]$206
+    57/91: $3$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:168$15[15:0]$205
+    58/91: $3$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:167$14[15:0]$204
+    59/91: $3$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:166$13[15:0]$203
+    60/91: $3$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:163$12[15:0]$202
+    61/91: $3$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:162$11[15:0]$201
+    62/91: $3$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:157$10[31:0]$200
+    63/91: $3$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:156$9[31:0]$199
+    64/91: $3$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:146$8[15:0]$198
+    65/91: $3$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:145$7[15:0]$197
+    66/91: $2\mac_data[7:0]
+    67/91: $2$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:173$18[15:0]$191
+    68/91: $2$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:172$17[15:0]$190
+    69/91: $2$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:169$16[15:0]$189
+    70/91: $2$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:168$15[15:0]$188
+    71/91: $2$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:167$14[15:0]$187
+    72/91: $2$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:166$13[15:0]$186
+    73/91: $2$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:163$12[15:0]$185
+    74/91: $2$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:162$11[15:0]$184
+    75/91: $2$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:157$10[31:0]$183
+    76/91: $2$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:156$9[31:0]$182
+    77/91: $2$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:146$8[15:0]$181
+    78/91: $2$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:145$7[15:0]$180
+    79/91: $1\mac_data[7:0]
+    80/91: $1$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:173$18[15:0]$174
+    81/91: $1$mem2bits$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:172$17[15:0]$173
+    82/91: $1$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:169$16[15:0]$172
+    83/91: $1$mem2bits$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:168$15[15:0]$171
+    84/91: $1$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:167$14[15:0]$170
+    85/91: $1$mem2bits$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:166$13[15:0]$169
+    86/91: $1$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:163$12[15:0]$168
+    87/91: $1$mem2bits$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:162$11[15:0]$167
+    88/91: $1$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:157$10[31:0]$166
+    89/91: $1$mem2bits$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:156$9[31:0]$165
+    90/91: $1$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:146$8[15:0]$164
+    91/91: $1$mem2bits$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:145$7[15:0]$163
+
+3.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+No latch inferred for signal `\tunnel_net_tx.\fold$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:119$2.$result' from process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:119$661'.
+No latch inferred for signal `\tunnel_net_tx.\fold$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:116$1.$result' from process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:116$648'.
+No latch inferred for signal `\tunnel_net_tx.\mac_data' from process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:135$149'.
+
+3.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `\tunnel_net_tx.\cfg_error' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4047' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\accepted_count' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4048' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\rejected_count' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4049' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\sent_count' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4050' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\reject_reason' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4051' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\reject_packet_id' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4052' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\configured' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4053' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\reject_pending' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4054' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\src_mac' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4055' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\dst_mac' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4056' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\src_ip' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4057' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\dst_ip' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4058' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\epoch' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4059' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\src_port' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4060' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\dst_port' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4061' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\vlan_tci' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4062' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\dscp' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4063' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\multicast' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4064' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\udp_zero' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4065' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\tag_enabled' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4066' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\path' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4067' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\write_slot' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4068' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\read_slot' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4069' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\queued' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4070' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\active' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4071' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\output_active' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4072' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\input_length' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4073' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\output_offset' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4074' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\input_reason' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4075' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\payload_sum' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4076' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.$result' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4077' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:238$3.slot' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4078' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.$result' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4079' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\next_slot$func$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:269$4.slot' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4080' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4081' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4082' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4083' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4084' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4085' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4086' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4087' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4088' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4089' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4090' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4091' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4092' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4093' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4094' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4095' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4096' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4097' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4098' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4099' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4100' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4101' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4102' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4103' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_multicast$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$27_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4104' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4105' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4106' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_zero$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$28_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4107' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4108' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4109' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_tagged$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:252$29_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4110' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4111' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4112' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4113' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4114' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4115' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_path$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$31_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4116' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4117' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4118' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4119' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4120' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4121' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4122' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4123' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4124' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4125' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4126' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4127' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4128' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4129' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4130' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4131' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4132' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4133' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+  created $dff cell `$procdff$4134' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.\read_data' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297'.
+  created $dff cell `$procdff$4135' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\payload_ram$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:185$19_ADDR' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297'.
+  created $dff cell `$procdff$4136' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\payload_ram$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:185$19_DATA' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297'.
+  created $dff cell `$procdff$4137' with positive edge clock.
+Creating register for signal `\tunnel_net_tx.$memwr$\payload_ram$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:185$19_EN' using process `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297'.
+  created $dff cell `$procdff$4138' with positive edge clock.
+
+3.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+3.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Removing empty process `tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:119$661'.
+Removing empty process `tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:116$648'.
+Found and cleaned up 17 empty switches in `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+Removing empty process `tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:200$309'.
+Found and cleaned up 2 empty switches in `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297'.
+Removing empty process `tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:183$297'.
+Found and cleaned up 9 empty switches in `\tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:135$149'.
+Removing empty process `tunnel_net_tx.$proc$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:135$149'.
+Cleaned up 28 empty switches.
+
+3.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module tunnel_net_tx.
+<suppressed ~76 debug messages>
+
+4. Executing OPT pass (performing simple optimizations).
+
+4.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module tunnel_net_tx.
+<suppressed ~12 debug messages>
+
+4.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\tunnel_net_tx'.
+Computing hashes of 1477 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 1438 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+<suppressed ~117 debug messages>
+Removed a total of 39 cells.
+
+4.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \tunnel_net_tx..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+    dead port 1/2 on $mux $procmux$4045.
+    dead port 2/2 on $mux $procmux$4045.
+    dead port 1/2 on $mux $procmux$4042.
+    dead port 2/2 on $mux $procmux$4042.
+    dead port 1/2 on $mux $procmux$4039.
+    dead port 2/2 on $mux $procmux$4039.
+    dead port 1/2 on $mux $procmux$4036.
+    dead port 2/2 on $mux $procmux$4036.
+    dead port 1/2 on $mux $procmux$4033.
+    dead port 2/2 on $mux $procmux$4033.
+    dead port 1/2 on $mux $procmux$4030.
+    dead port 2/2 on $mux $procmux$4030.
+    dead port 1/2 on $mux $procmux$4027.
+    dead port 2/2 on $mux $procmux$4027.
+    dead port 1/2 on $mux $procmux$4024.
+    dead port 2/2 on $mux $procmux$4024.
+    dead port 1/2 on $mux $procmux$4021.
+    dead port 2/2 on $mux $procmux$4021.
+    dead port 1/2 on $mux $procmux$4018.
+    dead port 2/2 on $mux $procmux$4018.
+    dead port 1/2 on $mux $procmux$4015.
+    dead port 2/2 on $mux $procmux$4015.
+    dead port 1/2 on $mux $procmux$4012.
+    dead port 2/2 on $mux $procmux$4012.
+    dead port 1/2 on $mux $procmux$4006.
+    dead port 2/2 on $mux $procmux$4006.
+    dead port 1/2 on $mux $procmux$4003.
+    dead port 2/2 on $mux $procmux$4003.
+    dead port 1/2 on $mux $procmux$4000.
+    dead port 2/2 on $mux $procmux$4000.
+    dead port 1/2 on $mux $procmux$3997.
+    dead port 2/2 on $mux $procmux$3997.
+    dead port 1/2 on $mux $procmux$3994.
+    dead port 2/2 on $mux $procmux$3994.
+    dead port 1/2 on $mux $procmux$3991.
+    dead port 2/2 on $mux $procmux$3991.
+    dead port 1/2 on $mux $procmux$3988.
+    dead port 2/2 on $mux $procmux$3988.
+    dead port 1/2 on $mux $procmux$3985.
+    dead port 2/2 on $mux $procmux$3985.
+    dead port 1/2 on $mux $procmux$3982.
+    dead port 2/2 on $mux $procmux$3982.
+    dead port 1/2 on $mux $procmux$3979.
+    dead port 2/2 on $mux $procmux$3979.
+    dead port 1/2 on $mux $procmux$3976.
+    dead port 2/2 on $mux $procmux$3976.
+    dead port 1/2 on $mux $procmux$3973.
+    dead port 2/2 on $mux $procmux$3973.
+    dead port 1/2 on $mux $procmux$3970.
+    dead port 2/2 on $mux $procmux$3970.
+    dead port 1/2 on $mux $procmux$3967.
+    dead port 2/2 on $mux $procmux$3967.
+    dead port 1/2 on $mux $procmux$3964.
+    dead port 2/2 on $mux $procmux$3964.
+    dead port 1/2 on $mux $procmux$3961.
+    dead port 2/2 on $mux $procmux$3961.
+    dead port 1/2 on $mux $procmux$3958.
+    dead port 2/2 on $mux $procmux$3958.
+    dead port 1/2 on $mux $procmux$3955.
+    dead port 2/2 on $mux $procmux$3955.
+    dead port 1/2 on $mux $procmux$3952.
+    dead port 2/2 on $mux $procmux$3952.
+    dead port 1/2 on $mux $procmux$3949.
+    dead port 2/2 on $mux $procmux$3949.
+    dead port 1/2 on $mux $procmux$3946.
+    dead port 2/2 on $mux $procmux$3946.
+    dead port 1/2 on $mux $procmux$3943.
+    dead port 2/2 on $mux $procmux$3943.
+    dead port 1/2 on $mux $procmux$3940.
+    dead port 2/2 on $mux $procmux$3940.
+    dead port 1/2 on $mux $procmux$3937.
+    dead port 2/2 on $mux $procmux$3937.
+    dead port 1/2 on $mux $procmux$3934.
+    dead port 1/2 on $mux $procmux$3928.
+    dead port 2/2 on $mux $procmux$3928.
+    dead port 1/2 on $mux $procmux$3925.
+    dead port 2/2 on $mux $procmux$3925.
+    dead port 1/2 on $mux $procmux$3922.
+    dead port 2/2 on $mux $procmux$3922.
+    dead port 1/2 on $mux $procmux$3919.
+    dead port 2/2 on $mux $procmux$3919.
+    dead port 1/2 on $mux $procmux$3916.
+    dead port 2/2 on $mux $procmux$3916.
+    dead port 1/2 on $mux $procmux$3913.
+    dead port 2/2 on $mux $procmux$3913.
+    dead port 1/2 on $mux $procmux$3910.
+    dead port 2/2 on $mux $procmux$3910.
+    dead port 1/2 on $mux $procmux$3907.
+    dead port 2/2 on $mux $procmux$3907.
+    dead port 1/2 on $mux $procmux$3904.
+    dead port 2/2 on $mux $procmux$3904.
+    dead port 1/2 on $mux $procmux$3901.
+    dead port 2/2 on $mux $procmux$3901.
+    dead port 1/2 on $mux $procmux$3898.
+    dead port 2/2 on $mux $procmux$3898.
+    dead port 1/2 on $mux $procmux$3895.
+    dead port 2/2 on $mux $procmux$3895.
+    dead port 1/2 on $mux $procmux$3892.
+    dead port 2/2 on $mux $procmux$3892.
+    dead port 1/2 on $mux $procmux$3889.
+    dead port 2/2 on $mux $procmux$3889.
+    dead port 1/2 on $mux $procmux$3886.
+    dead port 2/2 on $mux $procmux$3886.
+    dead port 1/2 on $mux $procmux$3883.
+    dead port 2/2 on $mux $procmux$3883.
+    dead port 1/2 on $mux $procmux$3880.
+    dead port 2/2 on $mux $procmux$3880.
+    dead port 1/2 on $mux $procmux$3877.
+    dead port 2/2 on $mux $procmux$3877.
+    dead port 1/2 on $mux $procmux$3874.
+    dead port 2/2 on $mux $procmux$3874.
+    dead port 1/2 on $mux $procmux$3871.
+    dead port 2/2 on $mux $procmux$3871.
+    dead port 1/2 on $mux $procmux$3868.
+    dead port 2/2 on $mux $procmux$3868.
+    dead port 1/2 on $mux $procmux$3865.
+    dead port 2/2 on $mux $procmux$3865.
+    dead port 1/2 on $mux $procmux$3862.
+    dead port 2/2 on $mux $procmux$3862.
+    dead port 1/2 on $mux $procmux$3859.
+    dead port 2/2 on $mux $procmux$3859.
+    dead port 1/2 on $mux $procmux$3856.
+    dead port 2/2 on $mux $procmux$3856.
+    dead port 1/2 on $mux $procmux$3853.
+    dead port 2/2 on $mux $procmux$3853.
+    dead port 1/2 on $mux $procmux$3850.
+    dead port 2/2 on $mux $procmux$3850.
+    dead port 1/2 on $mux $procmux$3847.
+    dead port 2/2 on $mux $procmux$3847.
+    dead port 1/2 on $mux $procmux$3844.
+    dead port 2/2 on $mux $procmux$3844.
+    dead port 1/2 on $mux $procmux$3841.
+    dead port 2/2 on $mux $procmux$3841.
+    dead port 1/2 on $mux $procmux$3838.
+    dead port 2/2 on $mux $procmux$3838.
+    dead port 1/2 on $mux $procmux$3835.
+    dead port 2/2 on $mux $procmux$3835.
+    dead port 1/2 on $mux $procmux$3832.
+    dead port 2/2 on $mux $procmux$3832.
+    dead port 1/2 on $mux $procmux$3829.
+    dead port 2/2 on $mux $procmux$3829.
+    dead port 1/2 on $mux $procmux$3826.
+    dead port 2/2 on $mux $procmux$3826.
+    dead port 1/2 on $mux $procmux$3823.
+    dead port 2/2 on $mux $procmux$3823.
+    dead port 1/2 on $mux $procmux$3820.
+    dead port 1/2 on $mux $procmux$3817.
+    dead port 1/2 on $mux $procmux$3811.
+    dead port 2/2 on $mux $procmux$3811.
+    dead port 1/2 on $mux $procmux$3808.
+    dead port 2/2 on $mux $procmux$3808.
+    dead port 1/2 on $mux $procmux$3805.
+    dead port 2/2 on $mux $procmux$3805.
+    dead port 1/2 on $mux $procmux$3802.
+    dead port 2/2 on $mux $procmux$3802.
+    dead port 1/2 on $mux $procmux$3799.
+    dead port 2/2 on $mux $procmux$3799.
+    dead port 1/2 on $mux $procmux$3796.
+    dead port 2/2 on $mux $procmux$3796.
+    dead port 1/2 on $mux $procmux$3793.
+    dead port 2/2 on $mux $procmux$3793.
+    dead port 1/2 on $mux $procmux$3790.
+    dead port 2/2 on $mux $procmux$3790.
+    dead port 1/2 on $mux $procmux$3787.
+    dead port 2/2 on $mux $procmux$3787.
+    dead port 1/2 on $mux $procmux$3784.
+    dead port 2/2 on $mux $procmux$3784.
+    dead port 1/2 on $mux $procmux$3781.
+    dead port 2/2 on $mux $procmux$3781.
+    dead port 1/2 on $mux $procmux$3778.
+    dead port 2/2 on $mux $procmux$3778.
+    dead port 1/2 on $mux $procmux$3775.
+    dead port 2/2 on $mux $procmux$3775.
+    dead port 1/2 on $mux $procmux$3772.
+    dead port 2/2 on $mux $procmux$3772.
+    dead port 1/2 on $mux $procmux$3769.
+    dead port 2/2 on $mux $procmux$3769.
+    dead port 1/2 on $mux $procmux$3766.
+    dead port 2/2 on $mux $procmux$3766.
+    dead port 1/2 on $mux $procmux$3763.
+    dead port 2/2 on $mux $procmux$3763.
+    dead port 1/2 on $mux $procmux$3760.
+    dead port 2/2 on $mux $procmux$3760.
+    dead port 1/2 on $mux $procmux$3757.
+    dead port 2/2 on $mux $procmux$3757.
+    dead port 1/2 on $mux $procmux$3754.
+    dead port 2/2 on $mux $procmux$3754.
+    dead port 1/2 on $mux $procmux$3751.
+    dead port 2/2 on $mux $procmux$3751.
+    dead port 1/2 on $mux $procmux$3748.
+    dead port 2/2 on $mux $procmux$3748.
+    dead port 1/2 on $mux $procmux$3745.
+    dead port 2/2 on $mux $procmux$3745.
+    dead port 1/2 on $mux $procmux$3742.
+    dead port 2/2 on $mux $procmux$3742.
+    dead port 1/2 on $mux $procmux$3739.
+    dead port 2/2 on $mux $procmux$3739.
+    dead port 1/2 on $mux $procmux$3736.
+    dead port 2/2 on $mux $procmux$3736.
+    dead port 1/2 on $mux $procmux$3733.
+    dead port 2/2 on $mux $procmux$3733.
+    dead port 1/2 on $mux $procmux$3730.
+    dead port 2/2 on $mux $procmux$3730.
+    dead port 1/2 on $mux $procmux$3727.
+    dead port 2/2 on $mux $procmux$3727.
+    dead port 1/2 on $mux $procmux$3724.
+    dead port 2/2 on $mux $procmux$3724.
+    dead port 1/2 on $mux $procmux$3721.
+    dead port 2/2 on $mux $procmux$3721.
+    dead port 1/2 on $mux $procmux$3718.
+    dead port 2/2 on $mux $procmux$3718.
+    dead port 1/2 on $mux $procmux$3715.
+    dead port 2/2 on $mux $procmux$3715.
+    dead port 1/2 on $mux $procmux$3712.
+    dead port 2/2 on $mux $procmux$3712.
+    dead port 1/2 on $mux $procmux$3709.
+    dead port 2/2 on $mux $procmux$3709.
+    dead port 1/2 on $mux $procmux$3706.
+    dead port 2/2 on $mux $procmux$3706.
+    dead port 1/2 on $mux $procmux$3703.
+    dead port 2/2 on $mux $procmux$3703.
+    dead port 1/2 on $mux $procmux$3700.
+    dead port 2/2 on $mux $procmux$3700.
+    dead port 1/2 on $mux $procmux$3697.
+    dead port 2/2 on $mux $procmux$3697.
+    dead port 1/2 on $mux $procmux$3694.
+    dead port 2/2 on $mux $procmux$3694.
+    dead port 1/2 on $mux $procmux$3691.
+    dead port 2/2 on $mux $procmux$3691.
+    dead port 1/2 on $mux $procmux$3688.
+    dead port 2/2 on $mux $procmux$3688.
+    dead port 1/2 on $mux $procmux$3685.
+    dead port 2/2 on $mux $procmux$3685.
+    dead port 1/2 on $mux $procmux$3682.
+    dead port 2/2 on $mux $procmux$3682.
+    dead port 1/2 on $mux $procmux$3679.
+    dead port 2/2 on $mux $procmux$3679.
+    dead port 1/2 on $mux $procmux$3676.
+    dead port 2/2 on $mux $procmux$3676.
+    dead port 1/2 on $mux $procmux$3673.
+    dead port 2/2 on $mux $procmux$3673.
+    dead port 1/2 on $mux $procmux$3670.
+    dead port 2/2 on $mux $procmux$3670.
+    dead port 1/2 on $mux $procmux$3667.
+    dead port 1/2 on $mux $procmux$3664.
+    dead port 1/2 on $mux $procmux$3661.
+    dead port 1/2 on $mux $procmux$3655.
+    dead port 2/2 on $mux $procmux$3655.
+    dead port 1/2 on $mux $procmux$3652.
+    dead port 2/2 on $mux $procmux$3652.
+    dead port 1/2 on $mux $procmux$3649.
+    dead port 2/2 on $mux $procmux$3649.
+    dead port 1/2 on $mux $procmux$3646.
+    dead port 2/2 on $mux $procmux$3646.
+    dead port 1/2 on $mux $procmux$3643.
+    dead port 2/2 on $mux $procmux$3643.
+    dead port 1/2 on $mux $procmux$3640.
+    dead port 2/2 on $mux $procmux$3640.
+    dead port 1/2 on $mux $procmux$3637.
+    dead port 2/2 on $mux $procmux$3637.
+    dead port 1/2 on $mux $procmux$3634.
+    dead port 2/2 on $mux $procmux$3634.
+    dead port 1/2 on $mux $procmux$3631.
+    dead port 2/2 on $mux $procmux$3631.
+    dead port 1/2 on $mux $procmux$3628.
+    dead port 2/2 on $mux $procmux$3628.
+    dead port 1/2 on $mux $procmux$3625.
+    dead port 2/2 on $mux $procmux$3625.
+    dead port 1/2 on $mux $procmux$3622.
+    dead port 2/2 on $mux $procmux$3622.
+    dead port 1/2 on $mux $procmux$3619.
+    dead port 2/2 on $mux $procmux$3619.
+    dead port 1/2 on $mux $procmux$3616.
+    dead port 2/2 on $mux $procmux$3616.
+    dead port 1/2 on $mux $procmux$3613.
+    dead port 2/2 on $mux $procmux$3613.
+    dead port 1/2 on $mux $procmux$3610.
+    dead port 2/2 on $mux $procmux$3610.
+    dead port 1/2 on $mux $procmux$3607.
+    dead port 2/2 on $mux $procmux$3607.
+    dead port 1/2 on $mux $procmux$3604.
+    dead port 2/2 on $mux $procmux$3604.
+    dead port 1/2 on $mux $procmux$3601.
+    dead port 2/2 on $mux $procmux$3601.
+    dead port 1/2 on $mux $procmux$3598.
+    dead port 2/2 on $mux $procmux$3598.
+    dead port 1/2 on $mux $procmux$3595.
+    dead port 2/2 on $mux $procmux$3595.
+    dead port 1/2 on $mux $procmux$3592.
+    dead port 2/2 on $mux $procmux$3592.
+    dead port 1/2 on $mux $procmux$3589.
+    dead port 2/2 on $mux $procmux$3589.
+    dead port 1/2 on $mux $procmux$3586.
+    dead port 2/2 on $mux $procmux$3586.
+    dead port 1/2 on $mux $procmux$3583.
+    dead port 2/2 on $mux $procmux$3583.
+    dead port 1/2 on $mux $procmux$3580.
+    dead port 2/2 on $mux $procmux$3580.
+    dead port 1/2 on $mux $procmux$3577.
+    dead port 2/2 on $mux $procmux$3577.
+    dead port 1/2 on $mux $procmux$3574.
+    dead port 2/2 on $mux $procmux$3574.
+    dead port 1/2 on $mux $procmux$3571.
+    dead port 2/2 on $mux $procmux$3571.
+    dead port 1/2 on $mux $procmux$3568.
+    dead port 2/2 on $mux $procmux$3568.
+    dead port 1/2 on $mux $procmux$3565.
+    dead port 2/2 on $mux $procmux$3565.
+    dead port 1/2 on $mux $procmux$3562.
+    dead port 2/2 on $mux $procmux$3562.
+    dead port 1/2 on $mux $procmux$3559.
+    dead port 2/2 on $mux $procmux$3559.
+    dead port 1/2 on $mux $procmux$3556.
+    dead port 2/2 on $mux $procmux$3556.
+    dead port 1/2 on $mux $procmux$3553.
+    dead port 2/2 on $mux $procmux$3553.
+    dead port 1/2 on $mux $procmux$3550.
+    dead port 2/2 on $mux $procmux$3550.
+    dead port 1/2 on $mux $procmux$3547.
+    dead port 2/2 on $mux $procmux$3547.
+    dead port 1/2 on $mux $procmux$3544.
+    dead port 2/2 on $mux $procmux$3544.
+    dead port 1/2 on $mux $procmux$3541.
+    dead port 2/2 on $mux $procmux$3541.
+    dead port 1/2 on $mux $procmux$3538.
+    dead port 2/2 on $mux $procmux$3538.
+    dead port 1/2 on $mux $procmux$3535.
+    dead port 2/2 on $mux $procmux$3535.
+    dead port 1/2 on $mux $procmux$3532.
+    dead port 2/2 on $mux $procmux$3532.
+    dead port 1/2 on $mux $procmux$3529.
+    dead port 2/2 on $mux $procmux$3529.
+    dead port 1/2 on $mux $procmux$3526.
+    dead port 2/2 on $mux $procmux$3526.
+    dead port 1/2 on $mux $procmux$3523.
+    dead port 2/2 on $mux $procmux$3523.
+    dead port 1/2 on $mux $procmux$3520.
+    dead port 2/2 on $mux $procmux$3520.
+    dead port 1/2 on $mux $procmux$3517.
+    dead port 2/2 on $mux $procmux$3517.
+    dead port 1/2 on $mux $procmux$3514.
+    dead port 2/2 on $mux $procmux$3514.
+    dead port 1/2 on $mux $procmux$3511.
+    dead port 2/2 on $mux $procmux$3511.
+    dead port 1/2 on $mux $procmux$3508.
+    dead port 2/2 on $mux $procmux$3508.
+    dead port 1/2 on $mux $procmux$3505.
+    dead port 1/2 on $mux $procmux$3502.
+    dead port 1/2 on $mux $procmux$3499.
+    dead port 1/2 on $mux $procmux$3496.
+    dead port 1/2 on $mux $procmux$3490.
+    dead port 2/2 on $mux $procmux$3490.
+    dead port 1/2 on $mux $procmux$3487.
+    dead port 2/2 on $mux $procmux$3487.
+    dead port 1/2 on $mux $procmux$3484.
+    dead port 2/2 on $mux $procmux$3484.
+    dead port 1/2 on $mux $procmux$3481.
+    dead port 2/2 on $mux $procmux$3481.
+    dead port 1/2 on $mux $procmux$3478.
+    dead port 2/2 on $mux $procmux$3478.
+    dead port 1/2 on $mux $procmux$3475.
+    dead port 2/2 on $mux $procmux$3475.
+    dead port 1/2 on $mux $procmux$3472.
+    dead port 2/2 on $mux $procmux$3472.
+    dead port 1/2 on $mux $procmux$3469.
+    dead port 2/2 on $mux $procmux$3469.
+    dead port 1/2 on $mux $procmux$3466.
+    dead port 2/2 on $mux $procmux$3466.
+    dead port 1/2 on $mux $procmux$3463.
+    dead port 2/2 on $mux $procmux$3463.
+    dead port 1/2 on $mux $procmux$3460.
+    dead port 2/2 on $mux $procmux$3460.
+    dead port 1/2 on $mux $procmux$3457.
+    dead port 2/2 on $mux $procmux$3457.
+    dead port 1/2 on $mux $procmux$3454.
+    dead port 2/2 on $mux $procmux$3454.
+    dead port 1/2 on $mux $procmux$3451.
+    dead port 2/2 on $mux $procmux$3451.
+    dead port 1/2 on $mux $procmux$3448.
+    dead port 2/2 on $mux $procmux$3448.
+    dead port 1/2 on $mux $procmux$3446.
+    dead port 2/2 on $mux $procmux$3446.
+    dead port 1/2 on $mux $procmux$3441.
+    dead port 2/2 on $mux $procmux$3441.
+    dead port 1/2 on $mux $procmux$3438.
+    dead port 2/2 on $mux $procmux$3438.
+    dead port 1/2 on $mux $procmux$3435.
+    dead port 2/2 on $mux $procmux$3435.
+    dead port 1/2 on $mux $procmux$3432.
+    dead port 2/2 on $mux $procmux$3432.
+    dead port 1/2 on $mux $procmux$3429.
+    dead port 2/2 on $mux $procmux$3429.
+    dead port 1/2 on $mux $procmux$3427.
+    dead port 2/2 on $mux $procmux$3427.
+    dead port 1/2 on $mux $procmux$3421.
+    dead port 1/2 on $mux $procmux$3418.
+    dead port 1/2 on $mux $procmux$3415.
+    dead port 1/2 on $mux $procmux$3412.
+    dead port 2/2 on $mux $procmux$3409.
+    dead port 1/2 on $mux $procmux$3401.
+    dead port 1/2 on $mux $procmux$3398.
+    dead port 1/2 on $mux $procmux$3395.
+    dead port 1/2 on $mux $procmux$3392.
+    dead port 1/2 on $mux $procmux$3389.
+    dead port 1/2 on $mux $procmux$3383.
+    dead port 2/2 on $mux $procmux$3383.
+    dead port 1/2 on $mux $procmux$3380.
+    dead port 2/2 on $mux $procmux$3380.
+    dead port 1/2 on $mux $procmux$3377.
+    dead port 2/2 on $mux $procmux$3377.
+    dead port 1/2 on $mux $procmux$3374.
+    dead port 2/2 on $mux $procmux$3374.
+    dead port 1/2 on $mux $procmux$3371.
+    dead port 2/2 on $mux $procmux$3371.
+    dead port 1/2 on $mux $procmux$3368.
+    dead port 2/2 on $mux $procmux$3368.
+    dead port 1/2 on $mux $procmux$3365.
+    dead port 2/2 on $mux $procmux$3365.
+    dead port 1/2 on $mux $procmux$3362.
+    dead port 2/2 on $mux $procmux$3362.
+    dead port 1/2 on $mux $procmux$3359.
+    dead port 2/2 on $mux $procmux$3359.
+    dead port 1/2 on $mux $procmux$3356.
+    dead port 2/2 on $mux $procmux$3356.
+    dead port 1/2 on $mux $procmux$3353.
+    dead port 2/2 on $mux $procmux$3353.
+    dead port 1/2 on $mux $procmux$3350.
+    dead port 2/2 on $mux $procmux$3350.
+    dead port 1/2 on $mux $procmux$3347.
+    dead port 2/2 on $mux $procmux$3347.
+    dead port 1/2 on $mux $procmux$3344.
+    dead port 2/2 on $mux $procmux$3344.
+    dead port 1/2 on $mux $procmux$3341.
+    dead port 2/2 on $mux $procmux$3341.
+    dead port 1/2 on $mux $procmux$3338.
+    dead port 2/2 on $mux $procmux$3338.
+    dead port 1/2 on $mux $procmux$3335.
+    dead port 2/2 on $mux $procmux$3335.
+    dead port 1/2 on $mux $procmux$3332.
+    dead port 2/2 on $mux $procmux$3332.
+    dead port 1/2 on $mux $procmux$3329.
+    dead port 2/2 on $mux $procmux$3329.
+    dead port 1/2 on $mux $procmux$3326.
+    dead port 2/2 on $mux $procmux$3326.
+    dead port 1/2 on $mux $procmux$3323.
+    dead port 2/2 on $mux $procmux$3323.
+    dead port 1/2 on $mux $procmux$3320.
+    dead port 2/2 on $mux $procmux$3320.
+    dead port 1/2 on $mux $procmux$3317.
+    dead port 2/2 on $mux $procmux$3317.
+    dead port 1/2 on $mux $procmux$3314.
+    dead port 2/2 on $mux $procmux$3314.
+    dead port 1/2 on $mux $procmux$3311.
+    dead port 2/2 on $mux $procmux$3311.
+    dead port 1/2 on $mux $procmux$3308.
+    dead port 2/2 on $mux $procmux$3308.
+    dead port 1/2 on $mux $procmux$3305.
+    dead port 2/2 on $mux $procmux$3305.
+    dead port 1/2 on $mux $procmux$3302.
+    dead port 2/2 on $mux $procmux$3302.
+    dead port 1/2 on $mux $procmux$3299.
+    dead port 2/2 on $mux $procmux$3299.
+    dead port 1/2 on $mux $procmux$3296.
+    dead port 2/2 on $mux $procmux$3296.
+    dead port 1/2 on $mux $procmux$3293.
+    dead port 2/2 on $mux $procmux$3293.
+    dead port 1/2 on $mux $procmux$3290.
+    dead port 2/2 on $mux $procmux$3290.
+    dead port 1/2 on $mux $procmux$3287.
+    dead port 2/2 on $mux $procmux$3287.
+    dead port 1/2 on $mux $procmux$3284.
+    dead port 2/2 on $mux $procmux$3284.
+    dead port 1/2 on $mux $procmux$3281.
+    dead port 2/2 on $mux $procmux$3281.
+    dead port 1/2 on $mux $procmux$3278.
+    dead port 2/2 on $mux $procmux$3278.
+    dead port 1/2 on $mux $procmux$3275.
+    dead port 2/2 on $mux $procmux$3275.
+    dead port 1/2 on $mux $procmux$3272.
+    dead port 2/2 on $mux $procmux$3272.
+    dead port 1/2 on $mux $procmux$3269.
+    dead port 2/2 on $mux $procmux$3269.
+    dead port 1/2 on $mux $procmux$3266.
+    dead port 2/2 on $mux $procmux$3266.
+    dead port 1/2 on $mux $procmux$3263.
+    dead port 2/2 on $mux $procmux$3263.
+    dead port 1/2 on $mux $procmux$3260.
+    dead port 2/2 on $mux $procmux$3260.
+    dead port 1/2 on $mux $procmux$3257.
+    dead port 2/2 on $mux $procmux$3257.
+    dead port 1/2 on $mux $procmux$3254.
+    dead port 2/2 on $mux $procmux$3254.
+    dead port 1/2 on $mux $procmux$3251.
+    dead port 2/2 on $mux $procmux$3251.
+    dead port 1/2 on $mux $procmux$3248.
+    dead port 2/2 on $mux $procmux$3248.
+    dead port 1/2 on $mux $procmux$3245.
+    dead port 2/2 on $mux $procmux$3245.
+    dead port 1/2 on $mux $procmux$3242.
+    dead port 2/2 on $mux $procmux$3242.
+    dead port 1/2 on $mux $procmux$3239.
+    dead port 2/2 on $mux $procmux$3239.
+    dead port 1/2 on $mux $procmux$3236.
+    dead port 2/2 on $mux $procmux$3236.
+    dead port 1/2 on $mux $procmux$3233.
+    dead port 2/2 on $mux $procmux$3233.
+    dead port 1/2 on $mux $procmux$3230.
+    dead port 2/2 on $mux $procmux$3230.
+    dead port 1/2 on $mux $procmux$3227.
+    dead port 2/2 on $mux $procmux$3227.
+    dead port 1/2 on $mux $procmux$3224.
+    dead port 2/2 on $mux $procmux$3224.
+    dead port 1/2 on $mux $procmux$3221.
+    dead port 2/2 on $mux $procmux$3221.
+    dead port 1/2 on $mux $procmux$3218.
+    dead port 2/2 on $mux $procmux$3218.
+    dead port 1/2 on $mux $procmux$3215.
+    dead port 2/2 on $mux $procmux$3215.
+    dead port 1/2 on $mux $procmux$3212.
+    dead port 2/2 on $mux $procmux$3212.
+    dead port 1/2 on $mux $procmux$3209.
+    dead port 2/2 on $mux $procmux$3209.
+    dead port 1/2 on $mux $procmux$3206.
+    dead port 2/2 on $mux $procmux$3206.
+    dead port 1/2 on $mux $procmux$3203.
+    dead port 2/2 on $mux $procmux$3203.
+    dead port 1/2 on $mux $procmux$3200.
+    dead port 2/2 on $mux $procmux$3200.
+    dead port 1/2 on $mux $procmux$3197.
+    dead port 2/2 on $mux $procmux$3197.
+    dead port 1/2 on $mux $procmux$3194.
+    dead port 2/2 on $mux $procmux$3194.
+    dead port 1/2 on $mux $procmux$3191.
+    dead port 2/2 on $mux $procmux$3191.
+    dead port 1/2 on $mux $procmux$3188.
+    dead port 2/2 on $mux $procmux$3188.
+    dead port 1/2 on $mux $procmux$3186.
+    dead port 2/2 on $mux $procmux$3186.
+    dead port 1/2 on $mux $procmux$3165.
+    dead port 2/2 on $mux $procmux$3165.
+    dead port 1/2 on $mux $procmux$3162.
+    dead port 2/2 on $mux $procmux$3162.
+    dead port 1/2 on $mux $procmux$3159.
+    dead port 2/2 on $mux $procmux$3159.
+    dead port 1/2 on $mux $procmux$3156.
+    dead port 2/2 on $mux $procmux$3156.
+    dead port 1/2 on $mux $procmux$3153.
+    dead port 2/2 on $mux $procmux$3153.
+    dead port 1/2 on $mux $procmux$3150.
+    dead port 2/2 on $mux $procmux$3150.
+    dead port 1/2 on $mux $procmux$3148.
+    dead port 2/2 on $mux $procmux$3148.
+    dead port 1/2 on $mux $procmux$3128.
+    dead port 2/2 on $mux $procmux$3128.
+    dead port 1/2 on $mux $procmux$3125.
+    dead port 2/2 on $mux $procmux$3125.
+    dead port 1/2 on $mux $procmux$3122.
+    dead port 2/2 on $mux $procmux$3122.
+    dead port 1/2 on $mux $procmux$3119.
+    dead port 2/2 on $mux $procmux$3119.
+    dead port 1/2 on $mux $procmux$3116.
+    dead port 2/2 on $mux $procmux$3116.
+    dead port 1/2 on $mux $procmux$3113.
+    dead port 2/2 on $mux $procmux$3113.
+    dead port 1/2 on $mux $procmux$3111.
+    dead port 2/2 on $mux $procmux$3111.
+    dead port 1/2 on $mux $procmux$3096.
+    dead port 2/2 on $mux $procmux$3096.
+    dead port 1/2 on $mux $procmux$3093.
+    dead port 2/2 on $mux $procmux$3093.
+    dead port 1/2 on $mux $procmux$3090.
+    dead port 2/2 on $mux $procmux$3090.
+    dead port 1/2 on $mux $procmux$3087.
+    dead port 2/2 on $mux $procmux$3087.
+    dead port 1/2 on $mux $procmux$3084.
+    dead port 2/2 on $mux $procmux$3084.
+    dead port 1/2 on $mux $procmux$3081.
+    dead port 2/2 on $mux $procmux$3081.
+    dead port 1/2 on $mux $procmux$3079.
+    dead port 2/2 on $mux $procmux$3079.
+    dead port 1/2 on $mux $procmux$3065.
+    dead port 2/2 on $mux $procmux$3065.
+    dead port 1/2 on $mux $procmux$3062.
+    dead port 2/2 on $mux $procmux$3062.
+    dead port 1/2 on $mux $procmux$3059.
+    dead port 2/2 on $mux $procmux$3059.
+    dead port 1/2 on $mux $procmux$3056.
+    dead port 2/2 on $mux $procmux$3056.
+    dead port 1/2 on $mux $procmux$3053.
+    dead port 2/2 on $mux $procmux$3053.
+    dead port 1/2 on $mux $procmux$3050.
+    dead port 2/2 on $mux $procmux$3050.
+    dead port 1/2 on $mux $procmux$3048.
+    dead port 2/2 on $mux $procmux$3048.
+    dead port 1/2 on $mux $procmux$3037.
+    dead port 2/2 on $mux $procmux$3037.
+    dead port 1/2 on $mux $procmux$3034.
+    dead port 2/2 on $mux $procmux$3034.
+    dead port 1/2 on $mux $procmux$3031.
+    dead port 2/2 on $mux $procmux$3031.
+    dead port 1/2 on $mux $procmux$3028.
+    dead port 2/2 on $mux $procmux$3028.
+    dead port 1/2 on $mux $procmux$3025.
+    dead port 2/2 on $mux $procmux$3025.
+    dead port 1/2 on $mux $procmux$3022.
+    dead port 2/2 on $mux $procmux$3022.
+    dead port 1/2 on $mux $procmux$3020.
+    dead port 2/2 on $mux $procmux$3020.
+    dead port 1/2 on $mux $procmux$3010.
+    dead port 2/2 on $mux $procmux$3010.
+    dead port 1/2 on $mux $procmux$3007.
+    dead port 2/2 on $mux $procmux$3007.
+    dead port 1/2 on $mux $procmux$3004.
+    dead port 2/2 on $mux $procmux$3004.
+    dead port 1/2 on $mux $procmux$3001.
+    dead port 2/2 on $mux $procmux$3001.
+    dead port 1/2 on $mux $procmux$2998.
+    dead port 2/2 on $mux $procmux$2998.
+    dead port 1/2 on $mux $procmux$2995.
+    dead port 2/2 on $mux $procmux$2995.
+    dead port 1/2 on $mux $procmux$2993.
+    dead port 2/2 on $mux $procmux$2993.
+    dead port 1/2 on $mux $procmux$2984.
+    dead port 2/2 on $mux $procmux$2984.
+    dead port 1/2 on $mux $procmux$2981.
+    dead port 2/2 on $mux $procmux$2981.
+    dead port 1/2 on $mux $procmux$2978.
+    dead port 2/2 on $mux $procmux$2978.
+    dead port 1/2 on $mux $procmux$2975.
+    dead port 2/2 on $mux $procmux$2975.
+    dead port 1/2 on $mux $procmux$2972.
+    dead port 2/2 on $mux $procmux$2972.
+    dead port 1/2 on $mux $procmux$2969.
+    dead port 2/2 on $mux $procmux$2969.
+    dead port 1/2 on $mux $procmux$2967.
+    dead port 2/2 on $mux $procmux$2967.
+    dead port 1/2 on $mux $procmux$2959.
+    dead port 2/2 on $mux $procmux$2959.
+    dead port 1/2 on $mux $procmux$2956.
+    dead port 2/2 on $mux $procmux$2956.
+    dead port 1/2 on $mux $procmux$2953.
+    dead port 2/2 on $mux $procmux$2953.
+    dead port 1/2 on $mux $procmux$2950.
+    dead port 2/2 on $mux $procmux$2950.
+    dead port 1/2 on $mux $procmux$2947.
+    dead port 2/2 on $mux $procmux$2947.
+    dead port 1/2 on $mux $procmux$2944.
+    dead port 2/2 on $mux $procmux$2944.
+    dead port 1/2 on $mux $procmux$2942.
+    dead port 2/2 on $mux $procmux$2942.
+    dead port 1/2 on $mux $procmux$2937.
+    dead port 2/2 on $mux $procmux$2937.
+    dead port 1/2 on $mux $procmux$2934.
+    dead port 2/2 on $mux $procmux$2934.
+    dead port 1/2 on $mux $procmux$2931.
+    dead port 2/2 on $mux $procmux$2931.
+    dead port 1/2 on $mux $procmux$2928.
+    dead port 2/2 on $mux $procmux$2928.
+    dead port 1/2 on $mux $procmux$2925.
+    dead port 2/2 on $mux $procmux$2925.
+    dead port 1/2 on $mux $procmux$2922.
+    dead port 2/2 on $mux $procmux$2922.
+    dead port 1/2 on $mux $procmux$2920.
+    dead port 2/2 on $mux $procmux$2920.
+    dead port 1/2 on $mux $procmux$2916.
+    dead port 1/2 on $mux $procmux$2913.
+    dead port 1/2 on $mux $procmux$2910.
+    dead port 1/2 on $mux $procmux$2907.
+    dead port 1/2 on $mux $procmux$2904.
+    dead port 2/2 on $mux $procmux$2901.
+    dead port 1/2 on $mux $procmux$2875.
+    dead port 1/2 on $mux $procmux$2872.
+    dead port 1/2 on $mux $procmux$2869.
+    dead port 1/2 on $mux $procmux$2866.
+    dead port 1/2 on $mux $procmux$2863.
+    dead port 1/2 on $mux $procmux$2860.
+    dead port 1/2 on $mux $procmux$2597.
+    dead port 2/2 on $mux $procmux$2597.
+    dead port 1/2 on $mux $procmux$2594.
+    dead port 2/2 on $mux $procmux$2594.
+    dead port 1/2 on $mux $procmux$2591.
+    dead port 2/2 on $mux $procmux$2591.
+    dead port 1/2 on $mux $procmux$2588.
+    dead port 2/2 on $mux $procmux$2588.
+    dead port 1/2 on $mux $procmux$2403.
+    dead port 2/2 on $mux $procmux$2403.
+    dead port 1/2 on $mux $procmux$2400.
+    dead port 2/2 on $mux $procmux$2400.
+    dead port 1/2 on $mux $procmux$2397.
+    dead port 2/2 on $mux $procmux$2397.
+    dead port 1/2 on $mux $procmux$2394.
+    dead port 2/2 on $mux $procmux$2394.
+    dead port 1/2 on $mux $procmux$2391.
+    dead port 2/2 on $mux $procmux$2391.
+    dead port 1/2 on $mux $procmux$2388.
+    dead port 2/2 on $mux $procmux$2388.
+    dead port 1/2 on $mux $procmux$2385.
+    dead port 2/2 on $mux $procmux$2385.
+    dead port 1/2 on $mux $procmux$2382.
+    dead port 2/2 on $mux $procmux$2382.
+    dead port 1/2 on $mux $procmux$2379.
+    dead port 2/2 on $mux $procmux$2379.
+    dead port 1/2 on $mux $procmux$2376.
+    dead port 2/2 on $mux $procmux$2376.
+    dead port 1/2 on $mux $procmux$2373.
+    dead port 2/2 on $mux $procmux$2373.
+    dead port 1/2 on $mux $procmux$2370.
+    dead port 2/2 on $mux $procmux$2370.
+    dead port 1/2 on $mux $procmux$2367.
+    dead port 2/2 on $mux $procmux$2367.
+    dead port 1/2 on $mux $procmux$2365.
+    dead port 2/2 on $mux $procmux$2365.
+    dead port 1/2 on $mux $procmux$2361.
+    dead port 2/2 on $mux $procmux$2361.
+    dead port 1/2 on $mux $procmux$2358.
+    dead port 2/2 on $mux $procmux$2358.
+    dead port 1/2 on $mux $procmux$2355.
+    dead port 2/2 on $mux $procmux$2355.
+    dead port 1/2 on $mux $procmux$2353.
+    dead port 2/2 on $mux $procmux$2353.
+    dead port 1/2 on $mux $procmux$2349.
+    dead port 2/2 on $mux $procmux$2349.
+    dead port 1/2 on $mux $procmux$2346.
+    dead port 2/2 on $mux $procmux$2346.
+    dead port 1/2 on $mux $procmux$2343.
+    dead port 2/2 on $mux $procmux$2343.
+    dead port 1/2 on $mux $procmux$2340.
+    dead port 2/2 on $mux $procmux$2340.
+    dead port 1/2 on $mux $procmux$2337.
+    dead port 1/2 on $mux $procmux$2331.
+    dead port 1/2 on $mux $procmux$2325.
+    dead port 1/2 on $mux $procmux$2319.
+    dead port 1/2 on $mux $procmux$2313.
+    dead port 1/2 on $mux $procmux$2307.
+    dead port 1/2 on $mux $procmux$2301.
+    dead port 1/2 on $mux $procmux$2295.
+    dead port 1/2 on $mux $procmux$2289.
+    dead port 1/2 on $mux $procmux$2283.
+    dead port 1/2 on $mux $procmux$2277.
+    dead port 1/2 on $mux $procmux$2271.
+    dead port 1/2 on $mux $procmux$2265.
+    dead port 1/2 on $mux $procmux$2259.
+    dead port 1/2 on $mux $procmux$2253.
+    dead port 1/2 on $mux $procmux$2247.
+    dead port 1/2 on $mux $procmux$2241.
+    dead port 1/2 on $mux $procmux$2235.
+    dead port 1/2 on $mux $procmux$2229.
+    dead port 1/2 on $mux $procmux$2223.
+    dead port 1/2 on $mux $procmux$2217.
+    dead port 1/2 on $mux $procmux$2211.
+    dead port 1/2 on $mux $procmux$2205.
+    dead port 1/2 on $mux $procmux$2199.
+    dead port 1/2 on $mux $procmux$2193.
+    dead port 1/2 on $mux $procmux$2187.
+    dead port 1/2 on $mux $procmux$2181.
+    dead port 1/2 on $mux $procmux$2175.
+    dead port 1/2 on $mux $procmux$2169.
+    dead port 1/2 on $mux $procmux$2163.
+    dead port 1/2 on $mux $procmux$2157.
+    dead port 1/2 on $mux $procmux$2151.
+    dead port 1/2 on $mux $procmux$2145.
+    dead port 1/2 on $mux $procmux$2139.
+    dead port 1/2 on $mux $procmux$2133.
+    dead port 1/2 on $mux $procmux$2127.
+    dead port 1/2 on $mux $procmux$2121.
+    dead port 1/2 on $mux $procmux$2115.
+    dead port 1/2 on $mux $procmux$2109.
+    dead port 1/2 on $mux $procmux$2103.
+    dead port 1/2 on $mux $procmux$2097.
+    dead port 1/2 on $mux $procmux$2091.
+    dead port 1/2 on $mux $procmux$2085.
+    dead port 1/2 on $mux $procmux$2079.
+    dead port 1/2 on $mux $procmux$2073.
+    dead port 1/2 on $mux $procmux$2067.
+    dead port 1/2 on $mux $procmux$2061.
+    dead port 1/2 on $mux $procmux$2055.
+    dead port 1/2 on $mux $procmux$2049.
+    dead port 1/2 on $mux $procmux$2043.
+    dead port 1/2 on $mux $procmux$2037.
+    dead port 1/2 on $mux $procmux$2031.
+    dead port 1/2 on $mux $procmux$2025.
+    dead port 1/2 on $mux $procmux$2019.
+    dead port 1/2 on $mux $procmux$2013.
+    dead port 1/2 on $mux $procmux$2010.
+    dead port 1/2 on $mux $procmux$2004.
+    dead port 1/2 on $mux $procmux$2001.
+    dead port 1/2 on $mux $procmux$1995.
+    dead port 1/2 on $mux $procmux$1992.
+    dead port 1/2 on $mux $procmux$1986.
+    dead port 1/2 on $mux $procmux$1983.
+    dead port 1/2 on $mux $procmux$1977.
+    dead port 1/2 on $mux $procmux$1974.
+    dead port 1/2 on $mux $procmux$1968.
+    dead port 1/2 on $mux $procmux$1965.
+    dead port 1/2 on $mux $procmux$1959.
+    dead port 1/2 on $mux $procmux$1956.
+    dead port 1/2 on $mux $procmux$1950.
+    dead port 1/2 on $mux $procmux$1947.
+    dead port 1/2 on $mux $procmux$1941.
+    dead port 1/2 on $mux $procmux$1938.
+    dead port 1/2 on $mux $procmux$1932.
+    dead port 1/2 on $mux $procmux$1929.
+    dead port 1/2 on $mux $procmux$1923.
+    dead port 1/2 on $mux $procmux$1920.
+    dead port 1/2 on $mux $procmux$1914.
+    dead port 1/2 on $mux $procmux$1911.
+    dead port 1/2 on $mux $procmux$1905.
+    dead port 1/2 on $mux $procmux$1902.
+    dead port 1/2 on $mux $procmux$1896.
+    dead port 1/2 on $mux $procmux$1893.
+    dead port 1/2 on $mux $procmux$1887.
+    dead port 1/2 on $mux $procmux$1884.
+    dead port 1/2 on $mux $procmux$1878.
+    dead port 1/2 on $mux $procmux$1875.
+    dead port 1/2 on $mux $procmux$1869.
+    dead port 1/2 on $mux $procmux$1866.
+    dead port 1/2 on $mux $procmux$1860.
+    dead port 1/2 on $mux $procmux$1857.
+    dead port 1/2 on $mux $procmux$1851.
+    dead port 1/2 on $mux $procmux$1848.
+    dead port 1/2 on $mux $procmux$1842.
+    dead port 1/2 on $mux $procmux$1839.
+    dead port 1/2 on $mux $procmux$1833.
+    dead port 1/2 on $mux $procmux$1830.
+    dead port 1/2 on $mux $procmux$1824.
+    dead port 1/2 on $mux $procmux$1821.
+    dead port 1/2 on $mux $procmux$1815.
+    dead port 1/2 on $mux $procmux$1812.
+    dead port 1/2 on $mux $procmux$1806.
+    dead port 1/2 on $mux $procmux$1803.
+    dead port 1/2 on $mux $procmux$1797.
+    dead port 1/2 on $mux $procmux$1794.
+    dead port 1/2 on $mux $procmux$1788.
+    dead port 1/2 on $mux $procmux$1785.
+    dead port 1/2 on $mux $procmux$1779.
+    dead port 1/2 on $mux $procmux$1776.
+    dead port 1/2 on $mux $procmux$1770.
+    dead port 1/2 on $mux $procmux$1767.
+    dead port 1/2 on $mux $procmux$1761.
+    dead port 1/2 on $mux $procmux$1758.
+    dead port 1/2 on $mux $procmux$1752.
+    dead port 1/2 on $mux $procmux$1749.
+    dead port 1/2 on $mux $procmux$1743.
+    dead port 1/2 on $mux $procmux$1740.
+    dead port 1/2 on $mux $procmux$1734.
+    dead port 1/2 on $mux $procmux$1731.
+    dead port 1/2 on $mux $procmux$1725.
+    dead port 1/2 on $mux $procmux$1722.
+    dead port 1/2 on $mux $procmux$1716.
+    dead port 1/2 on $mux $procmux$1713.
+    dead port 1/2 on $mux $procmux$1707.
+    dead port 1/2 on $mux $procmux$1704.
+    dead port 1/2 on $mux $procmux$1698.
+    dead port 1/2 on $mux $procmux$1695.
+    dead port 1/2 on $mux $procmux$1689.
+    dead port 1/2 on $mux $procmux$1686.
+    dead port 1/2 on $mux $procmux$1680.
+    dead port 1/2 on $mux $procmux$1677.
+    dead port 1/2 on $mux $procmux$1671.
+    dead port 1/2 on $mux $procmux$1668.
+    dead port 1/2 on $mux $procmux$1662.
+    dead port 1/2 on $mux $procmux$1659.
+    dead port 1/2 on $mux $procmux$1653.
+    dead port 1/2 on $mux $procmux$1650.
+    dead port 1/2 on $mux $procmux$1644.
+    dead port 1/2 on $mux $procmux$1641.
+    dead port 1/2 on $mux $procmux$1635.
+    dead port 1/2 on $mux $procmux$1632.
+    dead port 1/2 on $mux $procmux$1626.
+    dead port 1/2 on $mux $procmux$1623.
+    dead port 1/2 on $mux $procmux$1617.
+    dead port 1/2 on $mux $procmux$1614.
+    dead port 1/2 on $mux $procmux$1608.
+    dead port 2/2 on $mux $procmux$1608.
+    dead port 1/2 on $mux $procmux$1605.
+    dead port 2/2 on $mux $procmux$1605.
+    dead port 1/2 on $mux $procmux$1602.
+    dead port 2/2 on $mux $procmux$1602.
+    dead port 1/2 on $mux $procmux$1599.
+    dead port 2/2 on $mux $procmux$1599.
+    dead port 1/2 on $mux $procmux$1596.
+    dead port 2/2 on $mux $procmux$1596.
+    dead port 1/2 on $mux $procmux$1593.
+    dead port 2/2 on $mux $procmux$1593.
+    dead port 1/2 on $mux $procmux$1590.
+    dead port 1/2 on $mux $procmux$1587.
+    dead port 1/2 on $mux $procmux$1581.
+    dead port 1/2 on $mux $procmux$1578.
+    dead port 1/2 on $mux $procmux$1572.
+    dead port 1/2 on $mux $procmux$1569.
+    dead port 1/2 on $mux $procmux$1563.
+    dead port 1/2 on $mux $procmux$1560.
+    dead port 1/2 on $mux $procmux$1554.
+    dead port 1/2 on $mux $procmux$1551.
+    dead port 1/2 on $mux $procmux$1545.
+    dead port 1/2 on $mux $procmux$1542.
+    dead port 1/2 on $mux $procmux$1536.
+    dead port 1/2 on $mux $procmux$1533.
+    dead port 1/2 on $mux $procmux$1527.
+    dead port 1/2 on $mux $procmux$1524.
+    dead port 1/2 on $mux $procmux$1518.
+    dead port 1/2 on $mux $procmux$1515.
+    dead port 1/2 on $mux $procmux$1509.
+    dead port 1/2 on $mux $procmux$1506.
+    dead port 2/2 on $mux $procmux$1503.
+    dead port 1/2 on $mux $procmux$1497.
+    dead port 1/2 on $mux $procmux$1494.
+    dead port 2/2 on $mux $procmux$1491.
+    dead port 1/2 on $mux $procmux$1485.
+    dead port 1/2 on $mux $procmux$1482.
+    dead port 2/2 on $mux $procmux$1479.
+    dead port 1/2 on $mux $procmux$1473.
+    dead port 1/2 on $mux $procmux$1470.
+    dead port 2/2 on $mux $procmux$1467.
+    dead port 1/2 on $mux $procmux$1461.
+    dead port 1/2 on $mux $procmux$1458.
+    dead port 2/2 on $mux $procmux$1455.
+    dead port 1/2 on $mux $procmux$1449.
+    dead port 1/2 on $mux $procmux$1446.
+    dead port 2/2 on $mux $procmux$1443.
+    dead port 1/2 on $mux $procmux$1437.
+    dead port 1/2 on $mux $procmux$1434.
+    dead port 2/2 on $mux $procmux$1431.
+    dead port 1/2 on $mux $procmux$1425.
+    dead port 1/2 on $mux $procmux$1422.
+    dead port 2/2 on $mux $procmux$1419.
+    dead port 1/2 on $mux $procmux$1413.
+    dead port 1/2 on $mux $procmux$1410.
+    dead port 2/2 on $mux $procmux$1407.
+    dead port 1/2 on $mux $procmux$1401.
+    dead port 1/2 on $mux $procmux$1398.
+    dead port 2/2 on $mux $procmux$1395.
+    dead port 1/2 on $mux $procmux$1389.
+    dead port 1/2 on $mux $procmux$1386.
+    dead port 2/2 on $mux $procmux$1383.
+    dead port 1/2 on $mux $procmux$1377.
+    dead port 1/2 on $mux $procmux$1374.
+    dead port 2/2 on $mux $procmux$1371.
+    dead port 1/2 on $mux $procmux$1365.
+    dead port 1/2 on $mux $procmux$1362.
+    dead port 2/2 on $mux $procmux$1359.
+    dead port 1/2 on $mux $procmux$1353.
+    dead port 1/2 on $mux $procmux$1350.
+    dead port 2/2 on $mux $procmux$1347.
+    dead port 1/2 on $mux $procmux$1341.
+    dead port 1/2 on $mux $procmux$1338.
+    dead port 2/2 on $mux $procmux$1335.
+    dead port 1/2 on $mux $procmux$1329.
+    dead port 1/2 on $mux $procmux$1326.
+    dead port 2/2 on $mux $procmux$1323.
+    dead port 1/2 on $mux $procmux$1317.
+    dead port 1/2 on $mux $procmux$1314.
+    dead port 2/2 on $mux $procmux$1311.
+    dead port 1/2 on $mux $procmux$1305.
+    dead port 1/2 on $mux $procmux$1302.
+    dead port 2/2 on $mux $procmux$1299.
+    dead port 1/2 on $mux $procmux$1293.
+    dead port 1/2 on $mux $procmux$1290.
+    dead port 2/2 on $mux $procmux$1287.
+    dead port 1/2 on $mux $procmux$1281.
+    dead port 1/2 on $mux $procmux$1278.
+    dead port 2/2 on $mux $procmux$1275.
+    dead port 1/2 on $mux $procmux$1269.
+    dead port 1/2 on $mux $procmux$1266.
+    dead port 2/2 on $mux $procmux$1263.
+    dead port 1/2 on $mux $procmux$1257.
+    dead port 1/2 on $mux $procmux$1254.
+    dead port 2/2 on $mux $procmux$1251.
+    dead port 1/2 on $mux $procmux$1245.
+    dead port 1/2 on $mux $procmux$1242.
+    dead port 2/2 on $mux $procmux$1239.
+    dead port 1/2 on $mux $procmux$1233.
+    dead port 1/2 on $mux $procmux$1230.
+    dead port 2/2 on $mux $procmux$1227.
+    dead port 1/2 on $mux $procmux$1221.
+    dead port 1/2 on $mux $procmux$1218.
+    dead port 2/2 on $mux $procmux$1215.
+    dead port 1/2 on $mux $procmux$1209.
+    dead port 1/2 on $mux $procmux$1206.
+    dead port 2/2 on $mux $procmux$1203.
+    dead port 1/2 on $mux $procmux$1197.
+    dead port 1/2 on $mux $procmux$1194.
+    dead port 2/2 on $mux $procmux$1191.
+    dead port 1/2 on $mux $procmux$1185.
+    dead port 1/2 on $mux $procmux$1182.
+    dead port 2/2 on $mux $procmux$1179.
+    dead port 1/2 on $mux $procmux$1173.
+    dead port 1/2 on $mux $procmux$1170.
+    dead port 2/2 on $mux $procmux$1167.
+    dead port 1/2 on $mux $procmux$1161.
+    dead port 1/2 on $mux $procmux$1158.
+    dead port 2/2 on $mux $procmux$1155.
+    dead port 1/2 on $mux $procmux$1149.
+    dead port 1/2 on $mux $procmux$1146.
+    dead port 2/2 on $mux $procmux$1143.
+    dead port 1/2 on $mux $procmux$1137.
+    dead port 1/2 on $mux $procmux$1134.
+    dead port 2/2 on $mux $procmux$1131.
+    dead port 1/2 on $mux $procmux$1125.
+    dead port 1/2 on $mux $procmux$1122.
+    dead port 2/2 on $mux $procmux$1119.
+    dead port 1/2 on $mux $procmux$1113.
+    dead port 1/2 on $mux $procmux$1110.
+    dead port 2/2 on $mux $procmux$1107.
+    dead port 1/2 on $mux $procmux$1101.
+    dead port 1/2 on $mux $procmux$1098.
+    dead port 2/2 on $mux $procmux$1095.
+    dead port 1/2 on $mux $procmux$1089.
+    dead port 1/2 on $mux $procmux$1086.
+    dead port 2/2 on $mux $procmux$1083.
+    dead port 1/2 on $mux $procmux$1077.
+    dead port 1/2 on $mux $procmux$1074.
+    dead port 2/2 on $mux $procmux$1071.
+    dead port 1/2 on $mux $procmux$1065.
+    dead port 1/2 on $mux $procmux$1062.
+    dead port 2/2 on $mux $procmux$1059.
+    dead port 1/2 on $mux $procmux$1053.
+    dead port 1/2 on $mux $procmux$1050.
+    dead port 2/2 on $mux $procmux$1047.
+    dead port 1/2 on $mux $procmux$1041.
+    dead port 1/2 on $mux $procmux$1038.
+    dead port 2/2 on $mux $procmux$1035.
+    dead port 1/2 on $mux $procmux$1029.
+    dead port 1/2 on $mux $procmux$1026.
+    dead port 2/2 on $mux $procmux$1023.
+    dead port 1/2 on $mux $procmux$1017.
+    dead port 1/2 on $mux $procmux$1014.
+    dead port 2/2 on $mux $procmux$1011.
+    dead port 1/2 on $mux $procmux$1005.
+    dead port 1/2 on $mux $procmux$1002.
+    dead port 2/2 on $mux $procmux$999.
+    dead port 1/2 on $mux $procmux$993.
+    dead port 1/2 on $mux $procmux$990.
+    dead port 2/2 on $mux $procmux$987.
+    dead port 1/2 on $mux $procmux$981.
+    dead port 1/2 on $mux $procmux$978.
+    dead port 2/2 on $mux $procmux$975.
+    dead port 1/2 on $mux $procmux$969.
+    dead port 2/2 on $mux $procmux$969.
+    dead port 1/2 on $mux $procmux$966.
+    dead port 2/2 on $mux $procmux$966.
+    dead port 1/2 on $mux $procmux$963.
+    dead port 2/2 on $mux $procmux$963.
+    dead port 1/2 on $mux $procmux$961.
+    dead port 2/2 on $mux $procmux$961.
+    dead port 1/2 on $mux $procmux$957.
+    dead port 2/2 on $mux $procmux$957.
+    dead port 1/2 on $mux $procmux$954.
+    dead port 2/2 on $mux $procmux$954.
+    dead port 1/2 on $mux $procmux$951.
+    dead port 2/2 on $mux $procmux$951.
+    dead port 1/2 on $mux $procmux$949.
+    dead port 2/2 on $mux $procmux$949.
+    dead port 1/2 on $mux $procmux$945.
+    dead port 1/2 on $mux $procmux$942.
+    dead port 2/2 on $mux $procmux$939.
+    dead port 1/2 on $mux $procmux$933.
+    dead port 1/2 on $mux $procmux$930.
+    dead port 2/2 on $mux $procmux$927.
+    dead port 1/2 on $mux $procmux$921.
+    dead port 1/2 on $mux $procmux$918.
+    dead port 2/2 on $mux $procmux$915.
+    dead port 1/2 on $mux $procmux$909.
+    dead port 1/2 on $mux $procmux$906.
+    dead port 2/2 on $mux $procmux$903.
+    dead port 1/2 on $mux $procmux$897.
+    dead port 1/2 on $mux $procmux$894.
+    dead port 2/2 on $mux $procmux$891.
+    dead port 1/2 on $mux $procmux$885.
+    dead port 1/2 on $mux $procmux$882.
+    dead port 2/2 on $mux $procmux$879.
+    dead port 1/2 on $mux $procmux$873.
+    dead port 1/2 on $mux $procmux$870.
+    dead port 2/2 on $mux $procmux$867.
+    dead port 1/2 on $mux $procmux$861.
+    dead port 1/2 on $mux $procmux$858.
+    dead port 2/2 on $mux $procmux$855.
+    dead port 1/2 on $mux $procmux$849.
+    dead port 1/2 on $mux $procmux$846.
+    dead port 2/2 on $mux $procmux$843.
+    dead port 1/2 on $mux $procmux$837.
+    dead port 2/2 on $mux $procmux$837.
+    dead port 1/2 on $mux $procmux$834.
+    dead port 2/2 on $mux $procmux$834.
+    dead port 1/2 on $mux $procmux$831.
+    dead port 2/2 on $mux $procmux$831.
+    dead port 1/2 on $mux $procmux$829.
+    dead port 2/2 on $mux $procmux$829.
+    dead port 1/2 on $mux $procmux$827.
+    dead port 2/2 on $mux $procmux$827.
+    dead port 1/2 on $mux $procmux$822.
+    dead port 2/2 on $mux $procmux$822.
+    dead port 1/2 on $mux $procmux$819.
+    dead port 2/2 on $mux $procmux$819.
+    dead port 1/2 on $mux $procmux$816.
+    dead port 2/2 on $mux $procmux$816.
+    dead port 1/2 on $mux $procmux$814.
+    dead port 2/2 on $mux $procmux$814.
+    dead port 1/2 on $mux $procmux$812.
+    dead port 2/2 on $mux $procmux$812.
+    dead port 1/2 on $mux $procmux$807.
+    dead port 1/2 on $mux $procmux$804.
+    dead port 2/2 on $mux $procmux$801.
+    dead port 2/2 on $mux $procmux$799.
+    dead port 1/2 on $mux $procmux$792.
+    dead port 1/2 on $mux $procmux$789.
+    dead port 2/2 on $mux $procmux$786.
+    dead port 2/2 on $mux $procmux$784.
+    dead port 1/2 on $mux $procmux$777.
+    dead port 1/2 on $mux $procmux$774.
+    dead port 2/2 on $mux $procmux$771.
+    dead port 2/2 on $mux $procmux$769.
+    dead port 1/2 on $mux $procmux$762.
+    dead port 1/2 on $mux $procmux$759.
+    dead port 2/2 on $mux $procmux$756.
+    dead port 2/2 on $mux $procmux$754.
+    dead port 1/2 on $mux $procmux$747.
+    dead port 1/2 on $mux $procmux$744.
+    dead port 2/2 on $mux $procmux$741.
+    dead port 2/2 on $mux $procmux$739.
+    dead port 1/2 on $mux $procmux$732.
+    dead port 1/2 on $mux $procmux$729.
+    dead port 2/2 on $mux $procmux$726.
+    dead port 2/2 on $mux $procmux$724.
+    dead port 1/2 on $mux $procmux$717.
+    dead port 1/2 on $mux $procmux$714.
+    dead port 2/2 on $mux $procmux$711.
+    dead port 2/2 on $mux $procmux$709.
+    dead port 1/2 on $mux $procmux$702.
+    dead port 1/2 on $mux $procmux$699.
+    dead port 2/2 on $mux $procmux$696.
+    dead port 2/2 on $mux $procmux$694.
+    dead port 1/2 on $mux $procmux$687.
+    dead port 1/2 on $mux $procmux$684.
+    dead port 2/2 on $mux $procmux$681.
+    dead port 2/2 on $mux $procmux$679.
+Removed 1136 multiplexer ports.
+<suppressed ~874 debug messages>
+
+4.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \tunnel_net_tx.
+    Consolidated identical input bits for $mux cell $procmux$2846:
+      Old ports: A=8'00000000, B=8'11111111, Y=$procmux$2846_Y
+      New ports: A=1'0, B=1'1, Y=$procmux$2846_Y [0]
+      New connections: $procmux$2846_Y [7:1] = { $procmux$2846_Y [0] $procmux$2846_Y [0] $procmux$2846_Y [0] $procmux$2846_Y [0] $procmux$2846_Y [0] $procmux$2846_Y [0] $procmux$2846_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1477:
+      Old ports: A=48'111111111111111111111111111111111111111111111111, B=48'000000000000000000000000000000000000000000000000, Y=$procmux$1477_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1477_Y [0]
+      New connections: $procmux$1477_Y [47:1] = { $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] $procmux$1477_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1441:
+      Old ports: A=48'111111111111111111111111111111111111111111111111, B=48'000000000000000000000000000000000000000000000000, Y=$procmux$1441_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1441_Y [0]
+      New connections: $procmux$1441_Y [47:1] = { $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] $procmux$1441_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1405:
+      Old ports: A=32'11111111111111111111111111111111, B=0, Y=$procmux$1405_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1405_Y [0]
+      New connections: $procmux$1405_Y [31:1] = { $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] $procmux$1405_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1369:
+      Old ports: A=32'11111111111111111111111111111111, B=0, Y=$procmux$1369_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1369_Y [0]
+      New connections: $procmux$1369_Y [31:1] = { $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] $procmux$1369_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1333:
+      Old ports: A=16'1111111111111111, B=16'0000000000000000, Y=$procmux$1333_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1333_Y [0]
+      New connections: $procmux$1333_Y [15:1] = { $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] $procmux$1333_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1297:
+      Old ports: A=16'1111111111111111, B=16'0000000000000000, Y=$procmux$1297_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1297_Y [0]
+      New connections: $procmux$1297_Y [15:1] = { $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] $procmux$1297_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1261:
+      Old ports: A=6'111111, B=6'000000, Y=$procmux$1261_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1261_Y [0]
+      New connections: $procmux$1261_Y [5:1] = { $procmux$1261_Y [0] $procmux$1261_Y [0] $procmux$1261_Y [0] $procmux$1261_Y [0] $procmux$1261_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1117:
+      Old ports: A=16'1111111111111111, B=16'0000000000000000, Y=$procmux$1117_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1117_Y [0]
+      New connections: $procmux$1117_Y [15:1] = { $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] $procmux$1117_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1045:
+      Old ports: A=32'11111111111111111111111111111111, B=0, Y=$procmux$1045_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1045_Y [0]
+      New connections: $procmux$1045_Y [31:1] = { $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] $procmux$1045_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1009:
+      Old ports: A=32'11111111111111111111111111111111, B=0, Y=$procmux$1009_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$1009_Y [0]
+      New connections: $procmux$1009_Y [31:1] = { $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] $procmux$1009_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$973:
+      Old ports: A=80'11111111111111111111111111111111111111111111111111111111111111111111111111111111, B=80'00000000000000000000000000000000000000000000000000000000000000000000000000000000, Y=$procmux$973_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$973_Y [0]
+      New connections: $procmux$973_Y [79:1] = { $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] $procmux$973_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$767:
+      Old ports: A=11'11111111111, B=11'00000000000, Y=$procmux$767_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$767_Y [0]
+      New connections: $procmux$767_Y [10:1] = { $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] $procmux$767_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$722:
+      Old ports: A=16'1111111111111111, B=16'0000000000000000, Y=$procmux$722_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$722_Y [0]
+      New connections: $procmux$722_Y [15:1] = { $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] $procmux$722_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$677:
+      Old ports: A=16'1111111111111111, B=16'0000000000000000, Y=$procmux$677_Y
+      New ports: A=1'1, B=1'0, Y=$procmux$677_Y [0]
+      New connections: $procmux$677_Y [15:1] = { $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] $procmux$677_Y [0] }
+  Optimizing cells in module \tunnel_net_tx.
+    Consolidated identical input bits for $mux cell $procmux$1989:
+      Old ports: A=48'000000000000000000000000000000000000000000000000, B=$4$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN[47:0]$572, Y=$procmux$1989_Y
+      New ports: A=1'0, B=$procmux$1477_Y [0], Y=$procmux$1989_Y [0]
+      New connections: $procmux$1989_Y [47:1] = { $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] $procmux$1989_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1962:
+      Old ports: A=48'000000000000000000000000000000000000000000000000, B=$4$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN[47:0]$575, Y=$procmux$1962_Y
+      New ports: A=1'0, B=$procmux$1441_Y [0], Y=$procmux$1962_Y [0]
+      New connections: $procmux$1962_Y [47:1] = { $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] $procmux$1962_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1935:
+      Old ports: A=0, B=$4$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN[31:0]$578, Y=$procmux$1935_Y
+      New ports: A=1'0, B=$procmux$1405_Y [0], Y=$procmux$1935_Y [0]
+      New connections: $procmux$1935_Y [31:1] = { $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] $procmux$1935_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1908:
+      Old ports: A=0, B=$4$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN[31:0]$581, Y=$procmux$1908_Y
+      New ports: A=1'0, B=$procmux$1369_Y [0], Y=$procmux$1908_Y [0]
+      New connections: $procmux$1908_Y [31:1] = { $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] $procmux$1908_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1881:
+      Old ports: A=16'0000000000000000, B=$4$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN[15:0]$584, Y=$procmux$1881_Y
+      New ports: A=1'0, B=$procmux$1333_Y [0], Y=$procmux$1881_Y [0]
+      New connections: $procmux$1881_Y [15:1] = { $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] $procmux$1881_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1854:
+      Old ports: A=16'0000000000000000, B=$4$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN[15:0]$587, Y=$procmux$1854_Y
+      New ports: A=1'0, B=$procmux$1297_Y [0], Y=$procmux$1854_Y [0]
+      New connections: $procmux$1854_Y [15:1] = { $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] $procmux$1854_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1827:
+      Old ports: A=6'000000, B=$4$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN[5:0]$590, Y=$procmux$1827_Y
+      New ports: A=1'0, B=$procmux$1261_Y [0], Y=$procmux$1827_Y [0]
+      New connections: $procmux$1827_Y [5:1] = { $procmux$1827_Y [0] $procmux$1827_Y [0] $procmux$1827_Y [0] $procmux$1827_Y [0] $procmux$1827_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1719:
+      Old ports: A=16'0000000000000000, B=$4$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN[15:0]$602, Y=$procmux$1719_Y
+      New ports: A=1'0, B=$procmux$1117_Y [0], Y=$procmux$1719_Y [0]
+      New connections: $procmux$1719_Y [15:1] = { $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] $procmux$1719_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1665:
+      Old ports: A=0, B=$4$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN[31:0]$608, Y=$procmux$1665_Y
+      New ports: A=1'0, B=$procmux$1045_Y [0], Y=$procmux$1665_Y [0]
+      New connections: $procmux$1665_Y [31:1] = { $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] $procmux$1665_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1638:
+      Old ports: A=0, B=$4$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN[31:0]$611, Y=$procmux$1638_Y
+      New ports: A=1'0, B=$procmux$1009_Y [0], Y=$procmux$1638_Y [0]
+      New connections: $procmux$1638_Y [31:1] = { $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] $procmux$1638_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1611:
+      Old ports: A=80'00000000000000000000000000000000000000000000000000000000000000000000000000000000, B=$4$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN[79:0]$614, Y=$procmux$1611_Y
+      New ports: A=1'0, B=$procmux$973_Y [0], Y=$procmux$1611_Y [0]
+      New connections: $procmux$1611_Y [79:1] = { $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] $procmux$1611_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$913:
+      Old ports: A=11'00000000000, B=$5$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$635, Y=$procmux$913_Y
+      New ports: A=1'0, B=$procmux$767_Y [0], Y=$procmux$913_Y [0]
+      New connections: $procmux$913_Y [10:1] = { $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] $procmux$913_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$877:
+      Old ports: A=16'0000000000000000, B=$5$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$638, Y=$procmux$877_Y
+      New ports: A=1'0, B=$procmux$722_Y [0], Y=$procmux$877_Y [0]
+      New connections: $procmux$877_Y [15:1] = { $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] $procmux$877_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$841:
+      Old ports: A=16'0000000000000000, B=$5$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$641, Y=$procmux$841_Y
+      New ports: A=1'0, B=$procmux$677_Y [0], Y=$procmux$841_Y [0]
+      New connections: $procmux$841_Y [15:1] = { $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] $procmux$841_Y [0] }
+  Optimizing cells in module \tunnel_net_tx.
+    Consolidated identical input bits for $mux cell $procmux$1566:
+      Old ports: A=11'00000000000, B=$4$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$623, Y=$procmux$1566_Y
+      New ports: A=1'0, B=$procmux$913_Y [0], Y=$procmux$1566_Y [0]
+      New connections: $procmux$1566_Y [10:1] = { $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] $procmux$1566_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1539:
+      Old ports: A=16'0000000000000000, B=$4$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$626, Y=$procmux$1539_Y
+      New ports: A=1'0, B=$procmux$877_Y [0], Y=$procmux$1539_Y [0]
+      New connections: $procmux$1539_Y [15:1] = { $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] $procmux$1539_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$1512:
+      Old ports: A=16'0000000000000000, B=$4$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$629, Y=$procmux$1512_Y
+      New ports: A=1'0, B=$procmux$841_Y [0], Y=$procmux$1512_Y [0]
+      New connections: $procmux$1512_Y [15:1] = { $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] $procmux$1512_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2322:
+      Old ports: A=$3$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN[47:0]$517, B=48'000000000000000000000000000000000000000000000000, Y=$procmux$2322_Y
+      New ports: A=$procmux$1989_Y [0], B=1'0, Y=$procmux$2322_Y [0]
+      New connections: $procmux$2322_Y [47:1] = { $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] $procmux$2322_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2304:
+      Old ports: A=$3$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN[47:0]$520, B=48'000000000000000000000000000000000000000000000000, Y=$procmux$2304_Y
+      New ports: A=$procmux$1962_Y [0], B=1'0, Y=$procmux$2304_Y [0]
+      New connections: $procmux$2304_Y [47:1] = { $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] $procmux$2304_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2286:
+      Old ports: A=$3$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN[31:0]$523, B=0, Y=$procmux$2286_Y
+      New ports: A=$procmux$1935_Y [0], B=1'0, Y=$procmux$2286_Y [0]
+      New connections: $procmux$2286_Y [31:1] = { $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] $procmux$2286_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2268:
+      Old ports: A=$3$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN[31:0]$526, B=0, Y=$procmux$2268_Y
+      New ports: A=$procmux$1908_Y [0], B=1'0, Y=$procmux$2268_Y [0]
+      New connections: $procmux$2268_Y [31:1] = { $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] $procmux$2268_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2250:
+      Old ports: A=$3$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN[15:0]$529, B=16'0000000000000000, Y=$procmux$2250_Y
+      New ports: A=$procmux$1881_Y [0], B=1'0, Y=$procmux$2250_Y [0]
+      New connections: $procmux$2250_Y [15:1] = { $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] $procmux$2250_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2232:
+      Old ports: A=$3$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN[15:0]$532, B=16'0000000000000000, Y=$procmux$2232_Y
+      New ports: A=$procmux$1854_Y [0], B=1'0, Y=$procmux$2232_Y [0]
+      New connections: $procmux$2232_Y [15:1] = { $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] $procmux$2232_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2214:
+      Old ports: A=$3$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN[5:0]$535, B=6'000000, Y=$procmux$2214_Y
+      New ports: A=$procmux$1827_Y [0], B=1'0, Y=$procmux$2214_Y [0]
+      New connections: $procmux$2214_Y [5:1] = { $procmux$2214_Y [0] $procmux$2214_Y [0] $procmux$2214_Y [0] $procmux$2214_Y [0] $procmux$2214_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2142:
+      Old ports: A=$3$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN[15:0]$547, B=16'0000000000000000, Y=$procmux$2142_Y
+      New ports: A=$procmux$1719_Y [0], B=1'0, Y=$procmux$2142_Y [0]
+      New connections: $procmux$2142_Y [15:1] = { $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] $procmux$2142_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2106:
+      Old ports: A=$3$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN[31:0]$553, B=0, Y=$procmux$2106_Y
+      New ports: A=$procmux$1665_Y [0], B=1'0, Y=$procmux$2106_Y [0]
+      New connections: $procmux$2106_Y [31:1] = { $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] $procmux$2106_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2088:
+      Old ports: A=$3$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN[31:0]$556, B=0, Y=$procmux$2088_Y
+      New ports: A=$procmux$1638_Y [0], B=1'0, Y=$procmux$2088_Y [0]
+      New connections: $procmux$2088_Y [31:1] = { $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] $procmux$2088_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2070:
+      Old ports: A=$3$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN[79:0]$559, B=80'00000000000000000000000000000000000000000000000000000000000000000000000000000000, Y=$procmux$2070_Y
+      New ports: A=$procmux$1611_Y [0], B=1'0, Y=$procmux$2070_Y [0]
+      New connections: $procmux$2070_Y [79:1] = { $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] $procmux$2070_Y [0] }
+  Optimizing cells in module \tunnel_net_tx.
+    Consolidated identical input bits for $mux cell $procmux$2016:
+      Old ports: A=$3$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$568, B=16'0000000000000000, Y=$procmux$2016_Y
+      New ports: A=$procmux$1512_Y [0], B=1'0, Y=$procmux$2016_Y [0]
+      New connections: $procmux$2016_Y [15:1] = { $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] $procmux$2016_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2579:
+      Old ports: A=$2$memwr$\slot_src_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$20_EN[47:0]$460, B=48'000000000000000000000000000000000000000000000000, Y=$procmux$2579_Y
+      New ports: A=$procmux$2322_Y [0], B=1'0, Y=$procmux$2579_Y [0]
+      New connections: $procmux$2579_Y [47:1] = { $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] $procmux$2579_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2570:
+      Old ports: A=$2$memwr$\slot_dst_mac$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:248$21_EN[47:0]$463, B=48'000000000000000000000000000000000000000000000000, Y=$procmux$2570_Y
+      New ports: A=$procmux$2304_Y [0], B=1'0, Y=$procmux$2570_Y [0]
+      New connections: $procmux$2570_Y [47:1] = { $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] $procmux$2570_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2561:
+      Old ports: A=$2$memwr$\slot_src_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$22_EN[31:0]$466, B=0, Y=$procmux$2561_Y
+      New ports: A=$procmux$2286_Y [0], B=1'0, Y=$procmux$2561_Y [0]
+      New connections: $procmux$2561_Y [31:1] = { $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] $procmux$2561_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2552:
+      Old ports: A=$2$memwr$\slot_dst_ip$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:249$23_EN[31:0]$469, B=0, Y=$procmux$2552_Y
+      New ports: A=$procmux$2268_Y [0], B=1'0, Y=$procmux$2552_Y [0]
+      New connections: $procmux$2552_Y [31:1] = { $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] $procmux$2552_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2543:
+      Old ports: A=$2$memwr$\slot_src_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$24_EN[15:0]$472, B=16'0000000000000000, Y=$procmux$2543_Y
+      New ports: A=$procmux$2250_Y [0], B=1'0, Y=$procmux$2543_Y [0]
+      New connections: $procmux$2543_Y [15:1] = { $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] $procmux$2543_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2534:
+      Old ports: A=$2$memwr$\slot_dst_port$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:250$25_EN[15:0]$475, B=16'0000000000000000, Y=$procmux$2534_Y
+      New ports: A=$procmux$2232_Y [0], B=1'0, Y=$procmux$2534_Y [0]
+      New connections: $procmux$2534_Y [15:1] = { $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] $procmux$2534_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2525:
+      Old ports: A=$2$memwr$\slot_dscp$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:251$26_EN[5:0]$478, B=6'000000, Y=$procmux$2525_Y
+      New ports: A=$procmux$2214_Y [0], B=1'0, Y=$procmux$2525_Y [0]
+      New connections: $procmux$2525_Y [5:1] = { $procmux$2525_Y [0] $procmux$2525_Y [0] $procmux$2525_Y [0] $procmux$2525_Y [0] $procmux$2525_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2489:
+      Old ports: A=$2$memwr$\slot_vlan$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:253$30_EN[15:0]$490, B=16'0000000000000000, Y=$procmux$2489_Y
+      New ports: A=$procmux$2142_Y [0], B=1'0, Y=$procmux$2489_Y [0]
+      New connections: $procmux$2489_Y [15:1] = { $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] $procmux$2489_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2471:
+      Old ports: A=$2$memwr$\slot_epoch$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$32_EN[31:0]$496, B=0, Y=$procmux$2471_Y
+      New ports: A=$procmux$2106_Y [0], B=1'0, Y=$procmux$2471_Y [0]
+      New connections: $procmux$2471_Y [31:1] = { $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] $procmux$2471_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2462:
+      Old ports: A=$2$memwr$\slot_id$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:254$33_EN[31:0]$499, B=0, Y=$procmux$2462_Y
+      New ports: A=$procmux$2088_Y [0], B=1'0, Y=$procmux$2462_Y [0]
+      New connections: $procmux$2462_Y [31:1] = { $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] $procmux$2462_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2453:
+      Old ports: A=$2$memwr$\slot_time$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:255$34_EN[79:0]$502, B=80'00000000000000000000000000000000000000000000000000000000000000000000000000000000, Y=$procmux$2453_Y
+      New ports: A=$procmux$2070_Y [0], B=1'0, Y=$procmux$2453_Y [0]
+      New connections: $procmux$2453_Y [79:1] = { $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] $procmux$2453_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2052:
+      Old ports: A=$3$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$562, B=11'00000000000, Y=$procmux$2052_Y
+      New ports: A=$procmux$1566_Y [0], B=1'0, Y=$procmux$2052_Y [0]
+      New connections: $procmux$2052_Y [10:1] = { $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] $procmux$2052_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2034:
+      Old ports: A=$3$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$565, B=16'0000000000000000, Y=$procmux$2034_Y
+      New ports: A=$procmux$1539_Y [0], B=1'0, Y=$procmux$2034_Y [0]
+      New connections: $procmux$2034_Y [15:1] = { $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] $procmux$2034_Y [0] }
+  Optimizing cells in module \tunnel_net_tx.
+    Consolidated identical input bits for $mux cell $procmux$2444:
+      Old ports: A=$2$memwr$\slot_length$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:265$35_EN[10:0]$505, B=11'00000000000, Y=$procmux$2444_Y
+      New ports: A=$procmux$2052_Y [0], B=1'0, Y=$procmux$2444_Y [0]
+      New connections: $procmux$2444_Y [10:1] = { $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] $procmux$2444_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2435:
+      Old ports: A=$2$memwr$\slot_ip_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:266$36_EN[15:0]$508, B=16'0000000000000000, Y=$procmux$2435_Y
+      New ports: A=$procmux$2034_Y [0], B=1'0, Y=$procmux$2435_Y [0]
+      New connections: $procmux$2435_Y [15:1] = { $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] $procmux$2435_Y [0] }
+    Consolidated identical input bits for $mux cell $procmux$2426:
+      Old ports: A=$2$memwr$\slot_udp_checksum$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:267$37_EN[15:0]$511, B=16'0000000000000000, Y=$procmux$2426_Y
+      New ports: A=$procmux$2016_Y [0], B=1'0, Y=$procmux$2426_Y [0]
+      New connections: $procmux$2426_Y [15:1] = { $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] $procmux$2426_Y [0] }
+  Optimizing cells in module \tunnel_net_tx.
+Performed a total of 60 changes.
+
+4.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\tunnel_net_tx'.
+Computing hashes of 674 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 642 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 610 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 578 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 546 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 519 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 516 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+<suppressed ~474 debug messages>
+Removed a total of 158 cells.
+
+4.6. Executing OPT_DFF pass (perform DFF optimizations).
+Adding EN signal on $procdff$4135 ($dff) from module tunnel_net_tx (D = $memrd$\payload_ram$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:186$308_DATA, Q = \read_data).
+Adding SRST signal on $procdff$4061 ($dff) from module tunnel_net_tx (D = $procmux$2736_Y, Q = \dst_port, rval = 16'0000000000000000).
+Adding EN signal on $auto$ff.cc:337:slice$4159 ($sdff) from module tunnel_net_tx (D = \cfg_dst_port, Q = \dst_port).
+Adding SRST signal on $procdff$4062 ($dff) from module tunnel_net_tx (D = $procmux$2729_Y, Q = \vlan_tci, rval = 16'0000000000000000).
+Adding EN signal on $auto$ff.cc:337:slice$4165 ($sdff) from module tunnel_net_tx (D = \cfg_vlan_tci, Q = \vlan_tci).
+Adding SRST signal on $procdff$4063 ($dff) from module tunnel_net_tx (D = $procmux$2722_Y, Q = \dscp, rval = 6'100010).
+Adding EN signal on $auto$ff.cc:337:slice$4171 ($sdff) from module tunnel_net_tx (D = \cfg_dscp, Q = \dscp).
+Adding SRST signal on $procdff$4064 ($dff) from module tunnel_net_tx (D = $procmux$2715_Y, Q = \multicast, rval = 1'0).
+Adding EN signal on $auto$ff.cc:337:slice$4177 ($sdff) from module tunnel_net_tx (D = \cfg_multicast, Q = \multicast).
+Adding SRST signal on $procdff$4065 ($dff) from module tunnel_net_tx (D = $procmux$2708_Y, Q = \udp_zero, rval = 1'0).
+Adding EN signal on $auto$ff.cc:337:slice$4183 ($sdff) from module tunnel_net_tx (D = \cfg_udp_zero, Q = \udp_zero).
+Adding SRST signal on $procdff$4066 ($dff) from module tunnel_net_tx (D = $procmux$2701_Y, Q = \tag_enabled, rval = 1'0).
+Adding EN signal on $auto$ff.cc:337:slice$4189 ($sdff) from module tunnel_net_tx (D = \cfg_tagged, Q = \tag_enabled).
+Adding SRST signal on $procdff$4067 ($dff) from module tunnel_net_tx (D = $procmux$2694_Y, Q = \path, rval = 1'0).
+Adding EN signal on $auto$ff.cc:337:slice$4195 ($sdff) from module tunnel_net_tx (D = \cfg_path, Q = \path).
+Adding SRST signal on $procdff$4068 ($dff) from module tunnel_net_tx (D = $procmux$2687_Y, Q = \write_slot, rval = 2'00).
+Adding EN signal on $auto$ff.cc:337:slice$4201 ($sdff) from module tunnel_net_tx (D = $ternary$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:41$647_Y, Q = \write_slot).
+Adding SRST signal on $procdff$4069 ($dff) from module tunnel_net_tx (D = $procmux$2672_Y, Q = \read_slot, rval = 2'00).
+Adding EN signal on $auto$ff.cc:337:slice$4209 ($sdff) from module tunnel_net_tx (D = $ternary$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:41$454_Y, Q = \read_slot).
+Adding SRST signal on $procdff$4070 ($dff) from module tunnel_net_tx (D = $procmux$2659_Y, Q = \queued, rval = 3'000).
+Adding EN signal on $auto$ff.cc:337:slice$4215 ($sdff) from module tunnel_net_tx (D = $procmux$2659_Y, Q = \queued).
+Adding SRST signal on $procdff$4071 ($dff) from module tunnel_net_tx (D = $procmux$2651_Y, Q = \active, rval = 1'0).
+Adding EN signal on $auto$ff.cc:337:slice$4219 ($sdff) from module tunnel_net_tx (D = $logic_not$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:257$615_Y, Q = \active).
+Adding SRST signal on $procdff$4072 ($dff) from module tunnel_net_tx (D = $procmux$2645_Y, Q = \output_active, rval = 1'0).
+Adding EN signal on $auto$ff.cc:337:slice$4223 ($sdff) from module tunnel_net_tx (D = $procmux$2645_Y, Q = \output_active).
+Adding SRST signal on $procdff$4073 ($dff) from module tunnel_net_tx (D = $procmux$2630_Y, Q = \input_length, rval = 11'00000000000).
+Adding EN signal on $auto$ff.cc:337:slice$4231 ($sdff) from module tunnel_net_tx (D = $ternary$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:258$616_Y, Q = \input_length).
+Adding SRST signal on $procdff$4074 ($dff) from module tunnel_net_tx (D = $procmux$2621_Y, Q = \output_offset, rval = 11'00000000000).
+Adding EN signal on $auto$ff.cc:337:slice$4235 ($sdff) from module tunnel_net_tx (D = $add$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:239$455_Y, Q = \output_offset).
+Adding SRST signal on $procdff$4075 ($dff) from module tunnel_net_tx (D = $procmux$2609_Y, Q = \input_reason, rval = 3'000).
+Adding EN signal on $auto$ff.cc:337:slice$4243 ($sdff) from module tunnel_net_tx (D = $ternary$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:260$618_Y, Q = \input_reason).
+Adding SRST signal on $procdff$4076 ($dff) from module tunnel_net_tx (D = $procmux$2600_Y, Q = \payload_sum, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4247 ($sdff) from module tunnel_net_tx (D = $ternary$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:259$617_Y, Q = \payload_sum).
+Adding SRST signal on $procdff$4052 ($dff) from module tunnel_net_tx (D = $procmux$2802_Y, Q = \reject_packet_id, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4251 ($sdff) from module tunnel_net_tx (D = $procmux$2802_Y, Q = \reject_packet_id).
+Adding SRST signal on $procdff$4053 ($dff) from module tunnel_net_tx (D = $procmux$2785_Y, Q = \configured, rval = 1'0).
+Adding EN signal on $auto$ff.cc:337:slice$4263 ($sdff) from module tunnel_net_tx (D = 1'1, Q = \configured).
+Adding SRST signal on $procdff$4054 ($dff) from module tunnel_net_tx (D = $procmux$2417_Y, Q = \reject_pending, rval = 1'0).
+Adding SRST signal on $procdff$4055 ($dff) from module tunnel_net_tx (D = $procmux$2778_Y, Q = \src_mac, rval = 48'000000000000000000000000000000000000000000000000).
+Adding EN signal on $auto$ff.cc:337:slice$4270 ($sdff) from module tunnel_net_tx (D = \cfg_src_mac, Q = \src_mac).
+Adding SRST signal on $procdff$4047 ($dff) from module tunnel_net_tx (D = $logic_and$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:225$439_Y, Q = \cfg_error, rval = 1'0).
+Adding SRST signal on $procdff$4048 ($dff) from module tunnel_net_tx (D = $procmux$2840_Y, Q = \accepted_count, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4277 ($sdff) from module tunnel_net_tx (D = $add$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:215$372_Y, Q = \accepted_count).
+Adding SRST signal on $procdff$4056 ($dff) from module tunnel_net_tx (D = $procmux$2771_Y, Q = \dst_mac, rval = 48'000000000000000000000000000000000000000000000000).
+Adding EN signal on $auto$ff.cc:337:slice$4283 ($sdff) from module tunnel_net_tx (D = \cfg_dst_mac, Q = \dst_mac).
+Adding SRST signal on $procdff$4057 ($dff) from module tunnel_net_tx (D = $procmux$2764_Y, Q = \src_ip, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4289 ($sdff) from module tunnel_net_tx (D = \cfg_src_ip, Q = \src_ip).
+Adding SRST signal on $procdff$4058 ($dff) from module tunnel_net_tx (D = $procmux$2757_Y, Q = \dst_ip, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4295 ($sdff) from module tunnel_net_tx (D = \cfg_dst_ip, Q = \dst_ip).
+Adding SRST signal on $procdff$4049 ($dff) from module tunnel_net_tx (D = $procmux$2833_Y, Q = \rejected_count, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4301 ($sdff) from module tunnel_net_tx (D = $add$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:218$379_Y, Q = \rejected_count).
+Adding SRST signal on $procdff$4050 ($dff) from module tunnel_net_tx (D = $procmux$2826_Y, Q = \sent_count, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4307 ($sdff) from module tunnel_net_tx (D = $add$/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv:216$373_Y, Q = \sent_count).
+Adding SRST signal on $procdff$4051 ($dff) from module tunnel_net_tx (D = $procmux$2819_Y, Q = \reject_reason, rval = 3'000).
+Adding EN signal on $auto$ff.cc:337:slice$4313 ($sdff) from module tunnel_net_tx (D = $procmux$2819_Y, Q = \reject_reason).
+Adding SRST signal on $procdff$4059 ($dff) from module tunnel_net_tx (D = $procmux$2750_Y, Q = \epoch, rval = 0).
+Adding EN signal on $auto$ff.cc:337:slice$4325 ($sdff) from module tunnel_net_tx (D = \cfg_epoch, Q = \epoch).
+Adding SRST signal on $procdff$4060 ($dff) from module tunnel_net_tx (D = $procmux$2743_Y, Q = \src_port, rval = 16'0000000000000000).
+Adding EN signal on $auto$ff.cc:337:slice$4331 ($sdff) from module tunnel_net_tx (D = \cfg_src_port, Q = \src_port).
+Setting constant 0-bit at position 0 on $procdff$4080 ($dff) from module tunnel_net_tx.
+Setting constant 0-bit at position 1 on $procdff$4080 ($dff) from module tunnel_net_tx.
+
+4.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \tunnel_net_tx..
+Removed 116 unused cells and 2672 unused wires.
+<suppressed ~117 debug messages>
+
+4.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module tunnel_net_tx.
+<suppressed ~9 debug messages>
+
+4.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+4.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \tunnel_net_tx..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~210 debug messages>
+
+4.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \tunnel_net_tx.
+Performed a total of 0 changes.
+
+4.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\tunnel_net_tx'.
+Computing hashes of 459 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 436 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Computing hashes of 422 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+<suppressed ~111 debug messages>
+Removed a total of 37 cells.
+
+4.13. Executing OPT_DFF pass (perform DFF optimizations).
+
+4.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \tunnel_net_tx..
+Removed 0 unused cells and 37 unused wires.
+<suppressed ~1 debug messages>
+
+4.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module tunnel_net_tx.
+
+4.16. Rerunning OPT passes. (Maybe there is more to do..)
+
+4.17. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \tunnel_net_tx..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~210 debug messages>
+
+4.18. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \tunnel_net_tx.
+Performed a total of 0 changes.
+
+4.19. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\tunnel_net_tx'.
+Computing hashes of 422 cells of `\tunnel_net_tx'.
+Finding duplicate cells in `\tunnel_net_tx'.
+Removed a total of 0 cells.
+
+4.20. Executing OPT_DFF pass (perform DFF optimizations).
+
+4.21. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \tunnel_net_tx..
+
+4.22. Executing OPT_EXPR pass (perform const folding).
+Optimizing module tunnel_net_tx.
+
+4.23. Finished fast OPT passes. (There is nothing left to do.)
+
+5. Executing MEMORY_DFF pass (merging $dff cells to $memrd).
+Checking read port `\payload_ram'[0] in module `\tunnel_net_tx': merging output FF to cell.
+    Write port 0: non-transparent.
+Checking read port `\slot_udp_checksum'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_ip_checksum'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_length'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_time'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_epoch'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_id'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_id'[1] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_path'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_tagged'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_zero'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_multicast'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_multicast'[1] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_dscp'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_dscp'[1] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_vlan'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_dst_port'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_dst_port'[1] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_src_port'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_src_port'[1] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_dst_ip'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_dst_ip'[1] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_src_ip'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_src_ip'[1] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_dst_mac'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port `\slot_src_mac'[0] in module `\tunnel_net_tx': no output FF found.
+Checking read port address `\slot_udp_checksum'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_ip_checksum'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_length'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_time'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_epoch'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_id'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_id'[1] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_path'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_tagged'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_zero'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_multicast'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_multicast'[1] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_dscp'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_dscp'[1] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_vlan'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_dst_port'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_dst_port'[1] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_src_port'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_src_port'[1] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_dst_ip'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_dst_ip'[1] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_src_ip'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_src_ip'[1] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_dst_mac'[0] in module `\tunnel_net_tx': merged address FF to cell.
+Checking read port address `\slot_src_mac'[0] in module `\tunnel_net_tx': merged address FF to cell.
+
+6. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \tunnel_net_tx..
+Removed 1 unused cells and 9 unused wires.
+<suppressed ~2 debug messages>
+
+7. Executing MEMORY_COLLECT pass (generating $mem cells).
+
+8. Executing CHECK pass (checking for obvious problems).
+Checking module tunnel_net_tx...
+Found and reported 0 problems.
+
+9. Printing statistics.
+
+=== tunnel_net_tx ===
+
+        +----------Local Count, excluding submodules.
+        | 
+      485 wires
+     5649 wire bits
+      109 public wires
+     1587 public wire bits
+       44 ports
+      682 port bits
+      445 cells
+       34   $add
+       37   $eq
+        4   $ge
+        1   $gt
+       24   $logic_and
+       17   $logic_not
+       18   $logic_or
+       10   $lt
+       19   $mem_v2
+        2   $mul
+      203   $mux
+        3   $ne
+        7   $not
+        3   $pmux
+        9   $reduce_and
+        9   $reduce_bool
+        4   $reduce_or
+        2   $sdff
+       28   $sdffe
+        4   $shr
+        7   $sub
+
+10. Executing JSON backend.

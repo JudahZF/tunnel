@@ -1,0 +1,66 @@
+{
+  "cases": [
+    {
+      "capture_samples": 98304,
+      "frames": 768,
+      "name": "paced-burst",
+      "router": {
+        "metadata": 0,
+        "refused": 0,
+        "routed": 256,
+        "unknown": 0
+      },
+      "rx_bytes": 299008,
+      "rx_packets": 256,
+      "source_samples": 98304,
+      "tx_bytes": 299008,
+      "tx_packets": 256
+    },
+    {
+      "capture_samples": 3072,
+      "frames": 24,
+      "name": "diagnostics",
+      "router": {
+        "metadata": 1,
+        "refused": 4,
+        "routed": 11,
+        "unknown": 1
+      },
+      "rx_bytes": 15188,
+      "rx_packets": 13,
+      "source_samples": 0,
+      "tx_bytes": 0,
+      "tx_packets": 0
+    }
+  ],
+  "format_version": 1,
+  "limits": [
+    "Fixed elaborated four-flow profile",
+    "Accepted UDP payload interface; upstream retains a stalled packet and stable first-byte metadata",
+    "No physical MAC/PHY, DMA, board fit or sustained physical wire-rate proof"
+  ],
+  "oracle": "real tunnel_media Receiver and TxFlow; global ChannelRef mapping; zero-loss nonzero test_pattern",
+  "profile": {
+    "base": 96000,
+    "bursts": 64,
+    "channels": [
+      40,
+      40,
+      40,
+      8
+    ],
+    "clock_hz": 50000000,
+    "duration_ms": 8,
+    "internal": "Host cycle N12; D=0",
+    "latency": 144,
+    "n": 12,
+    "offsets": [
+      0,
+      40,
+      80,
+      120
+    ],
+    "rate": 96000,
+    "ring_slots": 32
+  }
+}

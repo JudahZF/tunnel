@@ -1,3 +1,4 @@
 /target
 /.Xil
 /clockInfo.txt
+/tight_setup_hold_pins.txt

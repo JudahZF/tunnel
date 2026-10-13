@@ -372,11 +372,12 @@ module tunnel_media_axi #(
         .CHANNELS(CHANNELS), .PACKET_SAMPLES(PACKET_SAMPLES),
         .LATENCY_SAMPLES(LATENCY_SAMPLES), .RATE_HZ(RATE_HZ), .RING_SLOTS(RING_SLOTS)
     ) engine (
-        .clk(clk), .rst(!aresetn || core_reset), .time_valid(time_valid), .now_ns(now_ns),
+        .clk(clk), .rst(!aresetn || core_reset), .clock_step(1'b0),
+        .time_valid(time_valid), .now_ns({16'd0, now_ns}),
         .cfg_valid(cfg_valid), .cfg_ready(cfg_ready), .cfg_error(cfg_error),
         .cfg_flow_id(cfg_flow_id), .cfg_generation(cfg_generation), .cfg_activate(cfg_activate),
         .rx_valid(rx_valid), .rx_ready(rx_ready), .rx_data(rx_data), .rx_last(rx_last),
-        .rx_path(rx_path), .rx_frame_ok(rx_frame_ok), .rx_arrival_ns(rx_arrival_ns),
+        .rx_path(rx_path), .rx_frame_ok(rx_frame_ok), .rx_empty(1'b0), .rx_arrival_ns({16'd0, rx_arrival_ns}),
         .present_valid(present_valid), .present_ready(present_ready), .present_time(present_time),
         .sample_valid(sample_valid), .sample_ready(sample_ready), .sample_data(sample_data),
         .sample_channel(sample_channel), .sample_time(sample_time),

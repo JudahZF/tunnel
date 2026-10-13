@@ -1,0 +1,4 @@
+`verilator_config
+// Repeated instances in Verilator 5.052 warn only when the immutable media core is instantiated more
+// than once. The module-local helper shadows its parent's same-named helper.
+lint_off -rule VARHIDDEN -file "*/fpga/rtl/tunnel_media_tx.sv" -lines 43

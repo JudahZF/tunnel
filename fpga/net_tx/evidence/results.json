@@ -1,0 +1,2146 @@
+{
+  "schema_version": 1,
+  "pass": true,
+  "status": "passed",
+  "started_utc": "2026-10-08T17:50:23.853407+00:00",
+  "runs": [
+    {
+      "kind": "standalone",
+      "pass": true,
+      "slots": 2,
+      "stalls": 0,
+      "cases": 280,
+      "scenarios": 302,
+      "frames": 440,
+      "bytes": 206832,
+      "input_events": 194061,
+      "diagnostics": 9,
+      "config_errors": 13,
+      "backpressure_cycles": 88425,
+      "simultaneous": 1,
+      "cycles": 288348
+    },
+    {
+      "kind": "standalone",
+      "pass": true,
+      "slots": 2,
+      "stalls": 1,
+      "cases": 280,
+      "scenarios": 302,
+      "frames": 440,
+      "bytes": 206832,
+      "input_events": 194061,
+      "diagnostics": 9,
+      "config_errors": 13,
+      "backpressure_cycles": 183222,
+      "simultaneous": 1,
+      "cycles": 385980
+    },
+    {
+      "kind": "standalone",
+      "pass": true,
+      "slots": 3,
+      "stalls": 0,
+      "cases": 280,
+      "scenarios": 302,
+      "frames": 441,
+      "bytes": 206908,
+      "input_events": 194095,
+      "diagnostics": 9,
+      "config_errors": 13,
+      "backpressure_cycles": 26238,
+      "simultaneous": 1,
+      "cycles": 226667
+    },
+    {
+      "kind": "standalone",
+      "pass": true,
+      "slots": 3,
+      "stalls": 1,
+      "cases": 280,
+      "scenarios": 302,
+      "frames": 441,
+      "bytes": 206908,
+      "input_events": 194095,
+      "diagnostics": 9,
+      "config_errors": 13,
+      "backpressure_cycles": 123541,
+      "simultaneous": 1,
+      "cycles": 329923
+    },
+    {
+      "kind": "standalone",
+      "pass": true,
+      "slots": 4,
+      "stalls": 0,
+      "cases": 280,
+      "scenarios": 302,
+      "frames": 442,
+      "bytes": 206984,
+      "input_events": 194129,
+      "diagnostics": 9,
+      "config_errors": 13,
+      "backpressure_cycles": 19841,
+      "simultaneous": 1,
+      "cycles": 220519
+    },
+    {
+      "kind": "standalone",
+      "pass": true,
+      "slots": 4,
+      "stalls": 1,
+      "cases": 280,
+      "scenarios": 302,
+      "frames": 442,
+      "bytes": 206984,
+      "input_events": 194129,
+      "diagnostics": 9,
+      "config_errors": 13,
+      "backpressure_cycles": 120272,
+      "simultaneous": 1,
+      "cycles": 328009
+    },
+    {
+      "kind": "composition",
+      "pass": true,
+      "channels": 2,
+      "stalls": 0,
+      "paced": 0,
+      "frames": 32,
+      "frame_bytes": 2432,
+      "payload_bytes": 1088,
+      "samples": 192,
+      "source_backpressure_cycles": 1891,
+      "maximum_lateness_cycles": 0,
+      "cycles": 2542
+    },
+    {
+      "kind": "composition",
+      "pass": true,
+      "channels": 2,
+      "stalls": 1,
+      "paced": 0,
+      "frames": 32,
+      "frame_bytes": 2432,
+      "payload_bytes": 1088,
+      "samples": 192,
+      "source_backpressure_cycles": 2060,
+      "maximum_lateness_cycles": 0,
+      "cycles": 2756
+    },
+    {
+      "kind": "composition",
+      "pass": true,
+      "channels": 128,
+      "stalls": 0,
+      "paced": 0,
+      "frames": 32,
+      "frame_bytes": 38720,
+      "payload_bytes": 37376,
+      "samples": 12288,
+      "source_backpressure_cycles": 23550,
+      "maximum_lateness_cycles": 0,
+      "cycles": 41476
+    },
+    {
+      "kind": "composition",
+      "pass": true,
+      "channels": 128,
+      "stalls": 1,
+      "paced": 0,
+      "frames": 32,
+      "frame_bytes": 38720,
+      "payload_bytes": 37376,
+      "samples": 12288,
+      "source_backpressure_cycles": 24967,
+      "maximum_lateness_cycles": 0,
+      "cycles": 44865
+    },
+    {
+      "kind": "composition",
+      "pass": true,
+      "channels": 128,
+      "stalls": 0,
+      "paced": 1,
+      "frames": 32,
+      "frame_bytes": 38720,
+      "payload_bytes": 37376,
+      "samples": 12288,
+      "source_backpressure_cycles": 0,
+      "maximum_lateness_cycles": 0,
+      "cycles": 53158
+    },
+    {
+      "kind": "composition",
+      "pass": true,
+      "channels": 128,
+      "stalls": 1,
+      "paced": 1,
+      "frames": 32,
+      "frame_bytes": 38720,
+      "payload_bytes": 37376,
+      "samples": 12288,
+      "source_backpressure_cycles": 0,
+      "maximum_lateness_cycles": 0,
+      "cycles": 53362
+    }
+  ],
+  "commands": [
+    {
+      "argv": [
+        "cargo",
+        "run",
+        "--locked",
+        "-p",
+        "tunnel-conformance",
+        "--bin",
+        "tunnel-fpga-net-tx-oracle",
+        "--",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/oracle.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "-p",
+        "tunnel-conformance",
+        "--bin",
+        "tunnel-fpga-net-tx-oracle",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/clippy.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "rustfmt",
+        "--edition",
+        "2024",
+        "--check",
+        "/home/user/Projects/quanta/tunnel/crates/tunnel-conformance/src/bin/tunnel-fpga-net-tx-oracle.rs"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/rustfmt.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/9khay2cc5b2ihxxyrv3fsgv32d48n2im-verilator-5.052/bin/verilator",
+        "--version"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/verilator-version.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "yosys",
+        "-V"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/yosys-version.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "rustc",
+        "--version"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/rustc-version.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "c++",
+        "--version"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/cxx-version.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/9khay2cc5b2ihxxyrv3fsgv32d48n2im-verilator-5.052/bin/verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--assert",
+        "-Wall",
+        "-MAKEFLAGS",
+        "-B",
+        "--top-module",
+        "tunnel_net_tx",
+        "--Mdir",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2",
+        "-GPACKET_SLOTS=2",
+        "-j",
+        "2",
+        "-CFLAGS",
+        "-std=c++20 -O2 -Wall -Wextra -Werror -DTEST_SLOTS=2",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_tb.cpp"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2-build.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+        "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_tb.cpp",
+        "--build",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2",
+        "--define",
+        "TEST_SLOTS=2"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2-strict-cpp.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2/Vtunnel_net_tx",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/trace.txt",
+        "0"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2-stalls0.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2/Vtunnel_net_tx",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/trace.txt",
+        "1"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s2-stalls1.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/9khay2cc5b2ihxxyrv3fsgv32d48n2im-verilator-5.052/bin/verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--assert",
+        "-Wall",
+        "-MAKEFLAGS",
+        "-B",
+        "--top-module",
+        "tunnel_net_tx",
+        "--Mdir",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3",
+        "-GPACKET_SLOTS=3",
+        "-j",
+        "2",
+        "-CFLAGS",
+        "-std=c++20 -O2 -Wall -Wextra -Werror -DTEST_SLOTS=3",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_tb.cpp"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3-build.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+        "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_tb.cpp",
+        "--build",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3",
+        "--define",
+        "TEST_SLOTS=3"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3-strict-cpp.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3/Vtunnel_net_tx",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/trace.txt",
+        "0"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3-stalls0.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3/Vtunnel_net_tx",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/trace.txt",
+        "1"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s3-stalls1.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/9khay2cc5b2ihxxyrv3fsgv32d48n2im-verilator-5.052/bin/verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--assert",
+        "-Wall",
+        "-MAKEFLAGS",
+        "-B",
+        "--top-module",
+        "tunnel_net_tx",
+        "--Mdir",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4",
+        "-GPACKET_SLOTS=4",
+        "-j",
+        "2",
+        "-CFLAGS",
+        "-std=c++20 -O2 -Wall -Wextra -Werror -DTEST_SLOTS=4",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_tb.cpp"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4-build.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+        "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_tb.cpp",
+        "--build",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4",
+        "--define",
+        "TEST_SLOTS=4"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4-strict-cpp.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4/Vtunnel_net_tx",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/trace.txt",
+        "0"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4-stalls0.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4/Vtunnel_net_tx",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/trace.txt",
+        "1"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/standalone-s4-stalls1.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/9khay2cc5b2ihxxyrv3fsgv32d48n2im-verilator-5.052/bin/verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--assert",
+        "-Wall",
+        "-MAKEFLAGS",
+        "-B",
+        "--top-module",
+        "tunnel_net_tx_media_test",
+        "--Mdir",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2",
+        "-GCHANNELS=2",
+        "-j",
+        "2",
+        "-CFLAGS",
+        "-std=c++20 -O2 -Wall -Wextra -Werror -DTEST_CHANNELS=2",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/tunnel_net_tx_media_test.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net/rtl/tunnel_net_rx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_engine.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_modulo.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_tx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_media_tb.cpp"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2-build.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+        "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_media_tb.cpp",
+        "--build",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2",
+        "--define",
+        "TEST_CHANNELS=2"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2-strict-cpp.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2/Vtunnel_net_tx_media_test",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/composition.txt",
+        "0",
+        "0"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2-stalls0-paced0.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2/Vtunnel_net_tx_media_test",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/composition.txt",
+        "1",
+        "0"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c2-stalls1-paced0.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/9khay2cc5b2ihxxyrv3fsgv32d48n2im-verilator-5.052/bin/verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--assert",
+        "-Wall",
+        "-MAKEFLAGS",
+        "-B",
+        "--top-module",
+        "tunnel_net_tx_media_test",
+        "--Mdir",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128",
+        "-GCHANNELS=128",
+        "-j",
+        "2",
+        "-CFLAGS",
+        "-std=c++20 -O2 -Wall -Wextra -Werror -DTEST_CHANNELS=128",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/tunnel_net_tx_media_test.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net/rtl/tunnel_net_rx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_engine.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_modulo.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/rtl/tunnel_media_tx.sv",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_media_tb.cpp"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128-build.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/lb41b0anx1f98y9y5s9mdv97gjgsq740-python3-3.14.7/bin/python3",
+        "/home/user/Projects/quanta/tunnel/fpga/tools/strict_cpp.py",
+        "/home/user/Projects/quanta/tunnel/fpga/net_tx/tests/net_tx_media_tb.cpp",
+        "--build",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128",
+        "--define",
+        "TEST_CHANNELS=128"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128-strict-cpp.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128/Vtunnel_net_tx_media_test",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/composition.txt",
+        "0",
+        "0"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128-stalls0-paced0.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128/Vtunnel_net_tx_media_test",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/composition.txt",
+        "1",
+        "0"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128-stalls1-paced0.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128/Vtunnel_net_tx_media_test",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/composition.txt",
+        "0",
+        "1"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128-stalls0-paced1.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128/Vtunnel_net_tx_media_test",
+        "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/composition.txt",
+        "1",
+        "1"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/composition-c128-stalls1-paced1.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/fv1ix0dkmp3dirymscnagrfklbgdm6fa-yosys-0.69/bin/yosys",
+        "-Q",
+        "-T",
+        "-p",
+        "read_verilog -sv /home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv; hierarchy -check -top tunnel_net_tx; proc; opt; memory_dff; opt_clean; memory_collect; check -assert; stat; write_json /home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/synthesis.json"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/synthesis.log",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/nix/store/fv1ix0dkmp3dirymscnagrfklbgdm6fa-yosys-0.69/bin/yosys",
+        "-Q",
+        "-T",
+        "-p",
+        "read_verilog -sv /home/user/Projects/quanta/tunnel/fpga/net_tx/rtl/tunnel_net_tx.sv; synth_xilinx -family xc7 -top tunnel_net_tx; check -assert; stat; write_json /home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/xc7-synthesis.json"
+      ],
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/xc7-synthesis.log",
+      "exit_code": 0
+    }
+  ],
+  "frozen_sources_sha256": {
+    "Cargo.lock": "252b156a20cac4f84f2c1fcc651a84d9c780aed8b310134466b28b3e8b5e0df9",
+    "crates/tunnel-media/src/header.rs": "bc3a9210d52f6b96fd4ee7630251a77d93f8c6e61ce0beaa12964850b0717eca",
+    "crates/tunnel-media/src/layout.rs": "a316a9d0ed62b8680f9dd6a3096330b1e58ca62f4ca957256d240a3516d3e626",
+    "crates/tunnel-media/src/lib.rs": "3ad454d478cfa07ba2d2ac5bc24def70ab25d033a74854835673b8440174102c",
+    "crates/tunnel-media/src/merge.rs": "b9bb97508d45a5b48a16249c685119c7899ead5bbe39a28637c3ee4fae14f923",
+    "crates/tunnel-media/src/payload.rs": "87a3f856ab5a123077bde62367c14cc3f202a151b4adadb9e91461c0c76c09c1",
+    "crates/tunnel-media/src/retired.rs": "309551283a9f31a34a6c2d60d04af31b6bab2eb3098a6085bed99d4212762a16",
+    "crates/tunnel-media/src/sample.rs": "80ede61c95273cd07378111a75336e1990e857927cfec6e54b457a1695c9cdc6",
+    "crates/tunnel-media/src/tx.rs": "3aeac44b597237ee672d7b4f46df11a55279de0517308d9df1f8e6f45d2bd16b",
+    "crates/tunnel-types/src/auth.rs": "92cdf25c3b2c60d7ea71d5c98258a756bfedf5b62c195f97af6a0ef22b437e78",
+    "crates/tunnel-types/src/cbor.rs": "7aac3800489362c02fc713aa0db3cdf41f387a4f73b0c0b3f41e901172467240",
+    "crates/tunnel-types/src/common.rs": "4b32b6b28d79e04a2bd369fa45ca98d8393f87ebfdfbc23525b2e3f7871cecd3",
+    "crates/tunnel-types/src/config.rs": "772cd96eff566e188467cbb7a0c6ae65a08e584cd21e21bb088b178fbb5cd96a",
+    "crates/tunnel-types/src/constants.rs": "969e70df738d7b879ad1717fc36689c6d18a9e8ca8ecbd402695cf32a985915d",
+    "crates/tunnel-types/src/error_code.rs": "387e0fbcce4409e4d6a1ed5f0aee1e9b16535ea16d7a985df61a9be8de082b3b",
+    "crates/tunnel-types/src/grandmaster.rs": "ea03dcd032182c342a76ac5f1403ac75688053ac416b4fe5de330967d14ef542",
+    "crates/tunnel-types/src/id.rs": "1331d234b21e8cd98bcb8b8ab314391a3bf3ffc0ba9593fc5fc0dc29bac767cf",
+    "crates/tunnel-types/src/instant.rs": "e6bcf5849197ec47d49a1d546a18bc976f15e4b9622bd232365780da79afabf5",
+    "crates/tunnel-types/src/lib.rs": "559affa50a6f5571c3d654b76880eea1d5534248360e4c2c5fa0433caa649bd4",
+    "crates/tunnel-types/src/registry.rs": "8f23b9a5811c8de5d7fe086d6148221dd754d1d1d856359fd6c055aa9ec389c1",
+    "crates/tunnel-types/src/request.rs": "1dfd9d39071332d0de01bb36df073ca4fa6978888e0f5df10f2a0c5ab5186ab4",
+    "crates/tunnel-types/src/status.rs": "9f3aef762a7094cf150b2c7fcd7b6801ebac140e8593b083bf712ae2591db141",
+    "crates/tunnel-types/src/table.rs": "80041c626c9a78150b4280d54abc22e528eb801abdead995135fd3b8a6c8bcb2",
+    "crates/tunnel-types/src/time.rs": "d32f9006b9c275bc099f6c7c396e205039e5f5a3d1def97ac1703139e2ef6bbd",
+    "fpga/net/README.md": "83405bf3f4627e051b12f9ee7635fd070815db72725a53930df9305602f354c4",
+    "fpga/net/rtl/tunnel_net_rx.sv": "0847fed10745e907a94382ea5d136af1a348afcbe88928555e2aa668fde0862d",
+    "fpga/net/tests/net_rx_tb.cpp": "12c26ec73140ef3658911ec630967ca2cca9ea0af98d0a2885ce1a4e90b172d2",
+    "fpga/net/tests/run.py": "1805c6b2ecb0fea78fad26b7fba574953bf7059e10ccd53b6dc8e481860586bf",
+    "fpga/net/tests/tunnel_net_media_test.sv": "cbc919e8dde47b1d3368736c7b56724c0a2c5551f7b5d8ad9b0103f1d334d36a",
+    "fpga/rtl/tunnel_media_engine.sv": "faa192a623fdf26dec4fe9b542d2fa00abd9d0b78f4feb2b7173988e74368092",
+    "fpga/rtl/tunnel_media_modulo.sv": "4c7ac6ba45a7a11ce32ff682d13f9ce21fc836c1c43dcf246777a853ee018e72",
+    "fpga/rtl/tunnel_media_tx.sv": "465e53152aa7d26008bb32420126f58a3ee4b286ef258778734501b6cafbbddb",
+    "spec/01-wire-format.md": "16884d4e952745b163b12ff7dde74183d46732a0f41d299d18cbec64aa8bb4e3",
+    "spec/08-network.md": "8db7cbec2377896c45b3647e6530fe0ae6236fb515f29723073e467d5f5c3898",
+    "spec/vectors/ab-merge.json": "c09d744f504bf19055edc219039c8e4d50931885460d5066ea05cf1576ee03c9",
+    "spec/vectors/adoption.json": "947cfa347edfbc266584f933f2f35458f922b0b1205eaca04b724fa217a15e57",
+    "spec/vectors/announce-tlv.json": "6e80014830a4cf8a36c27949b82774240d18214cd094b91444ac62883fcfff5f",
+    "spec/vectors/control-envelope.json": "3479c985102abf0ec858998c83daeae651fb9573bc7a06bb5307b3349a5113bc",
+    "spec/vectors/flow-building.json": "483a6aba1f81f1fe78cb2a422e7dbfb93cf5d6e9cc2082414709ad23ca4316ea",
+    "spec/vectors/media-header.json": "5d183cee3fcd99cab80e112df77411df43324620f8b410e239b11c03f8281eed",
+    "spec/vectors/media-time.json": "c5fd0c2b59c7b413ec8989d8e17714d95304b191290fe674895a3bf9a6dc6bab",
+    "spec/vectors/payload-packing.json": "9f9bd045a13d1517f8bbb1f3dbc75f92d1e99c5e2c77ece5008c2e1e74348638",
+    "spec/vectors/product-channel.json": "80d4ce54e5114d9c1d36860c5210dc3ae560624038aaec4856ee8711a1b7fb0a"
+  },
+  "sources_sha256": {
+    "crates/tunnel-conformance/src/bin/tunnel-fpga-net-tx-oracle.rs": "77e3a8929389cd7bf5433bc5df7505cc24e4c23711f76c5ff14c501496a3050b",
+    "fpga/net_tx/README.md": "b59058504b2ba6344465f3d5ed2cf32cdfab16c9e136dbac98c632dc35bf045d",
+    "fpga/net_tx/rtl/tunnel_net_tx.sv": "1d9bc6e840cc2b6a40f2b48a62553e746bd3524760dfd5ef3bd6e929e1b5596a",
+    "fpga/net_tx/tests/net_tx_media_tb.cpp": "da537cf9ccb6430d23c067c78d4e93bab58fd401dad72f708fe0ca888d8d7435",
+    "fpga/net_tx/tests/net_tx_tb.cpp": "39dedf148ff200808d3859e7bdbd359bf5779b7efd6a399a7a29c58a34cc10d8",
+    "fpga/net_tx/tests/run.py": "fa479caf55ad9e5aeaf6db5279965b8c912cd582dde463ebb6dde54f007e625c",
+    "fpga/net_tx/tests/tunnel_net_tx_media_test.sv": "d2e0f97e01d1a41a0346ff1bf9d50788f566cab7699a0ef9a4ca930b8ba700d5",
+    "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea"
+  },
+  "oracle": {
+    "cases": [
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-false-zero-false-group-false",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-false-zero-false-group-true",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-false-zero-true-group-false",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-false-zero-true-group-true",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-true-zero-false-group-false",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-true-zero-false-group-true",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-true-zero-true-group-false",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-0-tag-true-zero-true-group-true",
+        "payload_bytes": 0
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-false-zero-false-group-false",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-false-zero-false-group-true",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-false-zero-true-group-false",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-false-zero-true-group-true",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-true-zero-false-group-false",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-true-zero-false-group-true",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-true-zero-true-group-false",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-1-tag-true-zero-true-group-true",
+        "payload_bytes": 1
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-false-zero-false-group-false",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-false-zero-false-group-true",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-false-zero-true-group-false",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-false-zero-true-group-true",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-true-zero-false-group-false",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-true-zero-false-group-true",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-true-zero-true-group-false",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-2-tag-true-zero-true-group-true",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-false-zero-false-group-false",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-false-zero-false-group-true",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-false-zero-true-group-false",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-false-zero-true-group-true",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-true-zero-false-group-false",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-true-zero-false-group-true",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-true-zero-true-group-false",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-3-tag-true-zero-true-group-true",
+        "payload_bytes": 3
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-15-tag-false-zero-false-group-false",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-15-tag-false-zero-false-group-true",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-15-tag-false-zero-true-group-false",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-15-tag-false-zero-true-group-true",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-15-tag-true-zero-false-group-false",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-15-tag-true-zero-false-group-true",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-15-tag-true-zero-true-group-false",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-15-tag-true-zero-true-group-true",
+        "payload_bytes": 15
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-16-tag-false-zero-false-group-false",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-16-tag-false-zero-false-group-true",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-16-tag-false-zero-true-group-false",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-16-tag-false-zero-true-group-true",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 62,
+        "name": "length-16-tag-true-zero-false-group-false",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 62,
+        "name": "length-16-tag-true-zero-false-group-true",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 62,
+        "name": "length-16-tag-true-zero-true-group-false",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 62,
+        "name": "length-16-tag-true-zero-true-group-true",
+        "payload_bytes": 16
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-17-tag-false-zero-false-group-false",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-17-tag-false-zero-false-group-true",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-17-tag-false-zero-true-group-false",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-17-tag-false-zero-true-group-true",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 63,
+        "name": "length-17-tag-true-zero-false-group-false",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 63,
+        "name": "length-17-tag-true-zero-false-group-true",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 63,
+        "name": "length-17-tag-true-zero-true-group-false",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 63,
+        "name": "length-17-tag-true-zero-true-group-true",
+        "payload_bytes": 17
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-18-tag-false-zero-false-group-false",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-18-tag-false-zero-false-group-true",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-18-tag-false-zero-true-group-false",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 60,
+        "name": "length-18-tag-false-zero-true-group-true",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 64,
+        "name": "length-18-tag-true-zero-false-group-false",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 64,
+        "name": "length-18-tag-true-zero-false-group-true",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 64,
+        "name": "length-18-tag-true-zero-true-group-false",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 64,
+        "name": "length-18-tag-true-zero-true-group-true",
+        "payload_bytes": 18
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-19-tag-false-zero-false-group-false",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-19-tag-false-zero-false-group-true",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-19-tag-false-zero-true-group-false",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 61,
+        "name": "length-19-tag-false-zero-true-group-true",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 65,
+        "name": "length-19-tag-true-zero-false-group-false",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 65,
+        "name": "length-19-tag-true-zero-false-group-true",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 65,
+        "name": "length-19-tag-true-zero-true-group-false",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 65,
+        "name": "length-19-tag-true-zero-true-group-true",
+        "payload_bytes": 19
+      },
+      {
+        "frame_bytes": 75,
+        "name": "length-33-tag-false-zero-false-group-false",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 75,
+        "name": "length-33-tag-false-zero-false-group-true",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 75,
+        "name": "length-33-tag-false-zero-true-group-false",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 75,
+        "name": "length-33-tag-false-zero-true-group-true",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 79,
+        "name": "length-33-tag-true-zero-false-group-false",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 79,
+        "name": "length-33-tag-true-zero-false-group-true",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 79,
+        "name": "length-33-tag-true-zero-true-group-false",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 79,
+        "name": "length-33-tag-true-zero-true-group-true",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 76,
+        "name": "length-34-tag-false-zero-false-group-false",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 76,
+        "name": "length-34-tag-false-zero-false-group-true",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 76,
+        "name": "length-34-tag-false-zero-true-group-false",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 76,
+        "name": "length-34-tag-false-zero-true-group-true",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "length-34-tag-true-zero-false-group-false",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "length-34-tag-true-zero-false-group-true",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "length-34-tag-true-zero-true-group-false",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "length-34-tag-true-zero-true-group-true",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 87,
+        "name": "length-45-tag-false-zero-false-group-false",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 87,
+        "name": "length-45-tag-false-zero-false-group-true",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 87,
+        "name": "length-45-tag-false-zero-true-group-false",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 87,
+        "name": "length-45-tag-false-zero-true-group-true",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 91,
+        "name": "length-45-tag-true-zero-false-group-false",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 91,
+        "name": "length-45-tag-true-zero-false-group-true",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 91,
+        "name": "length-45-tag-true-zero-true-group-false",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 91,
+        "name": "length-45-tag-true-zero-true-group-true",
+        "payload_bytes": 45
+      },
+      {
+        "frame_bytes": 88,
+        "name": "length-46-tag-false-zero-false-group-false",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 88,
+        "name": "length-46-tag-false-zero-false-group-true",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 88,
+        "name": "length-46-tag-false-zero-true-group-false",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 88,
+        "name": "length-46-tag-false-zero-true-group-true",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 92,
+        "name": "length-46-tag-true-zero-false-group-false",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 92,
+        "name": "length-46-tag-true-zero-false-group-true",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 92,
+        "name": "length-46-tag-true-zero-true-group-false",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 92,
+        "name": "length-46-tag-true-zero-true-group-true",
+        "payload_bytes": 46
+      },
+      {
+        "frame_bytes": 89,
+        "name": "length-47-tag-false-zero-false-group-false",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 89,
+        "name": "length-47-tag-false-zero-false-group-true",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 89,
+        "name": "length-47-tag-false-zero-true-group-false",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 89,
+        "name": "length-47-tag-false-zero-true-group-true",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 93,
+        "name": "length-47-tag-true-zero-false-group-false",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 93,
+        "name": "length-47-tag-true-zero-false-group-true",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 93,
+        "name": "length-47-tag-true-zero-true-group-false",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 93,
+        "name": "length-47-tag-true-zero-true-group-true",
+        "payload_bytes": 47
+      },
+      {
+        "frame_bytes": 1498,
+        "name": "length-1456-tag-false-zero-false-group-false",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1498,
+        "name": "length-1456-tag-false-zero-false-group-true",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1498,
+        "name": "length-1456-tag-false-zero-true-group-false",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1498,
+        "name": "length-1456-tag-false-zero-true-group-true",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1502,
+        "name": "length-1456-tag-true-zero-false-group-false",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1502,
+        "name": "length-1456-tag-true-zero-false-group-true",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1502,
+        "name": "length-1456-tag-true-zero-true-group-false",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1502,
+        "name": "length-1456-tag-true-zero-true-group-true",
+        "payload_bytes": 1456
+      },
+      {
+        "frame_bytes": 1513,
+        "name": "length-1471-tag-false-zero-false-group-false",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1513,
+        "name": "length-1471-tag-false-zero-false-group-true",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1513,
+        "name": "length-1471-tag-false-zero-true-group-false",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1513,
+        "name": "length-1471-tag-false-zero-true-group-true",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1517,
+        "name": "length-1471-tag-true-zero-false-group-false",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1517,
+        "name": "length-1471-tag-true-zero-false-group-true",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1517,
+        "name": "length-1471-tag-true-zero-true-group-false",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1517,
+        "name": "length-1471-tag-true-zero-true-group-true",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1514,
+        "name": "length-1472-tag-false-zero-false-group-false",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1514,
+        "name": "length-1472-tag-false-zero-false-group-true",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1514,
+        "name": "length-1472-tag-false-zero-true-group-false",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1514,
+        "name": "length-1472-tag-false-zero-true-group-true",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1518,
+        "name": "length-1472-tag-true-zero-false-group-false",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1518,
+        "name": "length-1472-tag-true-zero-false-group-true",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1518,
+        "name": "length-1472-tag-true-zero-true-group-false",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1518,
+        "name": "length-1472-tag-true-zero-true-group-true",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-0-port-1",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-0-port-6000",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-0-port-65535",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-1-port-1",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-1-port-6000",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-1-port-65535",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-34-port-1",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-34-port-6000",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-34-port-65535",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-63-port-1",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-63-port-6000",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 80,
+        "name": "dscp-63-port-65535",
+        "payload_bytes": 34
+      },
+      {
+        "frame_bytes": 60,
+        "name": "computed-zero-ffff",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 988,
+        "name": "varied-0",
+        "payload_bytes": 946
+      },
+      {
+        "frame_bytes": 1153,
+        "name": "varied-1",
+        "payload_bytes": 1107
+      },
+      {
+        "frame_bytes": 60,
+        "name": "varied-2",
+        "payload_bytes": 2
+      },
+      {
+        "frame_bytes": 725,
+        "name": "varied-3",
+        "payload_bytes": 679
+      },
+      {
+        "frame_bytes": 253,
+        "name": "varied-4",
+        "payload_bytes": 211
+      },
+      {
+        "frame_bytes": 986,
+        "name": "varied-5",
+        "payload_bytes": 940
+      },
+      {
+        "frame_bytes": 1065,
+        "name": "varied-6",
+        "payload_bytes": 1023
+      },
+      {
+        "frame_bytes": 60,
+        "name": "varied-7",
+        "payload_bytes": 6
+      },
+      {
+        "frame_bytes": 915,
+        "name": "varied-8",
+        "payload_bytes": 873
+      },
+      {
+        "frame_bytes": 1054,
+        "name": "varied-9",
+        "payload_bytes": 1008
+      },
+      {
+        "frame_bytes": 1002,
+        "name": "varied-10",
+        "payload_bytes": 960
+      },
+      {
+        "frame_bytes": 657,
+        "name": "varied-11",
+        "payload_bytes": 611
+      },
+      {
+        "frame_bytes": 738,
+        "name": "varied-12",
+        "payload_bytes": 696
+      },
+      {
+        "frame_bytes": 565,
+        "name": "varied-13",
+        "payload_bytes": 519
+      },
+      {
+        "frame_bytes": 181,
+        "name": "varied-14",
+        "payload_bytes": 139
+      },
+      {
+        "frame_bytes": 522,
+        "name": "varied-15",
+        "payload_bytes": 476
+      },
+      {
+        "frame_bytes": 1216,
+        "name": "varied-16",
+        "payload_bytes": 1174
+      },
+      {
+        "frame_bytes": 60,
+        "name": "varied-17",
+        "payload_bytes": 11
+      },
+      {
+        "frame_bytes": 881,
+        "name": "varied-18",
+        "payload_bytes": 839
+      },
+      {
+        "frame_bytes": 1248,
+        "name": "varied-19",
+        "payload_bytes": 1202
+      },
+      {
+        "frame_bytes": 1078,
+        "name": "varied-20",
+        "payload_bytes": 1036
+      },
+      {
+        "frame_bytes": 789,
+        "name": "varied-21",
+        "payload_bytes": 743
+      },
+      {
+        "frame_bytes": 547,
+        "name": "varied-22",
+        "payload_bytes": 505
+      },
+      {
+        "frame_bytes": 463,
+        "name": "varied-23",
+        "payload_bytes": 417
+      },
+      {
+        "frame_bytes": 1142,
+        "name": "varied-24",
+        "payload_bytes": 1100
+      },
+      {
+        "frame_bytes": 1043,
+        "name": "varied-25",
+        "payload_bytes": 997
+      },
+      {
+        "frame_bytes": 1056,
+        "name": "varied-26",
+        "payload_bytes": 1014
+      },
+      {
+        "frame_bytes": 647,
+        "name": "varied-27",
+        "payload_bytes": 601
+      },
+      {
+        "frame_bytes": 909,
+        "name": "varied-28",
+        "payload_bytes": 867
+      },
+      {
+        "frame_bytes": 876,
+        "name": "varied-29",
+        "payload_bytes": 830
+      },
+      {
+        "frame_bytes": 339,
+        "name": "varied-30",
+        "payload_bytes": 297
+      },
+      {
+        "frame_bytes": 196,
+        "name": "varied-31",
+        "payload_bytes": 150
+      },
+      {
+        "frame_bytes": 449,
+        "name": "varied-32",
+        "payload_bytes": 407
+      },
+      {
+        "frame_bytes": 645,
+        "name": "varied-33",
+        "payload_bytes": 599
+      },
+      {
+        "frame_bytes": 1235,
+        "name": "varied-34",
+        "payload_bytes": 1193
+      },
+      {
+        "frame_bytes": 444,
+        "name": "varied-35",
+        "payload_bytes": 398
+      },
+      {
+        "frame_bytes": 1509,
+        "name": "varied-36",
+        "payload_bytes": 1467
+      },
+      {
+        "frame_bytes": 573,
+        "name": "varied-37",
+        "payload_bytes": 527
+      },
+      {
+        "frame_bytes": 1299,
+        "name": "varied-38",
+        "payload_bytes": 1257
+      },
+      {
+        "frame_bytes": 689,
+        "name": "varied-39",
+        "payload_bytes": 643
+      },
+      {
+        "frame_bytes": 847,
+        "name": "varied-40",
+        "payload_bytes": 805
+      },
+      {
+        "frame_bytes": 1180,
+        "name": "varied-41",
+        "payload_bytes": 1134
+      },
+      {
+        "frame_bytes": 1459,
+        "name": "varied-42",
+        "payload_bytes": 1417
+      },
+      {
+        "frame_bytes": 1181,
+        "name": "varied-43",
+        "payload_bytes": 1135
+      },
+      {
+        "frame_bytes": 1029,
+        "name": "varied-44",
+        "payload_bytes": 987
+      },
+      {
+        "frame_bytes": 364,
+        "name": "varied-45",
+        "payload_bytes": 318
+      },
+      {
+        "frame_bytes": 1234,
+        "name": "varied-46",
+        "payload_bytes": 1192
+      },
+      {
+        "frame_bytes": 136,
+        "name": "varied-47",
+        "payload_bytes": 90
+      },
+      {
+        "frame_bytes": 522,
+        "name": "varied-48",
+        "payload_bytes": 480
+      },
+      {
+        "frame_bytes": 665,
+        "name": "varied-49",
+        "payload_bytes": 619
+      },
+      {
+        "frame_bytes": 114,
+        "name": "varied-50",
+        "payload_bytes": 72
+      },
+      {
+        "frame_bytes": 1105,
+        "name": "varied-51",
+        "payload_bytes": 1059
+      },
+      {
+        "frame_bytes": 1309,
+        "name": "varied-52",
+        "payload_bytes": 1267
+      },
+      {
+        "frame_bytes": 994,
+        "name": "varied-53",
+        "payload_bytes": 948
+      },
+      {
+        "frame_bytes": 604,
+        "name": "varied-54",
+        "payload_bytes": 562
+      },
+      {
+        "frame_bytes": 470,
+        "name": "varied-55",
+        "payload_bytes": 424
+      },
+      {
+        "frame_bytes": 938,
+        "name": "varied-56",
+        "payload_bytes": 896
+      },
+      {
+        "frame_bytes": 707,
+        "name": "varied-57",
+        "payload_bytes": 661
+      },
+      {
+        "frame_bytes": 1321,
+        "name": "varied-58",
+        "payload_bytes": 1279
+      },
+      {
+        "frame_bytes": 752,
+        "name": "varied-59",
+        "payload_bytes": 706
+      },
+      {
+        "frame_bytes": 505,
+        "name": "varied-60",
+        "payload_bytes": 463
+      },
+      {
+        "frame_bytes": 751,
+        "name": "varied-61",
+        "payload_bytes": 705
+      },
+      {
+        "frame_bytes": 1401,
+        "name": "varied-62",
+        "payload_bytes": 1359
+      },
+      {
+        "frame_bytes": 1008,
+        "name": "varied-63",
+        "payload_bytes": 962
+      },
+      {
+        "frame_bytes": 1092,
+        "name": "varied-64",
+        "payload_bytes": 1050
+      },
+      {
+        "frame_bytes": 1033,
+        "name": "varied-65",
+        "payload_bytes": 987
+      },
+      {
+        "frame_bytes": 563,
+        "name": "varied-66",
+        "payload_bytes": 521
+      },
+      {
+        "frame_bytes": 824,
+        "name": "varied-67",
+        "payload_bytes": 778
+      },
+      {
+        "frame_bytes": 642,
+        "name": "varied-68",
+        "payload_bytes": 600
+      },
+      {
+        "frame_bytes": 1239,
+        "name": "varied-69",
+        "payload_bytes": 1193
+      },
+      {
+        "frame_bytes": 550,
+        "name": "varied-70",
+        "payload_bytes": 508
+      },
+      {
+        "frame_bytes": 1373,
+        "name": "varied-71",
+        "payload_bytes": 1327
+      },
+      {
+        "frame_bytes": 794,
+        "name": "varied-72",
+        "payload_bytes": 752
+      },
+      {
+        "frame_bytes": 743,
+        "name": "varied-73",
+        "payload_bytes": 697
+      },
+      {
+        "frame_bytes": 1074,
+        "name": "varied-74",
+        "payload_bytes": 1032
+      },
+      {
+        "frame_bytes": 117,
+        "name": "varied-75",
+        "payload_bytes": 71
+      },
+      {
+        "frame_bytes": 1152,
+        "name": "varied-76",
+        "payload_bytes": 1110
+      },
+      {
+        "frame_bytes": 1112,
+        "name": "varied-77",
+        "payload_bytes": 1066
+      },
+      {
+        "frame_bytes": 1113,
+        "name": "varied-78",
+        "payload_bytes": 1071
+      },
+      {
+        "frame_bytes": 100,
+        "name": "varied-79",
+        "payload_bytes": 54
+      },
+      {
+        "frame_bytes": 967,
+        "name": "varied-80",
+        "payload_bytes": 925
+      },
+      {
+        "frame_bytes": 366,
+        "name": "varied-81",
+        "payload_bytes": 320
+      },
+      {
+        "frame_bytes": 651,
+        "name": "varied-82",
+        "payload_bytes": 609
+      },
+      {
+        "frame_bytes": 1239,
+        "name": "varied-83",
+        "payload_bytes": 1193
+      },
+      {
+        "frame_bytes": 1336,
+        "name": "varied-84",
+        "payload_bytes": 1294
+      },
+      {
+        "frame_bytes": 1223,
+        "name": "varied-85",
+        "payload_bytes": 1177
+      },
+      {
+        "frame_bytes": 855,
+        "name": "varied-86",
+        "payload_bytes": 813
+      },
+      {
+        "frame_bytes": 187,
+        "name": "varied-87",
+        "payload_bytes": 141
+      },
+      {
+        "frame_bytes": 508,
+        "name": "varied-88",
+        "payload_bytes": 466
+      },
+      {
+        "frame_bytes": 626,
+        "name": "varied-89",
+        "payload_bytes": 580
+      },
+      {
+        "frame_bytes": 1128,
+        "name": "varied-90",
+        "payload_bytes": 1086
+      },
+      {
+        "frame_bytes": 1429,
+        "name": "varied-91",
+        "payload_bytes": 1383
+      },
+      {
+        "frame_bytes": 551,
+        "name": "varied-92",
+        "payload_bytes": 509
+      },
+      {
+        "frame_bytes": 227,
+        "name": "varied-93",
+        "payload_bytes": 181
+      },
+      {
+        "frame_bytes": 1467,
+        "name": "varied-94",
+        "payload_bytes": 1425
+      },
+      {
+        "frame_bytes": 335,
+        "name": "varied-95",
+        "payload_bytes": 289
+      },
+      {
+        "frame_bytes": 376,
+        "name": "varied-96",
+        "payload_bytes": 334
+      },
+      {
+        "frame_bytes": 129,
+        "name": "varied-97",
+        "payload_bytes": 83
+      },
+      {
+        "frame_bytes": 290,
+        "name": "varied-98",
+        "payload_bytes": 248
+      },
+      {
+        "frame_bytes": 450,
+        "name": "varied-99",
+        "payload_bytes": 404
+      },
+      {
+        "frame_bytes": 918,
+        "name": "varied-100",
+        "payload_bytes": 876
+      },
+      {
+        "frame_bytes": 826,
+        "name": "varied-101",
+        "payload_bytes": 780
+      },
+      {
+        "frame_bytes": 1231,
+        "name": "varied-102",
+        "payload_bytes": 1189
+      },
+      {
+        "frame_bytes": 1167,
+        "name": "varied-103",
+        "payload_bytes": 1121
+      },
+      {
+        "frame_bytes": 1205,
+        "name": "varied-104",
+        "payload_bytes": 1163
+      },
+      {
+        "frame_bytes": 324,
+        "name": "varied-105",
+        "payload_bytes": 278
+      },
+      {
+        "frame_bytes": 342,
+        "name": "varied-106",
+        "payload_bytes": 300
+      },
+      {
+        "frame_bytes": 1280,
+        "name": "varied-107",
+        "payload_bytes": 1234
+      },
+      {
+        "frame_bytes": 860,
+        "name": "varied-108",
+        "payload_bytes": 818
+      },
+      {
+        "frame_bytes": 1124,
+        "name": "varied-109",
+        "payload_bytes": 1078
+      },
+      {
+        "frame_bytes": 1234,
+        "name": "varied-110",
+        "payload_bytes": 1192
+      },
+      {
+        "frame_bytes": 1380,
+        "name": "varied-111",
+        "payload_bytes": 1334
+      },
+      {
+        "frame_bytes": 525,
+        "name": "varied-112",
+        "payload_bytes": 483
+      },
+      {
+        "frame_bytes": 625,
+        "name": "varied-113",
+        "payload_bytes": 579
+      },
+      {
+        "frame_bytes": 165,
+        "name": "varied-114",
+        "payload_bytes": 123
+      },
+      {
+        "frame_bytes": 283,
+        "name": "varied-115",
+        "payload_bytes": 237
+      },
+      {
+        "frame_bytes": 1138,
+        "name": "varied-116",
+        "payload_bytes": 1096
+      },
+      {
+        "frame_bytes": 477,
+        "name": "varied-117",
+        "payload_bytes": 431
+      },
+      {
+        "frame_bytes": 316,
+        "name": "varied-118",
+        "payload_bytes": 274
+      },
+      {
+        "frame_bytes": 179,
+        "name": "varied-119",
+        "payload_bytes": 133
+      },
+      {
+        "frame_bytes": 868,
+        "name": "varied-120",
+        "payload_bytes": 826
+      },
+      {
+        "frame_bytes": 578,
+        "name": "varied-121",
+        "payload_bytes": 532
+      },
+      {
+        "frame_bytes": 638,
+        "name": "varied-122",
+        "payload_bytes": 596
+      },
+      {
+        "frame_bytes": 355,
+        "name": "varied-123",
+        "payload_bytes": 309
+      },
+      {
+        "frame_bytes": 75,
+        "name": "varied-124",
+        "payload_bytes": 33
+      },
+      {
+        "frame_bytes": 1481,
+        "name": "varied-125",
+        "payload_bytes": 1435
+      },
+      {
+        "frame_bytes": 1159,
+        "name": "varied-126",
+        "payload_bytes": 1117
+      },
+      {
+        "frame_bytes": 1517,
+        "name": "varied-127",
+        "payload_bytes": 1471
+      },
+      {
+        "frame_bytes": 1514,
+        "name": "maximum-repeated-0",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 1514,
+        "name": "maximum-repeated-255",
+        "payload_bytes": 1472
+      },
+      {
+        "frame_bytes": 76,
+        "name": "media-c2",
+        "payload_bytes": 34
+      }
+    ],
+    "checksum_anchors": 2,
+    "composition_channels": [
+      2,
+      128
+    ],
+    "composition_packets_per_profile": 32,
+    "frame_bytes": 149140,
+    "official_header_vectors": 22,
+    "pass": true,
+    "payload_bytes": 136273
+  },
+  "tools": {
+    "verilator": "Verilator 5.052 2026-09-05 rev v5.052",
+    "yosys": "Yosys 0.69+post (git sha1 v0.69, Release, GNU /nix/store/j1938gsbvbhkyz4kbmvjk56r479mkw3s-gcc-wrapper-16.2.0/bin/g++ 16.2.0)",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
+    "cxx": "g++ (GCC) 16.2.0\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+  },
+  "mutations": [
+    {
+      "kind": "payload",
+      "pass": true,
+      "exit_code": 1,
+      "expected_failure": "frame byte mismatch",
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/mutated-payload.log"
+    },
+    {
+      "kind": "metadata",
+      "pass": true,
+      "exit_code": 1,
+      "expected_failure": "output metadata mismatch",
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/mutated-metadata.log"
+    },
+    {
+      "kind": "checksum",
+      "pass": true,
+      "exit_code": 1,
+      "expected_failure": "frame byte mismatch",
+      "log": "/home/user/Projects/quanta/tunnel/target/fpga-strict-cpp/net-tx-20261008-v3/fixtures/mutated-checksum.log"
+    }
+  ],
+  "synthesis": {
+    "pass": true,
+    "ram": {
+      "SIZE": 5888,
+      "WIDTH": 8,
+      "RD_PORTS": 1,
+      "WR_PORTS": 1,
+      "RD_CLK_ENABLE": 1,
+      "WR_CLK_ENABLE": 1
+    },
+    "xc7_primitives": {
+      "LUT2": 166,
+      "LUT4": 173,
+      "LUT3": 128,
+      "LUT5": 337,
+      "LUT6": 120,
+      "INV": 50,
+      "CARRY4": 111,
+      "BUFG": 1,
+      "FDRE": 494,
+      "FDSE": 2,
+      "OBUF": 302,
+      "IBUF": 380,
+      "RAMB18E1": 3,
+      "RAM32M": 95
+    },
+    "routed": false
+  },
+  "fixtures_sha256": {
+    "composition.txt": "4c662e517105357d14045c31c2a9166d5eadc911126acf0926013d362de9e9c8",
+    "manifest.json": "9730635047903adc891240a7f017d6609440cab35531ee34bdf8767a3ac12e9c",
+    "mutated-checksum.txt": "15f792c76dcc187627d8c43ac9f8b75596c38cbf834d27ce1f66a65b9ac46c9d",
+    "mutated-metadata.txt": "63de8d35848096ce97a1a120e4974caff14af3cdc6dfd54eaf653b681e208e3f",
+    "mutated-payload.txt": "72ed085da3fcecf8060177086ead17e64afd964383650bbb4eb636fa27ed48b2",
+    "trace.txt": "c8e72bd82c7f9365a30d3dd221db72ec0318949e1dbf629fa0865ca7f6b966e4"
+  },
+  "totals": {
+    "scenarios": 1812,
+    "frames": 2838,
+    "bytes": 1241448,
+    "frame_bytes": 159744,
+    "payload_bytes": 151680,
+    "diagnostics": 54,
+    "config_errors": 78,
+    "samples": 49536
+  },
+  "inputs_frozen": true,
+  "finished_utc": "2026-10-08T17:50:53.459383+00:00"
+}

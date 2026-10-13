@@ -1,0 +1,1 @@
+PASS composition channels=2 stalls=0 paced=0 frames=32 frame_bytes=2432 payload_bytes=1088 samples=192 source_backpressure_cycles=1891 maximum_lateness_cycles=0 cycles=2542
