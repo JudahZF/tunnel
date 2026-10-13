@@ -935,8 +935,9 @@ impl ClockMachine {
             return;
         }
         // The offset rate is known only while the servo tracks the parent:
-        // locked, or in the host class locked since the last clear of the
-        // servo windows; and not while a time jump fills the window.
+        // locked, or in the host class LOCK_COUNT Syncs in a row within bound
+        // A since the last clear of the servo windows, also before a lock;
+        // and not while a time jump fills the window.
         let tracks = self.state == ClockState::Locked || self.servo.tracks();
         let rate = (tracks && self.over_count == 0).then(|| self.servo.offset_rate());
         let parent_port = self

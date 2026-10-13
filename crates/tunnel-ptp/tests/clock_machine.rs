@@ -1046,6 +1046,43 @@ fn host_follower_relocks_on_a_settled_floor_after_holdover() {
     }
 }
 
+/// [TIME-54], R7-2: from 200 s for 15 s each Sync and its `Follow_Up` wait
+/// 300 µs more, with under 10 µs of jitter; the path is otherwise quiet. The
+/// rise restarts the delay window. Before, the quiet restarted floor
+/// qualified after 8 measurements in a row within 10 µs of it, and every
+/// seed was Locked beyond bound A until the episode ended, up to 254 µs. A
+/// restarted floor now settles only by count, which outlasts the episode.
+#[test]
+fn host_follower_does_not_lock_on_a_short_quiet_rise() {
+    for seed in 1..=4 {
+        let (samples, states, steps) = host_follower_from_200_s(
+            move |message, now| {
+                let sync = matches!(
+                    message.message_type(),
+                    MessageType::Sync | MessageType::FollowUp
+                );
+                let episode = sync && (200 * SECOND..215 * SECOND).contains(&now);
+                Some(if episode {
+                    300_000 + sync_noise(message, seed) % 10_000
+                } else {
+                    0
+                })
+            },
+            300 * SECOND,
+        );
+        let (worst, false_lock) = worst_and_false_lock(&samples, HOST_BOUND_A);
+        assert!(
+            false_lock == 0
+                && steps == 0
+                && samples[600..]
+                    .iter()
+                    .all(|(_, state)| *state == ClockState::Locked),
+            "seed {seed}: {false_lock} samples Locked beyond bound A, worst offset {worst} ns, \
+             {steps} steps, states {states:?}"
+        );
+    }
+}
+
 /// [TIME-54], [AB-19], R5-2: from 200 s Sync and `Follow_Up` arrive on one
 /// path at a time, alternating every 500 ms, under R5's noise on the
 /// Syncs. Each change of parent port clears the windows, and they never

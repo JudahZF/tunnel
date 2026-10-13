@@ -589,11 +589,14 @@ const RISE_RUN: usize = 48;
 /// window, of 128 up to 54 µs.
 const FLOOR_SETTLE: usize = 128;
 
-/// Host class: a new floor also qualifies once [`OFFSET_WINDOW`] trusted
-/// measurements in a row are at most this far from it: the path has
-/// little jitter, so a few measurements find the floor. A floor that fell
-/// by more starts the run again. In the B4b model a measurement is this
-/// close to the floor about once in a thousand.
+/// Host class: a floor that an empty window builds also qualifies once
+/// [`OFFSET_WINDOW`] trusted measurements in a row are at most this far
+/// from it: the path has little jitter, so a few measurements find the
+/// floor. A floor that fell by more starts the run again. In the B4b model
+/// a measurement is this close to the floor about once in a thousand. A
+/// floor that restarted after a rise does not take this path: a quiet
+/// one-sided delay of 15 to 20 s then qualified in 1 to 2 s, and the
+/// follower reported Locked up to 260 µs off (R7-2).
 const FLOOR_TIGHT: i128 = 10_000;
 
 /// Host class: the longest that the window keeps a measurement, also when
@@ -613,8 +616,9 @@ const DELAY_AGE: Duration = Duration::from_secs(200);
 /// knows the rate of the offset and no time jump is in the servo window,
 /// the caller moves t4 − t3 back to the time of t2 with
 /// [`Servo::offset_rate`] and marks the measurement trusted: while the
-/// follower is locked, and in the host class also after it left the locked
-/// state without a clear of the servo windows ([`Servo::tracks`]). Only
+/// follower is locked, and in the host class while the servo tracks the
+/// rate ([`Servo::tracks`]: [`LOCK_COUNT`] Syncs in a row within bound A
+/// since the servo windows were last cleared, also before a lock). Only
 /// those enter the window: an error on either side would stay in the
 /// minimum for the whole window. Until the first one, the estimate is the
 /// median of the last [`OFFSET_WINDOW`] measurements: steady through
@@ -675,10 +679,11 @@ const DELAY_AGE: Duration = Duration::from_secs(200);
 ///   timing: at the start, after a clear, and after [`DELAY_AGE`] removed
 ///   every measurement (R5-1). A new floor, restarted or built from an
 ///   empty window, qualifies once [`FLOOR_SETTLE`] trusted measurements set
-///   it, or [`OFFSET_WINDOW`] in a row within [`FLOOR_TIGHT`] of it. The
-///   smallest of a few sits far above the floor under jitter, and the
-///   follower then moved up to 563 µs behind the master while it reported
-///   locked (B4b model, first lock).
+///   it; one built from an empty window also once [`OFFSET_WINDOW`] in a
+///   row lie within [`FLOOR_TIGHT`] of it. The smallest of a few sits far
+///   above the floor under jitter, and the follower then moved up to
+///   563 µs behind the master while it reported locked (B4b model, first
+///   lock).
 /// - The clock machine clears the filter when the clock steps and when the
 ///   follower enters holdover.
 #[derive(Clone, Copy, Debug, Default)]
@@ -721,6 +726,9 @@ struct Floor {
     /// The last trusted measurements in a row within [`FLOOR_TIGHT`] of the
     /// floor.
     tight: usize,
+    /// The floor restarted after a rise, so it settles only by
+    /// [`FLOOR_SETTLE`].
+    restarted: bool,
 }
 
 /// Trusted measurements that do not confirm the floor.
@@ -824,6 +832,7 @@ impl DelayFilter {
             None => {
                 check.unsettled = FLOOR_SETTLE - 1;
                 check.tight = 1;
+                check.restarted = false;
             }
             Some(floor) if delay < floor - FLOOR_TIGHT => check.tight = 1,
             Some(floor) if delay <= floor + FLOOR_TIGHT => {
@@ -831,7 +840,7 @@ impl DelayFilter {
             }
             Some(_) => check.tight = 0,
         }
-        if check.tight >= OFFSET_WINDOW {
+        if check.tight >= OFFSET_WINDOW && !check.restarted {
             check.unsettled = 0;
         }
         let Some(floor) = smallest.filter(|floor| delay > floor + FLOOR_SLACK) else {
@@ -839,6 +848,7 @@ impl DelayFilter {
                 confirmed: now,
                 unsettled: self.floor.unsettled,
                 tight: self.floor.tight,
+                restarted: self.floor.restarted,
                 ..Floor::default()
             };
             return false;
@@ -872,6 +882,7 @@ impl DelayFilter {
         self.floor = Floor {
             confirmed: now,
             unsettled: FLOOR_SETTLE.saturating_sub(run.count),
+            restarted: true,
             ..Floor::default()
         };
         true
