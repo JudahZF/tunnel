@@ -1,0 +1,662 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Tue Oct 13 13:54:12 2026
+| Host         : devbox running 64-bit unknown
+| Command      : report_timing -to [get_ports {{rgmii_b_txd[*]} rgmii_b_tx_ctl}] -delay_type min_max -max_paths 10 -nworst 1 -file fpga/mac/.build/q2-final2/xc7z020clg400-2/recommended/rgmii-b-tx.rpt
+| Design       : tunnel_mac_timing_top
+| Device       : 7z020-clg400
+| Speed File   : -2  PRODUCTION 1.12 2019-11-22
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             0.129ns  (required time - arrival time)
+  Source:                 port_b/mac/tx_io/lane[2].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[2]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Max at Slow Process Corner
+  Requirement:            4.000ns  (rgmii_b_txc rise@8.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.384ns  (logic 2.383ns (99.958%)  route 0.001ns (0.042%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           3.500ns
+  Clock Path Skew:        2.123ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.602ns = ( 8.602 - 8.000 ) 
+    Source Clock Delay      (SCD):    -0.969ns = ( 3.031 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+  Clock Uncertainty:      0.109ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.206ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608     3.031    port_b/mac/tx_io/clk
+    OLOGIC_X1Y95         ODDR                                         f  port_b/mac/tx_io/lane[2].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y95         ODDR (Prop_oddr_C_Q)         0.418     3.449 r  port_b/mac/tx_io/lane[2].launch/Q
+                         net (fo=1, routed)           0.001     3.450    rgmii_b_txd_OBUF[2]
+    U12                  OBUF (Prop_obuf_I_O)         1.965     5.415 r  rgmii_b_txd_OBUF[2]_inst/O
+                         net (fo=0)                   0.000     5.415    rgmii_b_txd[2]
+    U12                                                               r  rgmii_b_txd[2] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc rise edge)
+                                                      8.000     8.000 f  
+    N18                                               0.000     8.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     8.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     8.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     9.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242     3.510 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     4.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     5.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.397     6.438    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.363     6.801 r  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     6.802    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.800     8.602 r  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     8.602    rgmii_b_txc
+    T11                                                               r  rgmii_b_txc (OUT)
+                         clock pessimism              0.552     9.154    
+                         clock uncertainty           -0.109     9.045    
+                         output delay                -3.500     5.545    
+  -------------------------------------------------------------------
+                         required time                          5.545    
+                         arrival time                          -5.415    
+  -------------------------------------------------------------------
+                         slack                                  0.129    
+
+Slack (MET) :             0.136ns  (required time - arrival time)
+  Source:                 port_b/mac/tx_io/lane[1].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[1]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Max at Slow Process Corner
+  Requirement:            4.000ns  (rgmii_b_txc rise@8.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.378ns  (logic 2.377ns (99.958%)  route 0.001ns (0.042%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           3.500ns
+  Clock Path Skew:        2.123ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.602ns = ( 8.602 - 8.000 ) 
+    Source Clock Delay      (SCD):    -0.969ns = ( 3.031 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+  Clock Uncertainty:      0.109ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.206ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608     3.031    port_b/mac/tx_io/clk
+    OLOGIC_X1Y96         ODDR                                         f  port_b/mac/tx_io/lane[1].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y96         ODDR (Prop_oddr_C_Q)         0.418     3.449 r  port_b/mac/tx_io/lane[1].launch/Q
+                         net (fo=1, routed)           0.001     3.450    rgmii_b_txd_OBUF[1]
+    T12                  OBUF (Prop_obuf_I_O)         1.959     5.409 r  rgmii_b_txd_OBUF[1]_inst/O
+                         net (fo=0)                   0.000     5.409    rgmii_b_txd[1]
+    T12                                                               r  rgmii_b_txd[1] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc rise edge)
+                                                      8.000     8.000 f  
+    N18                                               0.000     8.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     8.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     8.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     9.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242     3.510 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     4.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     5.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.397     6.438    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.363     6.801 r  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     6.802    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.800     8.602 r  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     8.602    rgmii_b_txc
+    T11                                                               r  rgmii_b_txc (OUT)
+                         clock pessimism              0.552     9.154    
+                         clock uncertainty           -0.109     9.045    
+                         output delay                -3.500     5.545    
+  -------------------------------------------------------------------
+                         required time                          5.545    
+                         arrival time                          -5.409    
+  -------------------------------------------------------------------
+                         slack                                  0.136    
+
+Slack (MET) :             0.156ns  (required time - arrival time)
+  Source:                 port_b/mac/tx_io/lane[3].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[3]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Max at Slow Process Corner
+  Requirement:            4.000ns  (rgmii_b_txc rise@8.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.360ns  (logic 2.359ns (99.958%)  route 0.001ns (0.042%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           3.500ns
+  Clock Path Skew:        2.125ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.602ns = ( 8.602 - 8.000 ) 
+    Source Clock Delay      (SCD):    -0.971ns = ( 3.029 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+  Clock Uncertainty:      0.109ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.206ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.606     3.029    port_b/mac/tx_io/clk
+    OLOGIC_X1Y92         ODDR                                         f  port_b/mac/tx_io/lane[3].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y92         ODDR (Prop_oddr_C_Q)         0.418     3.447 r  port_b/mac/tx_io/lane[3].launch/Q
+                         net (fo=1, routed)           0.001     3.448    rgmii_b_txd_OBUF[3]
+    V12                  OBUF (Prop_obuf_I_O)         1.941     5.389 r  rgmii_b_txd_OBUF[3]_inst/O
+                         net (fo=0)                   0.000     5.389    rgmii_b_txd[3]
+    V12                                                               r  rgmii_b_txd[3] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc rise edge)
+                                                      8.000     8.000 f  
+    N18                                               0.000     8.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     8.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     8.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     9.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242     3.510 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     4.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     5.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.397     6.438    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.363     6.801 r  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     6.802    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.800     8.602 r  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     8.602    rgmii_b_txc
+    T11                                                               r  rgmii_b_txc (OUT)
+                         clock pessimism              0.552     9.154    
+                         clock uncertainty           -0.109     9.045    
+                         output delay                -3.500     5.545    
+  -------------------------------------------------------------------
+                         required time                          5.545    
+                         arrival time                          -5.389    
+  -------------------------------------------------------------------
+                         slack                                  0.156    
+
+Slack (MET) :             0.157ns  (required time - arrival time)
+  Source:                 port_b/mac/tx_io/lane[0].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[0]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Max at Slow Process Corner
+  Requirement:            4.000ns  (rgmii_b_txc rise@8.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.357ns  (logic 2.356ns (99.958%)  route 0.001ns (0.042%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           3.500ns
+  Clock Path Skew:        2.123ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.602ns = ( 8.602 - 8.000 ) 
+    Source Clock Delay      (SCD):    -0.969ns = ( 3.031 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+  Clock Uncertainty:      0.109ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.206ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608     3.031    port_b/mac/tx_io/clk
+    OLOGIC_X1Y97         ODDR                                         f  port_b/mac/tx_io/lane[0].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y97         ODDR (Prop_oddr_C_Q)         0.418     3.449 r  port_b/mac/tx_io/lane[0].launch/Q
+                         net (fo=1, routed)           0.001     3.450    rgmii_b_txd_OBUF[0]
+    T10                  OBUF (Prop_obuf_I_O)         1.938     5.388 r  rgmii_b_txd_OBUF[0]_inst/O
+                         net (fo=0)                   0.000     5.388    rgmii_b_txd[0]
+    T10                                                               r  rgmii_b_txd[0] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc rise edge)
+                                                      8.000     8.000 f  
+    N18                                               0.000     8.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     8.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     8.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     9.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242     3.510 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     4.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     5.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.397     6.438    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.363     6.801 r  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     6.802    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.800     8.602 r  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     8.602    rgmii_b_txc
+    T11                                                               r  rgmii_b_txc (OUT)
+                         clock pessimism              0.552     9.154    
+                         clock uncertainty           -0.109     9.045    
+                         output delay                -3.500     5.545    
+  -------------------------------------------------------------------
+                         required time                          5.545    
+                         arrival time                          -5.388    
+  -------------------------------------------------------------------
+                         slack                                  0.157    
+
+Slack (MET) :             0.171ns  (required time - arrival time)
+  Source:                 port_b/mac/tx_io/lane[4].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_tx_ctl
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Max at Slow Process Corner
+  Requirement:            4.000ns  (rgmii_b_txc rise@8.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.345ns  (logic 2.344ns (99.957%)  route 0.001ns (0.043%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           3.500ns
+  Clock Path Skew:        2.125ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.602ns = ( 8.602 - 8.000 ) 
+    Source Clock Delay      (SCD):    -0.971ns = ( 3.029 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+  Clock Uncertainty:      0.109ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.206ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.606     3.029    port_b/mac/tx_io/clk
+    OLOGIC_X1Y91         ODDR                                         f  port_b/mac/tx_io/lane[4].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y91         ODDR (Prop_oddr_C_Q)         0.418     3.447 r  port_b/mac/tx_io/lane[4].launch/Q
+                         net (fo=1, routed)           0.001     3.448    rgmii_b_tx_ctl_OBUF
+    W13                  OBUF (Prop_obuf_I_O)         1.926     5.374 r  rgmii_b_tx_ctl_OBUF_inst/O
+                         net (fo=0)                   0.000     5.374    rgmii_b_tx_ctl
+    W13                                                               r  rgmii_b_tx_ctl (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc rise edge)
+                                                      8.000     8.000 f  
+    N18                                               0.000     8.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     8.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     8.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     9.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242     3.510 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     4.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     5.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.397     6.438    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.363     6.801 r  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     6.802    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.800     8.602 r  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     8.602    rgmii_b_txc
+    T11                                                               r  rgmii_b_txc (OUT)
+                         clock pessimism              0.552     9.154    
+                         clock uncertainty           -0.109     9.045    
+                         output delay                -3.500     5.545    
+  -------------------------------------------------------------------
+                         required time                          5.545    
+                         arrival time                          -5.374    
+  -------------------------------------------------------------------
+                         slack                                  0.171    
+
+Slack (MET) :             0.240ns  (arrival time - required time)
+  Source:                 port_b/mac/tx_io/lane[4].launch/C
+                            (rising edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_tx_ctl
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Min at Slow Process Corner
+  Requirement:            0.000ns  (rgmii_b_txc rise@0.000ns - clk0_raw rise@0.000ns)
+  Data Path Delay:        2.146ns  (logic 2.145ns (99.953%)  route 0.001ns (0.047%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           0.500ns
+  Clock Path Skew:        2.405ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.394ns
+    Source Clock Delay      (SCD):    -1.563ns
+    Clock Pessimism Removal (CPR):    0.552ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw rise edge)
+                                                      0.000     0.000 r  
+    N18                                               0.000     0.000 r  clk_25m (IN)
+                         net (fo=0)                   0.000     0.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     0.748 r  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     1.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242    -4.490 r  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454    -3.036    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077    -2.959 r  clk_buffer/O
+                         net (fo=13266, routed)       1.396    -1.563    port_b/mac/tx_io/clk
+    OLOGIC_X1Y91         ODDR                                         r  port_b/mac/tx_io/lane[4].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y91         ODDR (Prop_oddr_C_Q)         0.363    -1.200 r  port_b/mac/tx_io/lane[4].launch/Q
+                         net (fo=1, routed)           0.001    -1.199    rgmii_b_tx_ctl_OBUF
+    W13                  OBUF (Prop_obuf_I_O)         1.782     0.583 r  rgmii_b_tx_ctl_OBUF_inst/O
+                         net (fo=0)                   0.000     0.583    rgmii_b_tx_ctl
+    W13                                                               r  rgmii_b_tx_ctl (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc rise edge)
+                                                      0.000     0.000 f  
+    N18                                               0.000     0.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     0.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     0.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     1.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -4.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597    -2.662    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085    -2.577 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608    -0.969    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.418    -0.551 r  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001    -0.550    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.944     1.394 r  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     1.394    rgmii_b_txc
+    T11                                                               r  rgmii_b_txc (OUT)
+                         clock pessimism             -0.552     0.842    
+                         output delay                -0.500     0.342    
+  -------------------------------------------------------------------
+                         required time                         -0.342    
+                         arrival time                           0.583    
+  -------------------------------------------------------------------
+                         slack                                  0.240    
+
+Slack (MET) :             0.253ns  (arrival time - required time)
+  Source:                 port_b/mac/tx_io/lane[0].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[0]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Min at Slow Process Corner
+  Requirement:            0.000ns  (rgmii_b_txc fall@4.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.157ns  (logic 2.156ns (99.954%)  route 0.001ns (0.046%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           0.500ns
+  Clock Path Skew:        2.404ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.394ns = ( 5.394 - 4.000 ) 
+    Source Clock Delay      (SCD):    -1.562ns = ( 2.438 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     4.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     5.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242    -0.490 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     0.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     1.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.397     2.438    port_b/mac/tx_io/clk
+    OLOGIC_X1Y97         ODDR                                         f  port_b/mac/tx_io/lane[0].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y97         ODDR (Prop_oddr_C_Q)         0.363     2.801 r  port_b/mac/tx_io/lane[0].launch/Q
+                         net (fo=1, routed)           0.001     2.802    rgmii_b_txd_OBUF[0]
+    T10                  OBUF (Prop_obuf_I_O)         1.793     4.595 r  rgmii_b_txd_OBUF[0]_inst/O
+                         net (fo=0)                   0.000     4.595    rgmii_b_txd[0]
+    T10                                                               r  rgmii_b_txd[0] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608     3.031    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.418     3.449 f  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     3.450    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.944     5.394 f  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     5.394    rgmii_b_txc
+    T11                                                               f  rgmii_b_txc (OUT)
+                         clock pessimism             -0.552     4.842    
+                         output delay                -0.500     4.342    
+  -------------------------------------------------------------------
+                         required time                         -4.342    
+                         arrival time                           4.595    
+  -------------------------------------------------------------------
+                         slack                                  0.253    
+
+Slack (MET) :             0.255ns  (arrival time - required time)
+  Source:                 port_b/mac/tx_io/lane[3].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[3]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Min at Slow Process Corner
+  Requirement:            0.000ns  (rgmii_b_txc fall@4.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.160ns  (logic 2.159ns (99.954%)  route 0.001ns (0.046%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           0.500ns
+  Clock Path Skew:        2.405ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.394ns = ( 5.394 - 4.000 ) 
+    Source Clock Delay      (SCD):    -1.563ns = ( 2.437 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     4.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     5.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242    -0.490 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     0.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     1.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.396     2.437    port_b/mac/tx_io/clk
+    OLOGIC_X1Y92         ODDR                                         f  port_b/mac/tx_io/lane[3].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y92         ODDR (Prop_oddr_C_Q)         0.363     2.800 r  port_b/mac/tx_io/lane[3].launch/Q
+                         net (fo=1, routed)           0.001     2.801    rgmii_b_txd_OBUF[3]
+    V12                  OBUF (Prop_obuf_I_O)         1.796     4.597 r  rgmii_b_txd_OBUF[3]_inst/O
+                         net (fo=0)                   0.000     4.597    rgmii_b_txd[3]
+    V12                                                               r  rgmii_b_txd[3] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608     3.031    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.418     3.449 f  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     3.450    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.944     5.394 f  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     5.394    rgmii_b_txc
+    T11                                                               f  rgmii_b_txc (OUT)
+                         clock pessimism             -0.552     4.842    
+                         output delay                -0.500     4.342    
+  -------------------------------------------------------------------
+                         required time                         -4.342    
+                         arrival time                           4.597    
+  -------------------------------------------------------------------
+                         slack                                  0.255    
+
+Slack (MET) :             0.274ns  (arrival time - required time)
+  Source:                 port_b/mac/tx_io/lane[1].launch/C
+                            (rising edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[1]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Min at Slow Process Corner
+  Requirement:            0.000ns  (rgmii_b_txc rise@0.000ns - clk0_raw rise@0.000ns)
+  Data Path Delay:        2.178ns  (logic 2.177ns (99.954%)  route 0.001ns (0.046%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           0.500ns
+  Clock Path Skew:        2.404ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.394ns
+    Source Clock Delay      (SCD):    -1.562ns
+    Clock Pessimism Removal (CPR):    0.552ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw rise edge)
+                                                      0.000     0.000 r  
+    N18                                               0.000     0.000 r  clk_25m (IN)
+                         net (fo=0)                   0.000     0.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     0.748 r  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     1.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242    -4.490 r  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454    -3.036    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077    -2.959 r  clk_buffer/O
+                         net (fo=13266, routed)       1.397    -1.562    port_b/mac/tx_io/clk
+    OLOGIC_X1Y96         ODDR                                         r  port_b/mac/tx_io/lane[1].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y96         ODDR (Prop_oddr_C_Q)         0.363    -1.199 r  port_b/mac/tx_io/lane[1].launch/Q
+                         net (fo=1, routed)           0.001    -1.198    rgmii_b_txd_OBUF[1]
+    T12                  OBUF (Prop_obuf_I_O)         1.814     0.616 r  rgmii_b_txd_OBUF[1]_inst/O
+                         net (fo=0)                   0.000     0.616    rgmii_b_txd[1]
+    T12                                                               r  rgmii_b_txd[1] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc rise edge)
+                                                      0.000     0.000 f  
+    N18                                               0.000     0.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     0.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     0.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     1.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -4.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597    -2.662    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085    -2.577 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608    -0.969    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.418    -0.551 r  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001    -0.550    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.944     1.394 r  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     1.394    rgmii_b_txc
+    T11                                                               r  rgmii_b_txc (OUT)
+                         clock pessimism             -0.552     0.842    
+                         output delay                -0.500     0.342    
+  -------------------------------------------------------------------
+                         required time                         -0.342    
+                         arrival time                           0.616    
+  -------------------------------------------------------------------
+                         slack                                  0.274    
+
+Slack (MET) :             0.280ns  (arrival time - required time)
+  Source:                 port_b/mac/tx_io/lane[2].launch/C
+                            (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            rgmii_b_txd[2]
+                            (output port clocked by rgmii_b_txc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_txc
+  Path Type:              Min at Slow Process Corner
+  Requirement:            0.000ns  (rgmii_b_txc fall@4.000ns - clk0_raw fall@4.000ns)
+  Data Path Delay:        2.185ns  (logic 2.184ns (99.954%)  route 0.001ns (0.046%))
+  Logic Levels:           1  (OBUF=1)
+  Output Delay:           0.500ns
+  Clock Path Skew:        2.404ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.394ns = ( 5.394 - 4.000 ) 
+    Source Clock Delay      (SCD):    -1.562ns = ( 2.438 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    0.552ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk0_raw fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.748     4.748 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.004     5.751    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.242    -0.490 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.454     0.964    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     1.041 f  clk_buffer/O
+                         net (fo=13266, routed)       1.397     2.438    port_b/mac/tx_io/clk
+    OLOGIC_X1Y95         ODDR                                         f  port_b/mac/tx_io/lane[2].launch/C
+  -------------------------------------------------------------------    -------------------
+    OLOGIC_X1Y95         ODDR (Prop_oddr_C_Q)         0.363     2.801 r  port_b/mac/tx_io/lane[2].launch/Q
+                         net (fo=1, routed)           0.001     2.802    rgmii_b_txd_OBUF[2]
+    U12                  OBUF (Prop_obuf_I_O)         1.821     4.622 r  rgmii_b_txd_OBUF[2]_inst/O
+                         net (fo=0)                   0.000     4.622    rgmii_b_txd[2]
+    U12                                                               r  rgmii_b_txd[2] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_txc fall edge)
+                                                      4.000     4.000 f  
+    N18                                               0.000     4.000 f  clk_25m (IN)
+                         net (fo=0)                   0.000     4.000    clk_25m
+    N18                  IBUF (Prop_ibuf_I_O)         0.878     4.878 f  clk_25m_IBUF_inst/O
+                         net (fo=1, routed)           1.110     5.988    clk_25m_IBUF
+    MMCME2_ADV_X1Y1      MMCME2_ADV (Prop_mmcme2_adv_CLKIN1_CLKOUT0)
+                                                     -6.247    -0.259 f  clocks/CLKOUT0
+                         net (fo=1, routed)           1.597     1.338    clk0_raw
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.423 f  clk_buffer/O
+                         net (fo=13266, routed)       1.608     3.031    port_b/mac/tx_io/clk
+    OLOGIC_X1Y98         ODDR (Prop_oddr_C_Q)         0.418     3.449 f  port_b/mac/tx_io/forward/Q
+                         net (fo=1, routed)           0.001     3.450    rgmii_b_txc_OBUF
+    T11                  OBUF (Prop_obuf_I_O)         1.944     5.394 f  rgmii_b_txc_OBUF_inst/O
+                         net (fo=0)                   0.000     5.394    rgmii_b_txc
+    T11                                                               f  rgmii_b_txc (OUT)
+                         clock pessimism             -0.552     4.842    
+                         output delay                -0.500     4.342    
+  -------------------------------------------------------------------
+                         required time                         -4.342    
+                         arrival time                           4.622    
+  -------------------------------------------------------------------
+                         slack                                  0.280    
+
+
+
+

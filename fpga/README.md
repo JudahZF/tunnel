@@ -59,9 +59,9 @@ nix develop --command bash fpga/board/tests/run.sh all
 
 For packaged IP, block-design validation and routed reference timing, add
 `--vivado /path/to/Vivado/bin/vivado --part YOUR_COMPLETE_PART --period-ns 40`.
-This also routes the RGMII MAC + disciplined clock harness at 125 MHz on
-`xc7z020clg400-1` and `-2` (`--mac-part` selects other parts). Every Vivado
-call takes `/tmp/quanta-vivado.lock`.
+This also routes the two-port RGMII MAC + disciplined clock harness on the
+Qubit 2 pin plan at 125 MHz on `xc7z020clg400-2` (`--mac-part` selects other
+parts). Every Vivado call takes `/tmp/quanta-vivado.lock`.
 `tools/implement_ooc.tcl` also accepts a fourth CHANNELS argument for a separate
 C128 reference route. Its virtual I/O budgets are input 2..5 ns and output
 0..5 ns. A bounded post-route physical optimisation pass runs if needed.

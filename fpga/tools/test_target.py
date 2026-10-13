@@ -18,7 +18,7 @@ from types import ModuleType
 ROOT = Path(__file__).resolve().parents[2]
 # Shared by every agent that runs Vivado on this machine.
 VIVADO_LOCK = "/tmp/quanta-vivado.lock"
-MAC_PARTS = ("xc7z020clg400-1", "xc7z020clg400-2")
+MAC_PARTS = ("xc7z020clg400-2",)  # Qubit 2 plan: speed grade -2 or faster
 
 
 def main() -> int:
@@ -29,7 +29,8 @@ def main() -> int:
     parser.add_argument("--part", help="explicit reference part for --vivado; does not select a board")
     parser.add_argument("--period-ns", type=float, default=40.0)
     parser.add_argument("--mac-part", action="append",
-                        help=f"part for the RGMII MAC timing harness with --vivado (default: {', '.join(MAC_PARTS)})")
+                        help=f"Qubit 2 pin-plan part for the RGMII MAC harness with --vivado "
+                             f"(default: {', '.join(MAC_PARTS)})")
     parser.add_argument("--board-build", type=Path, nargs=2, action="append", default=[],
                         metavar=("HARDWARE", "IMAGE"),
                         help="also verify a matching Zybo hardware/image pair; repeat for both targets")
@@ -302,17 +303,21 @@ def main() -> int:
                 run(name, ["flock", VIVADO_LOCK, vivado, "-mode", "batch", "-nojournal",
                            "-log", str(logs / f"{name}-vivado.log"),
                            "-source", str(ROOT / script), "-tclargs", *parameters], vivado_env, vivado_work)
-            # The MAC runner takes the same lock per part and limits Vivado to 4 threads.
+            # The MAC runner takes the same lock per run and limits Vivado to 4 threads.
+            # It routes the Qubit 2 pin plan; only its recommended PHY mode must pass.
             mac_parts = args.mac_part or list(MAC_PARTS)
             run("vivado-mac-timing", [sys.executable, "fpga/mac/vivado/run.py", "--vivado", vivado,
                                       "--output", str(output / "mac-timing"),
                                       *[argument for part in mac_parts for argument in ("--part", part)]],
                 vivado_env)
             mac_timing = json.loads((output / "mac-timing/summary.json").read_text())
-            for part in mac_parts:
-                slack = mac_timing["parts"][part]["result"]["slack_ns"]
-                if mac_timing["parts"][part]["exit_code"] or slack["wns"] < 0 or slack["whs"] < 0:
-                    raise RuntimeError(f"RGMII MAC harness failed timing on {part}")
+            required_runs = [run_ for run_ in mac_timing["runs"] if run_["required"]]
+            if sorted(run_["part"] for run_ in required_runs) != sorted(mac_parts):
+                raise RuntimeError("RGMII MAC harness did not route every requested part")
+            for run_ in required_runs:
+                slack = run_["result"]["slack_ns"]
+                if run_["exit_code"] or slack["wns"] < 0 or slack["whs"] < 0:
+                    raise RuntimeError(f"RGMII MAC harness failed timing on {run_['part']}")
             evidence["mac_timing"] = mac_timing
             components = list((output / "vivado-ip").rglob("component.xml"))
             if len(components) != 1:

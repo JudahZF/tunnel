@@ -8,26 +8,49 @@
     "fpga/clock/rtl/tunnel_timestamp_queue.sv": "1ae6e72b67ef4d7380f5e1902cf8cc0ef5b3630acefa89125ba49ee60a52d6e6",
     "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea"
   },
-  "counts": {
-    "scenarios": 17,
-    "rx_frames": 535,
-    "ps_frames": 449,
-    "ps_bytes": 177758,
-    "tx_frames": 144,
-    "tx_bytes": 74433,
-    "rx_timestamps": 112,
-    "tx_timestamps": 18,
-    "media_payloads": 68,
-    "ts_drops": 5,
-    "counter_checks": 41,
-    "cycles": 508575,
-    "rx_symbols": 417589,
-    "rx_min_fs": -3972963,
-    "rx_max_fs": 3956622,
-    "tx_min_fs": -2000,
-    "tx_max_fs": 0,
-    "rx_second_borrows": 8,
-    "tx_second_carries": 4
+  "runs": {
+    "txc_shift_2ns": {
+      "scenarios": 17,
+      "rx_frames": 535,
+      "ps_frames": 449,
+      "ps_bytes": 177758,
+      "tx_frames": 144,
+      "tx_bytes": 74433,
+      "rx_timestamps": 112,
+      "tx_timestamps": 18,
+      "media_payloads": 68,
+      "ts_drops": 5,
+      "counter_checks": 41,
+      "cycles": 508575,
+      "rx_symbols": 417589,
+      "rx_min_fs": -3972963,
+      "rx_max_fs": 3956622,
+      "tx_min_fs": -2000,
+      "tx_max_fs": 0,
+      "rx_second_borrows": 8,
+      "tx_second_carries": 4
+    },
+    "txc_shift_0ns": {
+      "scenarios": 17,
+      "rx_frames": 535,
+      "ps_frames": 449,
+      "ps_bytes": 177758,
+      "tx_frames": 144,
+      "tx_bytes": 74433,
+      "rx_timestamps": 112,
+      "tx_timestamps": 18,
+      "media_payloads": 68,
+      "ts_drops": 5,
+      "counter_checks": 41,
+      "cycles": 508575,
+      "rx_symbols": 417589,
+      "rx_min_fs": -3972963,
+      "rx_max_fs": 3956622,
+      "tx_min_fs": -1600,
+      "tx_max_fs": 0,
+      "rx_second_borrows": 8,
+      "tx_second_carries": 4
+    }
   },
   "expected": {
     "scenarios": 17,
@@ -93,7 +116,7 @@
     "verilator": "Verilator 5.052 2026-09-05 rev v5.052"
   },
   "sources_sha256": {
-    "fpga/mac/tests/run.py": "5e02fbe8ce4e5e87e76c61aeda3778316d9a8abce986b510d135a9bb34d8fbb7",
+    "fpga/mac/tests/run.py": "2becad47fa7f6f73d137c0b4e5656af54ab674c3179436ba930a8c938ae9340d",
     "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea",
     "fpga/mac/rtl/tunnel_mac.sv": "a4714b7f037e0e2845d29072a28df8b10609a75a6a428cfc6be5f197a8311f78",
     "fpga/mac/rtl/tunnel_mac_cdc_fifo.sv": "b6bacf0e7c3dcf27a14d6805328d978ce978e6ad1291da887d6159a5d24a5293",
@@ -110,8 +133,8 @@
     "fpga/net/rtl/tunnel_net_rx.sv": "0847fed10745e907a94382ea5d136af1a348afcbe88928555e2aa668fde0862d",
     "fpga/net_tx/rtl/tunnel_net_tx.sv": "1d9bc6e840cc2b6a40f2b48a62553e746bd3524760dfd5ef3bd6e929e1b5596a",
     "fpga/mac/tests/xilinx_models.sv": "24fb3b8e1c95e4c0d94e6641dbebf86451676bd5e8d4c3d2f5f801105fc16b69",
-    "fpga/mac/tests/tunnel_mac_test.sv": "1fea301aed9af6822655d2e5f377831e482d437ed40953c53fe78f743d9e5010",
-    "fpga/mac/tests/mac_tb.cpp": "e15f36475ac7eab9f42ffcfaa551981e52bb7b35ae34deaee74e72f41732af09"
+    "fpga/mac/tests/tunnel_mac_test.sv": "3457c8b7fa4732f82e8dd79ed86d4b7643b9d5155fc13f59e9d91b09585f4692",
+    "fpga/mac/tests/mac_tb.cpp": "98abc68d57cf38317ad422f2dce4e60c575b0e8f9b5d1db6753bac6385393aff"
   },
   "limits": [
     "Zero-delay primitive models: I/O timing is covered by vivado/, not here.",

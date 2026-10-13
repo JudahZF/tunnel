@@ -1,0 +1,632 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Tue Oct 13 13:52:08 2026
+| Host         : devbox running 64-bit unknown
+| Command      : report_timing -from [get_ports {{rgmii_b_rxd[*]} rgmii_b_rx_ctl}] -delay_type min_max -max_paths 10 -nworst 1 -file fpga/mac/.build/q2-final2/xc7z020clg400-2/no-phy-delay/rgmii-b-rx.rpt
+| Design       : tunnel_mac_timing_top
+| Device       : 7z020-clg400
+| Speed File   : -2  PRODUCTION 1.12 2019-11-22
+| Design State : Routed
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             0.461ns  (required time - arrival time)
+  Source:                 rgmii_b_rxd[2]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[2].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Setup (Max at Fast Process Corner)
+  Requirement:            0.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch rise@0.000ns)
+  Data Path Delay:        0.808ns  (logic 0.808ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            0.500ns
+  Clock Path Skew:        1.796ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.796ns = ( 9.796 - 8.000 ) 
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Timing Exception:       MultiCycle Path   Setup -end   0
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch rise edge)
+                                                      0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.500     0.500    
+    W14                                               0.000     0.500 r  rgmii_b_rxd[2] (IN)
+                         net (fo=0)                   0.000     0.500    rgmii_b_rxd[2]
+    W14                  IBUF (Prop_ibuf_I_O)         0.503     1.003 r  rgmii_b_rxd_IBUF[2]_inst/O
+                         net (fo=1, routed)           0.000     1.003    port_b/mac/rx_io/rgmii_rxd[2]
+    IDELAY_X1Y84         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.305     1.308 r  port_b/mac/rx_io/lane[2].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     1.308    port_b/mac/rx_io/delayed_2
+    ILOGIC_X1Y84         IDDR                                         r  port_b/mac/rx_io/lane[2].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.212     0.212 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.212    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.831     1.043 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.179     1.222    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       0.483     1.705 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.091     1.796    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y84         IDDR                                         r  port_b/mac/rx_io/lane[2].capture/C
+                         clock pessimism              0.000     1.796    
+                         clock uncertainty           -0.025     1.771    
+    ILOGIC_X1Y84         IDDR (Setup_iddr_C_D)       -0.002     1.769    port_b/mac/rx_io/lane[2].capture
+  -------------------------------------------------------------------
+                         required time                          1.769    
+                         arrival time                          -1.308    
+  -------------------------------------------------------------------
+                         slack                                  0.461    
+
+Slack (MET) :             0.472ns  (required time - arrival time)
+  Source:                 rgmii_b_rxd[3]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[3].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Setup (Max at Fast Process Corner)
+  Requirement:            0.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch rise@0.000ns)
+  Data Path Delay:        0.796ns  (logic 0.796ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            0.500ns
+  Clock Path Skew:        1.796ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.796ns = ( 9.796 - 8.000 ) 
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Timing Exception:       MultiCycle Path   Setup -end   0
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch rise edge)
+                                                      0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.500     0.500    
+    Y14                                               0.000     0.500 r  rgmii_b_rxd[3] (IN)
+                         net (fo=0)                   0.000     0.500    rgmii_b_rxd[3]
+    Y14                  IBUF (Prop_ibuf_I_O)         0.491     0.991 r  rgmii_b_rxd_IBUF[3]_inst/O
+                         net (fo=1, routed)           0.000     0.991    port_b/mac/rx_io/rgmii_rxd[3]
+    IDELAY_X1Y83         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.305     1.296 r  port_b/mac/rx_io/lane[3].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     1.296    port_b/mac/rx_io/delayed_3
+    ILOGIC_X1Y83         IDDR                                         r  port_b/mac/rx_io/lane[3].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.212     0.212 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.212    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.831     1.043 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.179     1.222    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       0.483     1.705 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.091     1.796    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y83         IDDR                                         r  port_b/mac/rx_io/lane[3].capture/C
+                         clock pessimism              0.000     1.796    
+                         clock uncertainty           -0.025     1.771    
+    ILOGIC_X1Y83         IDDR (Setup_iddr_C_D)       -0.002     1.769    port_b/mac/rx_io/lane[3].capture
+  -------------------------------------------------------------------
+                         required time                          1.769    
+                         arrival time                          -1.296    
+  -------------------------------------------------------------------
+                         slack                                  0.472    
+
+Slack (MET) :             0.495ns  (required time - arrival time)
+  Source:                 rgmii_b_rxd[0]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[0].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Setup (Max at Fast Process Corner)
+  Requirement:            0.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch rise@0.000ns)
+  Data Path Delay:        0.777ns  (logic 0.777ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            0.500ns
+  Clock Path Skew:        1.799ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.799ns = ( 9.799 - 8.000 ) 
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Timing Exception:       MultiCycle Path   Setup -end   0
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch rise edge)
+                                                      0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.500     0.500    
+    Y16                                               0.000     0.500 r  rgmii_b_rxd[0] (IN)
+                         net (fo=0)                   0.000     0.500    rgmii_b_rxd[0]
+    Y16                  IBUF (Prop_ibuf_I_O)         0.472     0.972 r  rgmii_b_rxd_IBUF[0]_inst/O
+                         net (fo=1, routed)           0.000     0.972    port_b/mac/rx_io/rgmii_rxd[0]
+    IDELAY_X1Y86         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.305     1.277 r  port_b/mac/rx_io/lane[0].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     1.277    port_b/mac/rx_io/delayed_0
+    ILOGIC_X1Y86         IDDR                                         r  port_b/mac/rx_io/lane[0].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.212     0.212 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.212    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.831     1.043 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.179     1.222    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       0.483     1.705 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.094     1.799    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y86         IDDR                                         r  port_b/mac/rx_io/lane[0].capture/C
+                         clock pessimism              0.000     1.799    
+                         clock uncertainty           -0.025     1.774    
+    ILOGIC_X1Y86         IDDR (Setup_iddr_C_D)       -0.002     1.772    port_b/mac/rx_io/lane[0].capture
+  -------------------------------------------------------------------
+                         required time                          1.772    
+                         arrival time                          -1.277    
+  -------------------------------------------------------------------
+                         slack                                  0.495    
+
+Slack (MET) :             0.497ns  (required time - arrival time)
+  Source:                 rgmii_b_rxd[1]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[1].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Setup (Max at Fast Process Corner)
+  Requirement:            0.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch rise@0.000ns)
+  Data Path Delay:        0.774ns  (logic 0.774ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            0.500ns
+  Clock Path Skew:        1.799ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.799ns = ( 9.799 - 8.000 ) 
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Timing Exception:       MultiCycle Path   Setup -end   0
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch rise edge)
+                                                      0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.500     0.500    
+    Y17                                               0.000     0.500 r  rgmii_b_rxd[1] (IN)
+                         net (fo=0)                   0.000     0.500    rgmii_b_rxd[1]
+    Y17                  IBUF (Prop_ibuf_I_O)         0.469     0.969 r  rgmii_b_rxd_IBUF[1]_inst/O
+                         net (fo=1, routed)           0.000     0.969    port_b/mac/rx_io/rgmii_rxd[1]
+    IDELAY_X1Y85         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.305     1.274 r  port_b/mac/rx_io/lane[1].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     1.274    port_b/mac/rx_io/delayed_1
+    ILOGIC_X1Y85         IDDR                                         r  port_b/mac/rx_io/lane[1].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.212     0.212 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.212    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.831     1.043 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.179     1.222    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       0.483     1.705 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.094     1.799    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y85         IDDR                                         r  port_b/mac/rx_io/lane[1].capture/C
+                         clock pessimism              0.000     1.799    
+                         clock uncertainty           -0.025     1.774    
+    ILOGIC_X1Y85         IDDR (Setup_iddr_C_D)       -0.002     1.772    port_b/mac/rx_io/lane[1].capture
+  -------------------------------------------------------------------
+                         required time                          1.772    
+                         arrival time                          -1.274    
+  -------------------------------------------------------------------
+                         slack                                  0.497    
+
+Slack (MET) :             0.531ns  (required time - arrival time)
+  Source:                 rgmii_b_rx_ctl
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[4].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Setup (Max at Fast Process Corner)
+  Requirement:            0.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch rise@0.000ns)
+  Data Path Delay:        0.738ns  (logic 0.738ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            0.500ns
+  Clock Path Skew:        1.796ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.796ns = ( 9.796 - 8.000 ) 
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Timing Exception:       MultiCycle Path   Setup -end   0
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch rise edge)
+                                                      0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.500     0.500    
+    T16                                               0.000     0.500 r  rgmii_b_rx_ctl (IN)
+                         net (fo=0)                   0.000     0.500    rgmii_b_rx_ctl
+    T16                  IBUF (Prop_ibuf_I_O)         0.433     0.933 r  rgmii_b_rx_ctl_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.933    port_b/mac/rx_io/rgmii_rx_ctl
+    IDELAY_X1Y82         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.305     1.238 r  port_b/mac/rx_io/lane[4].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     1.238    port_b/mac/rx_io/delayed_4
+    ILOGIC_X1Y82         IDDR                                         r  port_b/mac/rx_io/lane[4].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.212     0.212 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.212    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.831     1.043 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.179     1.222    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       0.483     1.705 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.091     1.796    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y82         IDDR                                         r  port_b/mac/rx_io/lane[4].capture/C
+                         clock pessimism              0.000     1.796    
+                         clock uncertainty           -0.025     1.771    
+    ILOGIC_X1Y82         IDDR (Setup_iddr_C_D)       -0.002     1.769    port_b/mac/rx_io/lane[4].capture
+  -------------------------------------------------------------------
+                         required time                          1.769    
+                         arrival time                          -1.238    
+  -------------------------------------------------------------------
+                         slack                                  0.531    
+
+Slack (MET) :             0.533ns  (arrival time - required time)
+  Source:                 rgmii_b_rx_ctl
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[4].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Hold (Min at Slow Process Corner)
+  Requirement:            -4.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch fall@4.000ns)
+  Data Path Delay:        1.471ns  (logic 1.471ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            -0.500ns
+  Clock Path Skew:        4.258ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    4.258ns
+    Source Clock Delay      (SCD):    0.000ns = ( 4.000 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    -0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch fall edge)
+                                                      4.000     4.000 f  
+                         ideal clock network latency
+                                                      0.000     4.000    
+                         input delay                 -0.500     3.500    
+    T16                                               0.000     3.500 r  rgmii_b_rx_ctl (IN)
+                         net (fo=0)                   0.000     3.500    rgmii_b_rx_ctl
+    T16                  IBUF (Prop_ibuf_I_O)         0.816     4.316 r  rgmii_b_rx_ctl_IBUF_inst/O
+                         net (fo=1, routed)           0.000     4.316    port_b/mac/rx_io/rgmii_rx_ctl
+    IDELAY_X1Y82         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.655     4.971 r  port_b/mac/rx_io/lane[4].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     4.971    port_b/mac/rx_io/delayed_4
+    ILOGIC_X1Y82         IDDR                                         r  port_b/mac/rx_io/lane[4].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.915     0.915 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.915    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      1.363     2.278 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.383     2.661    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       1.319     3.980 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.278     4.258    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y82         IDDR                                         r  port_b/mac/rx_io/lane[4].capture/C
+                         clock pessimism              0.000     4.258    
+                         clock uncertainty            0.025     4.283    
+    ILOGIC_X1Y82         IDDR (Hold_iddr_C_D)         0.155     4.438    port_b/mac/rx_io/lane[4].capture
+  -------------------------------------------------------------------
+                         required time                         -4.438    
+                         arrival time                           4.971    
+  -------------------------------------------------------------------
+                         slack                                  0.533    
+
+Slack (MET) :             0.563ns  (arrival time - required time)
+  Source:                 rgmii_b_rxd[1]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[1].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Hold (Min at Slow Process Corner)
+  Requirement:            -4.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch fall@4.000ns)
+  Data Path Delay:        1.507ns  (logic 1.507ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            -0.500ns
+  Clock Path Skew:        4.264ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    4.264ns
+    Source Clock Delay      (SCD):    0.000ns = ( 4.000 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    -0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch fall edge)
+                                                      4.000     4.000 f  
+                         ideal clock network latency
+                                                      0.000     4.000    
+                         input delay                 -0.500     3.500    
+    Y17                                               0.000     3.500 r  rgmii_b_rxd[1] (IN)
+                         net (fo=0)                   0.000     3.500    rgmii_b_rxd[1]
+    Y17                  IBUF (Prop_ibuf_I_O)         0.852     4.352 r  rgmii_b_rxd_IBUF[1]_inst/O
+                         net (fo=1, routed)           0.000     4.352    port_b/mac/rx_io/rgmii_rxd[1]
+    IDELAY_X1Y85         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.655     5.007 r  port_b/mac/rx_io/lane[1].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     5.007    port_b/mac/rx_io/delayed_1
+    ILOGIC_X1Y85         IDDR                                         r  port_b/mac/rx_io/lane[1].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.915     0.915 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.915    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      1.363     2.278 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.383     2.661    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       1.319     3.980 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.284     4.264    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y85         IDDR                                         r  port_b/mac/rx_io/lane[1].capture/C
+                         clock pessimism              0.000     4.264    
+                         clock uncertainty            0.025     4.289    
+    ILOGIC_X1Y85         IDDR (Hold_iddr_C_D)         0.155     4.444    port_b/mac/rx_io/lane[1].capture
+  -------------------------------------------------------------------
+                         required time                         -4.444    
+                         arrival time                           5.007    
+  -------------------------------------------------------------------
+                         slack                                  0.563    
+
+Slack (MET) :             0.565ns  (arrival time - required time)
+  Source:                 rgmii_b_rxd[0]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[0].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Hold (Min at Slow Process Corner)
+  Requirement:            -4.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch fall@4.000ns)
+  Data Path Delay:        1.509ns  (logic 1.509ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            -0.500ns
+  Clock Path Skew:        4.264ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    4.264ns
+    Source Clock Delay      (SCD):    0.000ns = ( 4.000 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    -0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch fall edge)
+                                                      4.000     4.000 f  
+                         ideal clock network latency
+                                                      0.000     4.000    
+                         input delay                 -0.500     3.500    
+    Y16                                               0.000     3.500 r  rgmii_b_rxd[0] (IN)
+                         net (fo=0)                   0.000     3.500    rgmii_b_rxd[0]
+    Y16                  IBUF (Prop_ibuf_I_O)         0.854     4.354 r  rgmii_b_rxd_IBUF[0]_inst/O
+                         net (fo=1, routed)           0.000     4.354    port_b/mac/rx_io/rgmii_rxd[0]
+    IDELAY_X1Y86         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.655     5.009 r  port_b/mac/rx_io/lane[0].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     5.009    port_b/mac/rx_io/delayed_0
+    ILOGIC_X1Y86         IDDR                                         r  port_b/mac/rx_io/lane[0].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.915     0.915 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.915    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      1.363     2.278 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.383     2.661    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       1.319     3.980 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.284     4.264    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y86         IDDR                                         r  port_b/mac/rx_io/lane[0].capture/C
+                         clock pessimism              0.000     4.264    
+                         clock uncertainty            0.025     4.289    
+    ILOGIC_X1Y86         IDDR (Hold_iddr_C_D)         0.155     4.444    port_b/mac/rx_io/lane[0].capture
+  -------------------------------------------------------------------
+                         required time                         -4.444    
+                         arrival time                           5.009    
+  -------------------------------------------------------------------
+                         slack                                  0.565    
+
+Slack (MET) :             0.590ns  (arrival time - required time)
+  Source:                 rgmii_b_rxd[3]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[3].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Hold (Min at Slow Process Corner)
+  Requirement:            -4.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch fall@4.000ns)
+  Data Path Delay:        1.529ns  (logic 1.529ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            -0.500ns
+  Clock Path Skew:        4.259ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    4.259ns
+    Source Clock Delay      (SCD):    0.000ns = ( 4.000 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    -0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch fall edge)
+                                                      4.000     4.000 f  
+                         ideal clock network latency
+                                                      0.000     4.000    
+                         input delay                 -0.500     3.500    
+    Y14                                               0.000     3.500 r  rgmii_b_rxd[3] (IN)
+                         net (fo=0)                   0.000     3.500    rgmii_b_rxd[3]
+    Y14                  IBUF (Prop_ibuf_I_O)         0.874     4.374 r  rgmii_b_rxd_IBUF[3]_inst/O
+                         net (fo=1, routed)           0.000     4.374    port_b/mac/rx_io/rgmii_rxd[3]
+    IDELAY_X1Y83         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.655     5.029 r  port_b/mac/rx_io/lane[3].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     5.029    port_b/mac/rx_io/delayed_3
+    ILOGIC_X1Y83         IDDR                                         r  port_b/mac/rx_io/lane[3].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.915     0.915 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.915    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      1.363     2.278 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.383     2.661    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       1.319     3.980 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.279     4.259    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y83         IDDR                                         r  port_b/mac/rx_io/lane[3].capture/C
+                         clock pessimism              0.000     4.259    
+                         clock uncertainty            0.025     4.284    
+    ILOGIC_X1Y83         IDDR (Hold_iddr_C_D)         0.155     4.439    port_b/mac/rx_io/lane[3].capture
+  -------------------------------------------------------------------
+                         required time                         -4.439    
+                         arrival time                           5.029    
+  -------------------------------------------------------------------
+                         slack                                  0.590    
+
+Slack (MET) :             0.601ns  (arrival time - required time)
+  Source:                 rgmii_b_rxd[2]
+                            (input port clocked by rgmii_b_rxc_launch  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Destination:            port_b/mac/rx_io/lane[2].capture/D
+                            (rising edge-triggered cell IDDR clocked by rgmii_b_rxc  {rise@0.000ns fall@4.000ns period=8.000ns})
+  Path Group:             rgmii_b_rxc
+  Path Type:              Hold (Min at Slow Process Corner)
+  Requirement:            -4.000ns  (rgmii_b_rxc rise@0.000ns - rgmii_b_rxc_launch fall@4.000ns)
+  Data Path Delay:        1.540ns  (logic 1.540ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           2  (IBUF=1 IDELAYE2=1)
+  Input Delay:            -0.500ns
+  Clock Path Skew:        4.259ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    4.259ns
+    Source Clock Delay      (SCD):    0.000ns = ( 4.000 - 4.000 ) 
+    Clock Pessimism Removal (CPR):    -0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE + UU
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+    User Uncertainty         (UU):    0.000ns
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock rgmii_b_rxc_launch fall edge)
+                                                      4.000     4.000 f  
+                         ideal clock network latency
+                                                      0.000     4.000    
+                         input delay                 -0.500     3.500    
+    W14                                               0.000     3.500 r  rgmii_b_rxd[2] (IN)
+                         net (fo=0)                   0.000     3.500    rgmii_b_rxd[2]
+    W14                  IBUF (Prop_ibuf_I_O)         0.885     4.385 r  rgmii_b_rxd_IBUF[2]_inst/O
+                         net (fo=1, routed)           0.000     4.385    port_b/mac/rx_io/rgmii_rxd[2]
+    IDELAY_X1Y84         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      0.655     5.040 r  port_b/mac/rx_io/lane[2].delay.element/DATAOUT
+                         net (fo=1, routed)           0.000     5.040    port_b/mac/rx_io/delayed_2
+    ILOGIC_X1Y84         IDDR                                         r  port_b/mac/rx_io/lane[2].capture/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock rgmii_b_rxc rise edge)
+                                                      0.000     0.000 r  
+    U18                                               0.000     0.000 r  rgmii_b_rxc (IN)
+                         net (fo=0)                   0.000     0.000    rgmii_b_rxc
+    U18                  IBUF (Prop_ibuf_I_O)         0.915     0.915 r  rgmii_b_rxc_IBUF_inst/O
+                         net (fo=1, routed)           0.000     0.915    port_b/mac/rx_io/rgmii_rxc
+    IDELAY_X1Y76         IDELAYE2 (Prop_idelaye2_IDATAIN_DATAOUT)
+                                                      1.363     2.278 r  port_b/mac/rx_io/clock_delay.element/DATAOUT
+                         net (fo=2, routed)           0.383     2.661    port_b/mac/rx_io/rxc_delayed
+    BUFIO_X1Y6           BUFIO (Prop_bufio_I_O)       1.319     3.980 r  port_b/mac/rx_io/rxc_io/O
+                         net (fo=5, routed)           0.279     4.259    port_b/mac/rx_io/io_clk
+    ILOGIC_X1Y84         IDDR                                         r  port_b/mac/rx_io/lane[2].capture/C
+                         clock pessimism              0.000     4.259    
+                         clock uncertainty            0.025     4.284    
+    ILOGIC_X1Y84         IDDR (Hold_iddr_C_D)         0.155     4.439    port_b/mac/rx_io/lane[2].capture
+  -------------------------------------------------------------------
+                         required time                         -4.439    
+                         arrival time                           5.040    
+  -------------------------------------------------------------------
+                         slack                                  0.601    
+
+
+
+
