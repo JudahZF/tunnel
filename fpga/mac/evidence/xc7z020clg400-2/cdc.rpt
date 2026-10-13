@@ -1,9 +1,9 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date         : Tue Oct 13 12:42:15 2026
+| Date         : Tue Oct 13 13:12:07 2026
 | Host         : devbox running 64-bit unknown
-| Command      : report_cdc -details -file fpga/mac/.build/timing-final/xc7z020clg400-2/cdc.rpt
+| Command      : report_cdc -details -file fpga/mac/.build/timing-clock/xc7z020clg400-2/cdc.rpt
 | Design       : tunnel_mac_timing_top
 | Device       : 7z020-clg400
 | Speed File   : -2  PRODUCTION 1.12 2019-11-22

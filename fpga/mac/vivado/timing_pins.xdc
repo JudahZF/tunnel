@@ -21,6 +21,9 @@ set_property IOSTANDARD LVCMOS25 [get_ports -filter {NAME =~ rgmii_* || NAME == 
 set_property SLEW FAST [get_ports {rgmii_txc rgmii_txd[*] rgmii_tx_ctl}]
 set_property DRIVE 12 [get_ports {rgmii_txc rgmii_txd[*] rgmii_tx_ctl}]
 create_clock -name clk125_in -period 8.000 [get_ports clk125_in]
+# Board requirement (README "125 MHz clock"): at most 100 ps peak-to-peak
+# period jitter at this pin. Timing includes it.
+set_input_jitter [get_clocks clk125_in] 0.100
 # Harness-only pins: no board timing.
 set_false_path -from [get_ports rst_in]
 set_false_path -to [get_ports probe]

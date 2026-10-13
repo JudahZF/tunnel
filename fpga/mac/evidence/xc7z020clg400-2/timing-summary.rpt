@@ -1,9 +1,9 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date         : Tue Oct 13 12:42:15 2026
+| Date         : Tue Oct 13 13:12:06 2026
 | Host         : devbox running 64-bit unknown
-| Command      : report_timing_summary -delay_type min_max -report_unconstrained -max_paths 5 -file fpga/mac/.build/timing-final/xc7z020clg400-2/timing.rpt
+| Command      : report_timing_summary -delay_type min_max -report_unconstrained -max_paths 5 -file fpga/mac/.build/timing-clock/xc7z020clg400-2/timing.rpt
 | Design       : tunnel_mac_timing_top
 | Device       : 7z020-clg400
 | Speed File   : -2  PRODUCTION 1.12 2019-11-22
@@ -138,7 +138,7 @@ Table of Contents
 
     WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
     -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
-      0.188        0.000                      0                16077        0.036        0.000                      0                16065        0.264        0.000                       0                  4995  
+      0.187        0.000                      0                24889        0.029        0.000                      0                24877        0.264        0.000                       0                  8314  
 
 
 All user specified timing constraints are met.
@@ -169,11 +169,11 @@ rgmii_rxc_launch  {0.000 4.000}        8.000           125.000
 Clock             WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
 -----             -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
 clk125_in                                                                                                                                                       2.000        0.000                       0                     1  
-  clk0_raw          0.564        0.000                      0                15906        0.036        0.000                      0                15906        2.870        0.000                       0                  4928  
+  clk0_raw          0.624        0.000                      0                24718        0.029        0.000                      0                24718        2.870        0.000                       0                  8247  
   clk200_raw                                                                                                                                                    0.264        0.000                       0                     3  
   clk90_raw                                                                                                                                                     6.408        0.000                       0                     3  
   feedback                                                                                                                                                      6.408        0.000                       0                     3  
-rgmii_rxc           3.782        0.000                      0                  127        0.120        0.000                      0                  127        2.870        0.000                       0                    57  
+rgmii_rxc           4.391        0.000                      0                  127        0.079        0.000                      0                  127        2.870        0.000                       0                    57  
 
 
 ------------------------------------------------------------------------------------------------
@@ -183,9 +183,9 @@ rgmii_rxc           3.782        0.000                      0                  1
 
 From Clock        To Clock              WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints  
 ----------        --------              -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------  
-rgmii_rxc         clk0_raw                5.780        0.000                      0                   15                                                                        
-clk0_raw          rgmii_txc               0.188        0.000                      0                    5        0.133        0.000                      0                    5  
-clk0_raw          rgmii_rxc               6.923        0.000                      0                    7                                                                        
+rgmii_rxc         clk0_raw                5.635        0.000                      0                   15                                                                        
+clk0_raw          rgmii_txc               0.187        0.000                      0                    5        0.132        0.000                      0                    5  
+clk0_raw          rgmii_rxc               6.623        0.000                      0                    7                                                                        
 rgmii_rxc_launch  rgmii_rxc               0.256        0.000                      0                    5        0.735        0.000                      0                    5  
 
 
@@ -196,7 +196,7 @@ rgmii_rxc_launch  rgmii_rxc               0.256        0.000                    
 
 Path Group         From Clock         To Clock               WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints  
 ----------         ----------         --------               -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------  
-**async_default**  rgmii_rxc          rgmii_rxc                5.985        0.000                      0                   22        0.426        0.000                      0                   22  
+**async_default**  rgmii_rxc          rgmii_rxc                5.772        0.000                      0                   22        0.462        0.000                      0                   22  
 
 
 ------------------------------------------------------------------------------------------------

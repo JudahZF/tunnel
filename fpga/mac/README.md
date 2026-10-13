@@ -62,9 +62,7 @@ one PS decoder serves both.
 | RXC | PHY, clock-capable pin | IDELAYE2 → BUFIO (IDDR) and BUFR (RXC-domain logic) |
 
 The MMCM input can be the PHY's 125 MHz reference output or a 125 MHz
-oscillator; it must meet the 802.3 ±100 ppm transmit clock tolerance. The
-Qubit 2 plan's 24.576 MHz oscillator cannot make exactly 125 MHz with one
-MMCM.
+oscillator; see "125 MHz clock" for the board requirement.
 
 RX clock choice: BUFIO + BUFR, not an MMCM. They follow RXC without lock, so
 a PHY that stops or changes RXC on link change does not need lock recovery,
@@ -88,8 +86,46 @@ registered RAM read), plus the RXC-domain reset (asynchronous assertion,
 two-flop release). The XDC bounds both directions with
 `set_max_delay -datapath_only 8` and waives the one protocol-safe RAM read.
 
-The PTP time inputs must be in the `clk` domain. `tunnel_disciplined_clock`
-does not yet meet 125 MHz on its own; see Integration.
+The PTP time inputs must be in the `clk` domain: `tunnel_disciplined_clock`
+runs on `clk` with `REF_HZ=125000000` (see Integration).
+
+## 125 MHz clock (board requirement)
+
+The MAC needs one 125 MHz clock on an MRCC pin. In the one-domain design
+it is also the PTP time base: `tunnel_disciplined_clock` runs on the same
+clock with `REF_HZ=125000000`, so its stability is the stability of the
+free-running time between servo updates and in holdover.
+
+| Item | Requirement |
+| --- | --- |
+| Frequency | 125.000 MHz ±100 ppm over temperature and life (IEEE 802.3 1000 Mb/s transmit clock). Use ±25 ppm or better; a TCXO is preferred because it is also the PTP time base. |
+| Jitter | At most 100 ps peak-to-peak period jitter at the FPGA pin. The harness timing includes this value (`set_input_jitter 0.100`). RGMII TX slack is only 0.1 to 0.2 ns, so a noisier clock needs a new timing run. |
+| Continuity | It must run whenever the PL is configured. If it stops, the MMCM loses lock, and the MAC and the PTP time reset; PS must seed the time again. It must not depend on a PHY being out of reset. |
+| Pin | One MRCC pin, LVCMOS at the bank VCCO. One MMCM makes 125 MHz at 0 and 90 degrees and the 200 MHz IDELAYCTRL reference. |
+
+Source options, in order:
+
+1. **Recommended:** one 25 MHz TCXO with a low-additive-jitter LVCMOS
+   fan-out buffer to both PHY reference inputs and one FPGA MRCC pin. MMCM:
+   multiply by 40 (VCO 1000 MHz), divide by 8 for 125 MHz (0 and 90
+   degrees) and by 5 for 200 MHz. The transmit clock is then
+   frequency-locked to both PHY references, and one oscillator is the time
+   base. Check the PHY reference input specification (normally 25 MHz
+   ±50 ppm). The harness uses a 125 MHz input, so repeat the timing run with
+   these MMCM settings.
+2. **Also acceptable:** a dedicated 125 MHz LVCMOS XO or TCXO (±50 ppm or
+   better) on the MRCC pin, MMCM 1:1, as in the timing harness. The transmit
+   clock is then independent of the PHY references, which 802.3 allows.
+3. **Not recommended:** a PHY CLK125 output. It stops while that PHY is in
+   reset and, on some PHYs, until it is configured (some default to
+   25 MHz). It would tie both MACs and the PTP time base to one PHY, and its
+   jitter is PHY-specific.
+4. **Not recommended:** the 24.576 MHz audio oscillator. Only a fractional
+   MMCM setting comes near 125 MHz: 24.576 MHz × 36.875 / 7.25 =
+   124.998621 MHz (−11.03 ppm, VCO 906.24 MHz). That is inside 802.3
+   tolerance only with an oscillator of ±88 ppm or better. It uses
+   fractional dividers (more jitter), shifts the nominal PTP increment by
+   11 ppm, and is not timed here.
 
 ## Receive
 
@@ -237,19 +273,21 @@ nix develop --command python3 fpga/mac/vivado/run.py --output /tmp/tunnel-mac-ti
 Each Vivado call runs under `flock /tmp/quanta-vivado.lock` with
 `general.maxThreads 4`. `vivado/tunnel_mac_timing_top.sv` places real RGMII
 pins and a 125 MHz input on HR bank 35 (`vivado/timing_pins.xdc`, an example
-map, LVCMOS25). An MMCM makes the three clocks. Registers filled by a 64-bit
-LFSR drive every other MAC input, and all MAC outputs fold into one probe
-pin. Those registers stand for the PS bridge, the disciplined clock and the
-adapters. The script places and routes, writes reports, and sweeps the RXC
-tap count on the routed design.
+map, LVCMOS25, 100 ps peak-to-peak input jitter). An MMCM makes the three
+clocks. `tunnel_disciplined_clock` (`REF_HZ=125000000`) runs on the same
+clock and drives the MAC PTP time inputs, as in one-domain integration; its
+own event queues are unused. Registers filled by a 64-bit LFSR drive every
+other input of both blocks, and all outputs fold into one probe pin. Those
+registers stand for the PS bridge and the adapters. The script places and
+routes, writes reports, and sweeps the RXC tap count on the routed design.
 
 Final run on 13 October 2026 (`evidence/timing-summary.json`), 6 RXC taps,
 slack in ns:
 
-| Part | WNS | WHS | RX setup / hold | TX setup / hold | 125 MHz internal | RXC→clk crossing |
-| --- | ---: | ---: | --- | --- | ---: | ---: |
-| xc7z020clg400-1 | +0.153 | +0.037 | +0.256 / +0.283 | +0.153 / +0.099 | +0.316 | +3.924 |
-| xc7z020clg400-2 | +0.188 | +0.036 | +0.256 / +0.735 | +0.188 / +0.133 | +0.564 | +5.780 |
+| Part | WNS | WHS | RX setup / hold | TX setup / hold | MAC 125 MHz | Clock registers | RXC→clk crossing |
+| --- | ---: | ---: | --- | --- | ---: | ---: | ---: |
+| xc7z020clg400-1 | +0.152 | +0.054 | +0.256 / +0.283 | +0.152 / +0.098 | +0.284 | +0.284 | +5.455 |
+| xc7z020clg400-2 | +0.187 | +0.029 | +0.256 / +0.735 | +0.187 / +0.132 | +0.624 | +0.890 | +5.635 |
 
 RXC taps that meet both RX setup and hold: 3..9 on −1, 3..14 on −2 (sweep in
 each `result.json`). Without the clock delay, RX setup fails at the fast
@@ -257,10 +295,12 @@ corner (−0.185 ns at 0 taps). An exploratory run with the PHY RX delay on
 (centre-aligned ±1.0 ns) left only 0.17 ns of total RX window at any data
 tap on −1, so that mode is not used.
 
-`tunnel_rgmii_mac` on −1 (`utilization-hierarchy.rpt`): 2,858 LUTs (2,300
-logic, 550 LUTRAM, 8 SRL), 3,418 registers, 2 RAMB36 (the PS RX and TX
+On −1 (`utilization-hierarchy.rpt`): `tunnel_rgmii_mac` 2,955 LUTs (2,389
+logic, 558 LUTRAM, 8 SRL), 3,645 registers, 2 RAMB36 (the PS RX and TX
 buffers), no DSP; 5 IDDR, 6 ODDR, 6 IDELAYE2, 1 BUFIO, 1 BUFR. The two
-16-record timestamp queues are 560 and 553 LUTs of that. −2 is the same.
+16-record timestamp queues are about 560 LUTs each of that.
+`tunnel_disciplined_clock` adds 2,250 LUTs and 2,564 registers. −2 is
+within 1 %.
 
 Other checks: DRC reports only ZPS7-1 (no PS7 in the harness). CDC reports
 only ASYNC_REG synchronizers (Gray pointers and the RXC reset) and the waived
@@ -269,33 +309,32 @@ between the virtual RX launch clock, TXC and the system clock), XDCH-1
 (same-edge RX capture; hold uses the opposite-edge pairs), SYNTH-6 (BRAM
 output not registered) and XDCB-5 (constraint runtime).
 
-These are harness results. The PS, the disciplined clock, the adapters and
-a real board pin map and PHY are absent, and the RX/TX margins depend on the
-assumed PHY numbers.
+These are harness results. The PS, the adapters, a real board pin map and a
+PHY are absent, and the RX/TX margins depend on the assumed PHY numbers.
 
 ## Integration
 
-**Shared tooling (not changed here).** `fpga/tools/test_target.py` can add
-one step, `python3 fpga/mac/tests/run.py --output OUTPUT/mac`, record its
-`results.json`, and fail on a non-zero exit. Its source hash list already
-covers `fpga/mac`. With `--vivado`, it can also run
-`fpga/mac/vivado/run.py --part PART`. The repository README check list and
-module table can list `mac/`.
+**Qualification.** `fpga/tools/test_target.py` runs `tests/run.py`
+(step `ethernet-mac-and-ptp-timestamps`) and requires `pass`, `passed` and
+`inputs_frozen`. `evidence/frozen-inputs.json` pins `tunnel_net_rx`,
+`tunnel_net_tx`, `tunnel_timestamp_queue` and `strict_cpp.py`; a changed pinned
+input or a source changed during the run fails. With `--vivado` it also runs
+`vivado/run.py` on `--mac-part` (default both xc7z020clg400 grades) and
+requires non-negative WNS and WHS.
 
-**PTP time source.** The MAC needs the PTP time in its 125 MHz `clk`
-domain. `tunnel_disciplined_clock` routed alone at `REF_HZ=125000000` on
-xc7z020clg400-2 misses setup by 0.831 ns (its own
-`clock/tests/synth_ooc.tcl`; worst path `nanoseconds_q32` to its clock
-enable, 24 logic levels; `evidence/clock-125mhz-xc7z020-2.json`). Before a
-Qubit 2 image, the clock owner must pipeline that update, or the image must
-run the clock in a slower domain and carry time into `clk` with a
-follower. This MAC does not add either.
+**PTP time source.** One clock domain: `tunnel_disciplined_clock` runs on
+the MAC `clk` with `REF_HZ=125000000` and feeds the MAC time inputs
+directly, as in the harness. A follower in a second domain would add a
+crossing and a phase error to every timestamp, so it is not used. The clock
+module was restructured for 125 MHz with unchanged behaviour
+(`../clock/README.md`). It meets timing integrated with the MAC on both
+grades. Routed alone with abstract 2 ns input delays, −2 meets and −1
+misses by 0.039 ns on command-input paths.
 
 **Qubit 2 board.** Per data port: RXC on an SRCC/MRCC pin; RXD[3:0] and
 RX_CTL in the same bank and clock region (BUFIO and BUFR reach); TXC,
 TXD[3:0] and TX_CTL in the same bank for matched delays: 12 pins. Shared:
-one 125 MHz input on an MRCC pin (PHY CLK125 or an oscillator; the 24.576
-MHz audio oscillator cannot make exactly 125 MHz), PHY reset, and MDC/MDIO
+one 125 MHz input on an MRCC pin (see "125 MHz clock"), PHY reset, and MDC/MDIO
 (PS GEM MDIO through EMIO, or a PL MDIO master that is not part of this
 work). One MMCM serves both ports (125 MHz, 125 MHz at 90 degrees, 200 MHz).
 Each port uses one BUFIO, one BUFR, six IDELAYE2, five IDDR and six ODDR;

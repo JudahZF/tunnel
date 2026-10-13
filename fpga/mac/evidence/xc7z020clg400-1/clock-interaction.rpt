@@ -1,9 +1,9 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 --------------------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date         : Tue Oct 13 12:38:52 2026
+| Date         : Tue Oct 13 13:11:06 2026
 | Host         : devbox running 64-bit unknown
-| Command      : report_clock_interaction -file fpga/mac/.build/timing-final/xc7z020clg400-1/clock-interaction.rpt
+| Command      : report_clock_interaction -file fpga/mac/.build/timing-clock/xc7z020clg400-1/clock-interaction.rpt
 | Design       : tunnel_mac_timing_top
 | Device       : 7z020-clg400
 | Speed File   : -1  PRODUCTION 1.12 2019-11-22
@@ -18,11 +18,11 @@ Clock Interaction Table
                                     WNS                            TNS Failing  TNS Total    WNS Path         Clock-Pair           Inter-Clock              
 From Clock        To Clock          Clock Edges  WNS(ns)  TNS(ns)    Endpoints    Endpoints  Requirement(ns)  Classification       Constraints              
 ----------------  ----------------  -----------  -------  -------  -----------  -----------  ---------------  -------------------  -----------------------  
-clk0_raw          clk0_raw          rise - rise     0.32     0.00            0        15910             8.00  Clean                Timed                    
-clk0_raw          rgmii_rxc         rise - rise     6.52     0.00            0            7             8.00  Ignored              Max Delay Datapath Only  
+clk0_raw          clk0_raw          rise - rise     0.28     0.00            0        24717             8.00  Clean                Timed                    
+clk0_raw          rgmii_rxc         rise - rise     5.90     0.00            0            7             8.00  Ignored              Max Delay Datapath Only  
 clk0_raw          rgmii_txc         rise - rise     0.15     0.00            0            5             2.00  Clean                Partial False Path       
-rgmii_rxc         clk0_raw          rise - rise     3.92     0.00            0           15             8.00  Ignored              Max Delay Datapath Only  
-rgmii_rxc         rgmii_rxc         rise - rise     3.28     0.00            0          149             8.00  Clean                Timed                    
+rgmii_rxc         clk0_raw          rise - rise     5.45     0.00            0           15             8.00  Ignored              Max Delay Datapath Only  
+rgmii_rxc         rgmii_rxc         rise - rise     4.08     0.00            0          149             8.00  Clean                Timed                    
 rgmii_rxc_launch  rgmii_rxc         rise - rise     0.26     0.00            0            5             0.00  Virtual Clock        Partial False Path       
 
 

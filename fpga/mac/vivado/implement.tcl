@@ -1,4 +1,5 @@
-# Place and route the RGMII MAC timing harness with real pins; no bitstream.
+# Place and route the RGMII MAC + disciplined clock timing harness with real
+# pins at 125 MHz; no bitstream.
 # Usage: vivado -mode batch -source implement.tcl -tclargs PART OUTPUT RXC_TAPS RXD_TAPS
 # Writes reports, a routed checkpoint and result.json into OUTPUT (must be new).
 set_param general.maxThreads 4
@@ -15,8 +16,8 @@ if {[file exists $output] && [llength [glob -nocomplain -directory $output *]] !
 file mkdir $output
 set here [file normalize [file dirname [info script]]]
 set fpga [file normalize [file join $here .. ..]]
-set sources [concat [lsort [glob [file join $fpga mac rtl *.sv]]] \
-    [list [file join $fpga clock rtl tunnel_timestamp_queue.sv] [file join $here tunnel_mac_timing_top.sv]]]
+set sources [concat [lsort [glob [file join $fpga mac rtl *.sv]]] [lsort [glob [file join $fpga clock rtl *.sv]]] \
+    [list [file join $here tunnel_mac_timing_top.sv]]]
 read_verilog -sv $sources
 synth_design -top tunnel_mac_timing_top -part $part -generic RXC_DELAY_TAPS=$clock_taps -generic RXD_DELAY_TAPS=$taps
 read_xdc [file join $here timing_pins.xdc]
@@ -40,7 +41,9 @@ set summary [dict create \
     tx_setup [worst max -to $tx_out] tx_hold [worst min -to $tx_out] \
     cdc_rx_to_sys [worst max -from [get_clocks rgmii_rxc] -to [get_clocks -of_objects [get_pins mac/mac/transmitter/gmii_tx_en_reg/C]]] \
     cdc_sys_to_rx [worst max -from [get_clocks -of_objects [get_pins mac/mac/transmitter/gmii_tx_en_reg/C]] -to [get_clocks rgmii_rxc]] \
-    sys_internal [worst max -from [get_clocks -of_objects [get_pins mac/mac/transmitter/gmii_tx_en_reg/C]] -to [get_clocks -of_objects [get_pins mac/mac/transmitter/gmii_tx_en_reg/C]]]]
+    sys_internal [worst max -from [get_clocks -of_objects [get_pins mac/mac/transmitter/gmii_tx_en_reg/C]] -to [get_clocks -of_objects [get_pins mac/mac/transmitter/gmii_tx_en_reg/C]]] \
+    ptp_clock_setup [worst max -from [get_cells -hierarchical -filter {NAME =~ ptp_clock/* && IS_SEQUENTIAL}]] \
+    ptp_clock_hold [worst min -from [get_cells -hierarchical -filter {NAME =~ ptp_clock/* && IS_SEQUENTIAL}]]]
 
 report_timing_summary -delay_type min_max -report_unconstrained -max_paths 5 -file [file join $output timing.rpt]
 report_timing -from $rx_in -delay_type min_max -max_paths 10 -nworst 1 -file [file join $output rgmii-rx.rpt]

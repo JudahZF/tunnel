@@ -1,9 +1,9 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 --------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date         : Tue Oct 13 12:42:17 2026
+| Date         : Tue Oct 13 13:12:09 2026
 | Host         : devbox running 64-bit unknown
-| Command      : report_methodology -file fpga/mac/.build/timing-final/xc7z020clg400-2/methodology.rpt
+| Command      : report_methodology -file fpga/mac/.build/timing-clock/xc7z020clg400-2/methodology.rpt
 | Design       : tunnel_mac_timing_top
 | Device       : xc7z020clg400-2
 | Speed File   : -2
@@ -42,47 +42,47 @@ Related violations: <none>
 
 TIMING-47#1 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 21 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 22 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 TIMING-47#2 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 22 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 23 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 TIMING-47#3 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 23 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 24 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 TIMING-47#4 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 24 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks clk0_raw and rgmii_txc (see constraint position 25 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 TIMING-47#5 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 12 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 13 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 TIMING-47#6 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 13 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 14 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 TIMING-47#7 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 14 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 15 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 TIMING-47#8 Warning
 False path, asynchronous clock group or max delay datapath only constraint between synchronous clocks  
-A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 15 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
+A False Path timing constraint is set between synchronous clocks rgmii_rxc_launch and rgmii_rxc (see constraint position 16 in the Timing Constraint window in Vivado IDE). Masking entire synchronous clock domains via  set_false_path, set_clock_groups or set_max_delay -datapath_only may result in failure in hardware.
 Related violations: <none>
 
 XDCB-5#1 Warning
 Runtime inefficient way to find pin objects  
-The option '-source : [get_pins -hierarchical -filter {NAME =~ */tx_io/forward/C}]' of constraint 'create_generated_clock' uses inefficient query to find pin objects (see constraint position '16' in the Timing Constraint window in Vivado IDE). To reduce runtime, it is recommended to get the pins through the cell objects. Please refer to Using Constraints Guide (Constraints Efficiency). An example of optimal query is: get_pins -filter {REF_PIN_NAME=~yy*} -of_objects [get_cells -hierarchical xx*].
+The option '-source : [get_pins -hierarchical -filter {NAME =~ */tx_io/forward/C}]' of constraint 'create_generated_clock' uses inefficient query to find pin objects (see constraint position '17' in the Timing Constraint window in Vivado IDE). To reduce runtime, it is recommended to get the pins through the cell objects. Please refer to Using Constraints Guide (Constraints Efficiency). An example of optimal query is: get_pins -filter {REF_PIN_NAME=~yy*} -of_objects [get_cells -hierarchical xx*].
 Current XDC: fpga/mac/vivado/tunnel_rgmii.xdc (Line: 38)
 Related violations: <none>
 

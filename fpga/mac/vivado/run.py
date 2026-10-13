@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Place and route the RGMII MAC timing harness on each requested part.
+"""Place and route the RGMII MAC + PTP clock timing harness on each part.
 
 Every Vivado call takes /tmp/quanta-vivado.lock (shared with other agents)
 and implement.tcl sets general.maxThreads 4. Run inside `nix develop`, which
@@ -38,14 +38,15 @@ def main() -> int:
     env["LD_LIBRARY_PATH"] = library
     for variable in ("NIX_LDFLAGS", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK"):
         env.pop(variable, None)
-    sources = sorted((ROOT / "fpga/mac/rtl").glob("*.sv")) + [
-        ROOT / "fpga/clock/rtl/tunnel_timestamp_queue.sv", HERE / "tunnel_mac_timing_top.sv",
+    sources = sorted((ROOT / "fpga/mac/rtl").glob("*.sv")) + sorted((ROOT / "fpga/clock/rtl").glob("*.sv")) + [
+        HERE / "tunnel_mac_timing_top.sv",
         HERE / "implement.tcl", HERE / "timing_pins.xdc", HERE / "tunnel_rgmii.xdc"]
     summary = {"format_version": 1, "vivado": str(args.vivado), "lock": LOCK, "max_threads": 4,
                "rxc_delay_taps": args.rxc_taps, "rxd_delay_taps": args.rxd_taps,
                "sources_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                                   for p in sources},
-               "scope": "Timing harness with real RGMII pins; no PS, no bitstream, no board.",
+               "scope": "MAC + tunnel_disciplined_clock (REF_HZ=125 MHz) harness with real RGMII pins; "
+                        "no PS, no bitstream, no board.",
                "parts": {}}
     status = 0
     for part in args.part:

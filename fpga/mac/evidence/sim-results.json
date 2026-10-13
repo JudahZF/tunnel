@@ -1,5 +1,13 @@
 {
   "pass": true,
+  "status": "passed",
+  "inputs_frozen": true,
+  "frozen_sources_sha256": {
+    "fpga/net/rtl/tunnel_net_rx.sv": "0847fed10745e907a94382ea5d136af1a348afcbe88928555e2aa668fde0862d",
+    "fpga/net_tx/rtl/tunnel_net_tx.sv": "1d9bc6e840cc2b6a40f2b48a62553e746bd3524760dfd5ef3bd6e929e1b5596a",
+    "fpga/clock/rtl/tunnel_timestamp_queue.sv": "1ae6e72b67ef4d7380f5e1902cf8cc0ef5b3630acefa89125ba49ee60a52d6e6",
+    "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea"
+  },
   "counts": {
     "scenarios": 17,
     "rx_frames": 535,
@@ -85,7 +93,7 @@
     "verilator": "Verilator 5.052 2026-09-05 rev v5.052"
   },
   "sources_sha256": {
-    "fpga/mac/tests/run.py": "7b1b669a0eb6da6466bcf705e4f8ab151d90ba73d518e0210fe7465ec4cb9dc1",
+    "fpga/mac/tests/run.py": "5e02fbe8ce4e5e87e76c61aeda3778316d9a8abce986b510d135a9bb34d8fbb7",
     "fpga/tools/strict_cpp.py": "225a25a221332865e5b9d72cc5a9151a796c53da4acf6296fa8a9dec496083ea",
     "fpga/mac/rtl/tunnel_mac.sv": "a4714b7f037e0e2845d29072a28df8b10609a75a6a428cfc6be5f197a8311f78",
     "fpga/mac/rtl/tunnel_mac_cdc_fifo.sv": "b6bacf0e7c3dcf27a14d6805328d978ce978e6ad1291da887d6159a5d24a5293",

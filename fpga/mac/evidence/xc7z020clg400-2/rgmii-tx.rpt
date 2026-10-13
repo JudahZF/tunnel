@@ -1,9 +1,9 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date         : Tue Oct 13 12:42:15 2026
+| Date         : Tue Oct 13 13:12:06 2026
 | Host         : devbox running 64-bit unknown
-| Command      : report_timing -to [get_ports {{rgmii_txd[*]} rgmii_tx_ctl}] -delay_type min_max -max_paths 10 -nworst 1 -file fpga/mac/.build/timing-final/xc7z020clg400-2/rgmii-tx.rpt
+| Command      : report_timing -to [get_ports {{rgmii_txd[*]} rgmii_tx_ctl}] -delay_type min_max -max_paths 10 -nworst 1 -file fpga/mac/.build/timing-clock/xc7z020clg400-2/rgmii-tx.rpt
 | Design       : tunnel_mac_timing_top
 | Device       : 7z020-clg400
 | Speed File   : -2  PRODUCTION 1.12 2019-11-22
@@ -12,7 +12,7 @@ Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanc
 
 Timing Report
 
-Slack (MET) :             0.133ns  (arrival time - required time)
+Slack (MET) :             0.132ns  (arrival time - required time)
   Source:                 mac/tx_io/lane[2].launch/C
                             (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_txd[2]
@@ -27,9 +27,9 @@ Slack (MET) :             0.133ns  (arrival time - required time)
     Destination Clock Delay (DCD):    2.422ns = ( 4.422 - 2.000 ) 
     Source Clock Delay      (SCD):    -0.975ns = ( 3.025 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -44,7 +44,7 @@ Slack (MET) :             0.133ns  (arrival time - required time)
                                                      -6.527    -0.317 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.714     1.398    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     1.475 f  clk_buffer/O
-                         net (fo=4926, routed)        1.551     3.025    mac/tx_io/clk
+                         net (fo=8245, routed)        1.551     3.025    mac/tx_io/clk
     OLOGIC_X1Y105        ODDR                                         f  mac/tx_io/lane[2].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y105        ODDR (Prop_oddr_C_Q)         0.363     3.388 r  mac/tx_io/lane[2].launch/Q
@@ -71,15 +71,15 @@ Slack (MET) :             0.133ns  (arrival time - required time)
                          net (fo=0)                   0.000     4.422    rgmii_txc
     K14                                                               r  rgmii_txc (OUT)
                          clock pessimism             -0.126     4.295    
-                         clock uncertainty            0.189     4.484    
-                         output delay                 1.000     5.484    
+                         clock uncertainty            0.190     4.485    
+                         output delay                 1.000     5.485    
   -------------------------------------------------------------------
-                         required time                         -5.484    
+                         required time                         -5.485    
                          arrival time                           5.617    
   -------------------------------------------------------------------
-                         slack                                  0.133    
+                         slack                                  0.132    
 
-Slack (MET) :             0.143ns  (arrival time - required time)
+Slack (MET) :             0.142ns  (arrival time - required time)
   Source:                 mac/tx_io/lane[3].launch/C
                             (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_txd[3]
@@ -94,9 +94,9 @@ Slack (MET) :             0.143ns  (arrival time - required time)
     Destination Clock Delay (DCD):    2.422ns = ( 4.422 - 2.000 ) 
     Source Clock Delay      (SCD):    -0.974ns = ( 3.026 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -111,7 +111,7 @@ Slack (MET) :             0.143ns  (arrival time - required time)
                                                      -6.527    -0.317 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.714     1.398    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     1.475 f  clk_buffer/O
-                         net (fo=4926, routed)        1.552     3.026    mac/tx_io/clk
+                         net (fo=8245, routed)        1.552     3.026    mac/tx_io/clk
     OLOGIC_X1Y104        ODDR                                         f  mac/tx_io/lane[3].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y104        ODDR (Prop_oddr_C_Q)         0.363     3.389 r  mac/tx_io/lane[3].launch/Q
@@ -138,13 +138,13 @@ Slack (MET) :             0.143ns  (arrival time - required time)
                          net (fo=0)                   0.000     4.422    rgmii_txc
     K14                                                               r  rgmii_txc (OUT)
                          clock pessimism             -0.126     4.295    
-                         clock uncertainty            0.189     4.484    
-                         output delay                 1.000     5.484    
+                         clock uncertainty            0.190     4.485    
+                         output delay                 1.000     5.485    
   -------------------------------------------------------------------
-                         required time                         -5.484    
+                         required time                         -5.485    
                          arrival time                           5.627    
   -------------------------------------------------------------------
-                         slack                                  0.143    
+                         slack                                  0.142    
 
 Slack (MET) :             0.144ns  (arrival time - required time)
   Source:                 mac/tx_io/lane[4].launch/C
@@ -161,9 +161,9 @@ Slack (MET) :             0.144ns  (arrival time - required time)
     Destination Clock Delay (DCD):    2.422ns = ( 4.422 - 2.000 ) 
     Source Clock Delay      (SCD):    -0.974ns = ( 3.026 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -178,7 +178,7 @@ Slack (MET) :             0.144ns  (arrival time - required time)
                                                      -6.527    -0.317 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.714     1.398    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     1.475 f  clk_buffer/O
-                         net (fo=4926, routed)        1.552     3.026    mac/tx_io/clk
+                         net (fo=8245, routed)        1.552     3.026    mac/tx_io/clk
     OLOGIC_X1Y103        ODDR                                         f  mac/tx_io/lane[4].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y103        ODDR (Prop_oddr_C_Q)         0.363     3.389 r  mac/tx_io/lane[4].launch/Q
@@ -205,15 +205,15 @@ Slack (MET) :             0.144ns  (arrival time - required time)
                          net (fo=0)                   0.000     4.422    rgmii_txc
     K14                                                               r  rgmii_txc (OUT)
                          clock pessimism             -0.126     4.295    
-                         clock uncertainty            0.189     4.484    
-                         output delay                 1.000     5.484    
+                         clock uncertainty            0.190     4.485    
+                         output delay                 1.000     5.485    
   -------------------------------------------------------------------
-                         required time                         -5.484    
+                         required time                         -5.485    
                          arrival time                           5.629    
   -------------------------------------------------------------------
                          slack                                  0.144    
 
-Slack (MET) :             0.156ns  (arrival time - required time)
+Slack (MET) :             0.155ns  (arrival time - required time)
   Source:                 mac/tx_io/lane[1].launch/C
                             (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_txd[1]
@@ -228,9 +228,9 @@ Slack (MET) :             0.156ns  (arrival time - required time)
     Destination Clock Delay (DCD):    2.422ns = ( 4.422 - 2.000 ) 
     Source Clock Delay      (SCD):    -0.975ns = ( 3.025 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -245,7 +245,7 @@ Slack (MET) :             0.156ns  (arrival time - required time)
                                                      -6.527    -0.317 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.714     1.398    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     1.475 f  clk_buffer/O
-                         net (fo=4926, routed)        1.551     3.025    mac/tx_io/clk
+                         net (fo=8245, routed)        1.551     3.025    mac/tx_io/clk
     OLOGIC_X1Y106        ODDR                                         f  mac/tx_io/lane[1].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y106        ODDR (Prop_oddr_C_Q)         0.363     3.388 r  mac/tx_io/lane[1].launch/Q
@@ -272,15 +272,15 @@ Slack (MET) :             0.156ns  (arrival time - required time)
                          net (fo=0)                   0.000     4.422    rgmii_txc
     K14                                                               r  rgmii_txc (OUT)
                          clock pessimism             -0.126     4.295    
-                         clock uncertainty            0.189     4.484    
-                         output delay                 1.000     5.484    
+                         clock uncertainty            0.190     4.485    
+                         output delay                 1.000     5.485    
   -------------------------------------------------------------------
-                         required time                         -5.484    
+                         required time                         -5.485    
                          arrival time                           5.640    
   -------------------------------------------------------------------
-                         slack                                  0.156    
+                         slack                                  0.155    
 
-Slack (MET) :             0.181ns  (arrival time - required time)
+Slack (MET) :             0.180ns  (arrival time - required time)
   Source:                 mac/tx_io/lane[0].launch/C
                             (rising edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_txd[0]
@@ -295,9 +295,9 @@ Slack (MET) :             0.181ns  (arrival time - required time)
     Destination Clock Delay (DCD):    2.422ns = ( 8.422 - 6.000 ) 
     Source Clock Delay      (SCD):    -0.975ns = ( 7.025 - 8.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -312,7 +312,7 @@ Slack (MET) :             0.181ns  (arrival time - required time)
                                                      -6.527     3.683 r  clocks/CLKOUT0
                          net (fo=1, routed)           1.714     5.398    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.077     5.475 r  clk_buffer/O
-                         net (fo=4926, routed)        1.551     7.025    mac/tx_io/clk
+                         net (fo=8245, routed)        1.551     7.025    mac/tx_io/clk
     OLOGIC_X1Y109        ODDR                                         r  mac/tx_io/lane[0].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y109        ODDR (Prop_oddr_C_Q)         0.363     7.388 r  mac/tx_io/lane[0].launch/Q
@@ -339,15 +339,15 @@ Slack (MET) :             0.181ns  (arrival time - required time)
                          net (fo=0)                   0.000     8.422    rgmii_txc
     K14                                                               f  rgmii_txc (OUT)
                          clock pessimism             -0.126     8.295    
-                         clock uncertainty            0.189     8.484    
-                         output delay                 1.000     9.484    
+                         clock uncertainty            0.190     8.485    
+                         output delay                 1.000     9.485    
   -------------------------------------------------------------------
-                         required time                         -9.484    
+                         required time                         -9.485    
                          arrival time                           9.665    
   -------------------------------------------------------------------
-                         slack                                  0.181    
+                         slack                                  0.180    
 
-Slack (MET) :             0.188ns  (required time - arrival time)
+Slack (MET) :             0.187ns  (required time - arrival time)
   Source:                 mac/tx_io/lane[0].launch/C
                             (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_txd[0]
@@ -362,9 +362,9 @@ Slack (MET) :             0.188ns  (required time - arrival time)
     Destination Clock Delay (DCD):    1.669ns = ( 7.669 - 6.000 ) 
     Source Clock Delay      (SCD):    -0.445ns = ( 3.555 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -379,7 +379,7 @@ Slack (MET) :             0.188ns  (required time - arrival time)
                                                      -6.567    -0.190 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.884     1.694    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.779 f  clk_buffer/O
-                         net (fo=4926, routed)        1.776     3.555    mac/tx_io/clk
+                         net (fo=8245, routed)        1.776     3.555    mac/tx_io/clk
     OLOGIC_X1Y109        ODDR                                         f  mac/tx_io/lane[0].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y109        ODDR (Prop_oddr_C_Q)         0.418     3.973 r  mac/tx_io/lane[0].launch/Q
@@ -406,13 +406,13 @@ Slack (MET) :             0.188ns  (required time - arrival time)
                          net (fo=0)                   0.000     7.669    rgmii_txc
     K14                                                               f  rgmii_txc (OUT)
                          clock pessimism              0.126     7.795    
-                         clock uncertainty           -0.189     7.606    
-                         output delay                -1.000     6.606    
+                         clock uncertainty           -0.190     7.605    
+                         output delay                -1.000     6.605    
   -------------------------------------------------------------------
-                         required time                          6.606    
+                         required time                          6.605    
                          arrival time                          -6.418    
   -------------------------------------------------------------------
-                         slack                                  0.188    
+                         slack                                  0.187    
 
 Slack (MET) :             0.213ns  (required time - arrival time)
   Source:                 mac/tx_io/lane[1].launch/C
@@ -429,9 +429,9 @@ Slack (MET) :             0.213ns  (required time - arrival time)
     Destination Clock Delay (DCD):    1.669ns = ( 7.669 - 6.000 ) 
     Source Clock Delay      (SCD):    -0.445ns = ( 3.555 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -446,7 +446,7 @@ Slack (MET) :             0.213ns  (required time - arrival time)
                                                      -6.567    -0.190 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.884     1.694    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.779 f  clk_buffer/O
-                         net (fo=4926, routed)        1.776     3.555    mac/tx_io/clk
+                         net (fo=8245, routed)        1.776     3.555    mac/tx_io/clk
     OLOGIC_X1Y106        ODDR                                         f  mac/tx_io/lane[1].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y106        ODDR (Prop_oddr_C_Q)         0.418     3.973 r  mac/tx_io/lane[1].launch/Q
@@ -473,15 +473,15 @@ Slack (MET) :             0.213ns  (required time - arrival time)
                          net (fo=0)                   0.000     7.669    rgmii_txc
     K14                                                               f  rgmii_txc (OUT)
                          clock pessimism              0.126     7.795    
-                         clock uncertainty           -0.189     7.606    
-                         output delay                -1.000     6.606    
+                         clock uncertainty           -0.190     7.605    
+                         output delay                -1.000     6.605    
   -------------------------------------------------------------------
-                         required time                          6.606    
+                         required time                          6.605    
                          arrival time                          -6.393    
   -------------------------------------------------------------------
                          slack                                  0.213    
 
-Slack (MET) :             0.224ns  (required time - arrival time)
+Slack (MET) :             0.223ns  (required time - arrival time)
   Source:                 mac/tx_io/lane[4].launch/C
                             (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_tx_ctl
@@ -496,9 +496,9 @@ Slack (MET) :             0.224ns  (required time - arrival time)
     Destination Clock Delay (DCD):    1.669ns = ( 7.669 - 6.000 ) 
     Source Clock Delay      (SCD):    -0.443ns = ( 3.557 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -513,7 +513,7 @@ Slack (MET) :             0.224ns  (required time - arrival time)
                                                      -6.567    -0.190 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.884     1.694    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.779 f  clk_buffer/O
-                         net (fo=4926, routed)        1.778     3.557    mac/tx_io/clk
+                         net (fo=8245, routed)        1.778     3.557    mac/tx_io/clk
     OLOGIC_X1Y103        ODDR                                         f  mac/tx_io/lane[4].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y103        ODDR (Prop_oddr_C_Q)         0.418     3.975 r  mac/tx_io/lane[4].launch/Q
@@ -540,15 +540,15 @@ Slack (MET) :             0.224ns  (required time - arrival time)
                          net (fo=0)                   0.000     7.669    rgmii_txc
     K14                                                               f  rgmii_txc (OUT)
                          clock pessimism              0.126     7.795    
-                         clock uncertainty           -0.189     7.606    
-                         output delay                -1.000     6.606    
+                         clock uncertainty           -0.190     7.605    
+                         output delay                -1.000     6.605    
   -------------------------------------------------------------------
-                         required time                          6.606    
+                         required time                          6.605    
                          arrival time                          -6.382    
   -------------------------------------------------------------------
-                         slack                                  0.224    
+                         slack                                  0.223    
 
-Slack (MET) :             0.226ns  (required time - arrival time)
+Slack (MET) :             0.225ns  (required time - arrival time)
   Source:                 mac/tx_io/lane[3].launch/C
                             (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_txd[3]
@@ -563,9 +563,9 @@ Slack (MET) :             0.226ns  (required time - arrival time)
     Destination Clock Delay (DCD):    1.669ns = ( 7.669 - 6.000 ) 
     Source Clock Delay      (SCD):    -0.443ns = ( 3.557 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -580,7 +580,7 @@ Slack (MET) :             0.226ns  (required time - arrival time)
                                                      -6.567    -0.190 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.884     1.694    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.779 f  clk_buffer/O
-                         net (fo=4926, routed)        1.778     3.557    mac/tx_io/clk
+                         net (fo=8245, routed)        1.778     3.557    mac/tx_io/clk
     OLOGIC_X1Y104        ODDR                                         f  mac/tx_io/lane[3].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y104        ODDR (Prop_oddr_C_Q)         0.418     3.975 r  mac/tx_io/lane[3].launch/Q
@@ -607,15 +607,15 @@ Slack (MET) :             0.226ns  (required time - arrival time)
                          net (fo=0)                   0.000     7.669    rgmii_txc
     K14                                                               f  rgmii_txc (OUT)
                          clock pessimism              0.126     7.795    
-                         clock uncertainty           -0.189     7.606    
-                         output delay                -1.000     6.606    
+                         clock uncertainty           -0.190     7.605    
+                         output delay                -1.000     6.605    
   -------------------------------------------------------------------
-                         required time                          6.606    
+                         required time                          6.605    
                          arrival time                          -6.380    
   -------------------------------------------------------------------
-                         slack                                  0.226    
+                         slack                                  0.225    
 
-Slack (MET) :             0.237ns  (required time - arrival time)
+Slack (MET) :             0.236ns  (required time - arrival time)
   Source:                 mac/tx_io/lane[2].launch/C
                             (falling edge-triggered cell ODDR clocked by clk0_raw  {rise@0.000ns fall@4.000ns period=8.000ns})
   Destination:            rgmii_txd[2]
@@ -630,9 +630,9 @@ Slack (MET) :             0.237ns  (required time - arrival time)
     Destination Clock Delay (DCD):    1.669ns = ( 7.669 - 6.000 ) 
     Source Clock Delay      (SCD):    -0.445ns = ( 3.555 - 4.000 ) 
     Clock Pessimism Removal (CPR):    0.126ns
-  Clock Uncertainty:      0.189ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+  Clock Uncertainty:      0.190ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
     Total System Jitter     (TSJ):    0.071ns
-    Discrete Jitter          (DJ):    0.118ns
+    Discrete Jitter          (DJ):    0.120ns
     Phase Error              (PE):    0.120ns
 
     Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
@@ -647,7 +647,7 @@ Slack (MET) :             0.237ns  (required time - arrival time)
                                                      -6.567    -0.190 f  clocks/CLKOUT0
                          net (fo=1, routed)           1.884     1.694    clk0_raw
     BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.085     1.779 f  clk_buffer/O
-                         net (fo=4926, routed)        1.776     3.555    mac/tx_io/clk
+                         net (fo=8245, routed)        1.776     3.555    mac/tx_io/clk
     OLOGIC_X1Y105        ODDR                                         f  mac/tx_io/lane[2].launch/C
   -------------------------------------------------------------------    -------------------
     OLOGIC_X1Y105        ODDR (Prop_oddr_C_Q)         0.418     3.973 r  mac/tx_io/lane[2].launch/Q
@@ -674,13 +674,13 @@ Slack (MET) :             0.237ns  (required time - arrival time)
                          net (fo=0)                   0.000     7.669    rgmii_txc
     K14                                                               f  rgmii_txc (OUT)
                          clock pessimism              0.126     7.795    
-                         clock uncertainty           -0.189     7.606    
-                         output delay                -1.000     6.606    
+                         clock uncertainty           -0.190     7.605    
+                         output delay                -1.000     6.605    
   -------------------------------------------------------------------
-                         required time                          6.606    
+                         required time                          6.605    
                          arrival time                          -6.369    
   -------------------------------------------------------------------
-                         slack                                  0.237    
+                         slack                                  0.236    
 
 
 

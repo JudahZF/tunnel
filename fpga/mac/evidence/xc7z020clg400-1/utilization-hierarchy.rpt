@@ -1,9 +1,9 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date         : Tue Oct 13 12:38:52 2026
+| Date         : Tue Oct 13 13:11:06 2026
 | Host         : devbox running 64-bit unknown
-| Command      : report_utilization -hierarchical -hierarchical_depth 4 -file fpga/mac/.build/timing-final/xc7z020clg400-1/utilization-hierarchy.rpt
+| Command      : report_utilization -hierarchical -hierarchical_depth 4 -file fpga/mac/.build/timing-clock/xc7z020clg400-1/utilization-hierarchy.rpt
 | Design       : tunnel_mac_timing_top
 | Device       : xc7z020clg400-1
 | Speed File   : -1
@@ -19,25 +19,29 @@ Table of Contents
 1. Utilization by Hierarchy
 ---------------------------
 
-+---------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------------+
-|          Instance         |          Module          | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
-+---------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------------+
-| tunnel_mac_timing_top     |                    (top) |       2860 |       2302 |     550 |    8 | 3877 |      2 |      0 |          0 |
-|   (tunnel_mac_timing_top) |                    (top) |          2 |          2 |       0 |    0 |  459 |      0 |      0 |          0 |
-|   mac                     |         tunnel_rgmii_mac |       2858 |       2300 |     550 |    8 | 3418 |      2 |      0 |          0 |
-|     mac                   |               tunnel_mac |       2852 |       2294 |     550 |    8 | 3408 |      2 |      0 |          0 |
-|       (mac)               |               tunnel_mac |         42 |         42 |       0 |    0 |  144 |      0 |      0 |          0 |
-|       receiver            |            tunnel_mac_rx |        930 |        832 |      90 |    8 | 1740 |      1 |      0 |          0 |
-|         (receiver)        |            tunnel_mac_rx |        404 |        306 |      90 |    8 | 1000 |      1 |      0 |          0 |
-|         parser            |       tunnel_mac_parse_2 |        269 |        269 |       0 |    0 |  210 |      0 |      0 |          0 |
-|         stamp             | tunnel_mac_time_offset_3 |        236 |        236 |       0 |    0 |  530 |      0 |      0 |          0 |
-|       rx_queue            |   tunnel_timestamp_queue |        560 |        334 |     226 |    0 |  109 |      0 |      0 |          0 |
-|       transmitter         |            tunnel_mac_tx |        722 |        722 |       0 |    0 | 1254 |      1 |      0 |          0 |
-|         (transmitter)     |            tunnel_mac_tx |        272 |        272 |       0 |    0 |  726 |      1 |      0 |          0 |
-|         parser            |         tunnel_mac_parse |        289 |        289 |       0 |    0 |  193 |      0 |      0 |          0 |
-|         stamp             |   tunnel_mac_time_offset |        131 |        131 |       0 |    0 |  335 |      0 |      0 |          0 |
-|       tx_queue            | tunnel_timestamp_queue_0 |        553 |        327 |     226 |    0 |  109 |      0 |      0 |          0 |
-+---------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------------+
++---------------------------+------------------------------------------+------------+------------+---------+------+------+--------+--------+------------+
+|          Instance         |                  Module                  | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
++---------------------------+------------------------------------------+------------+------------+---------+------+------+--------+--------+------------+
+| tunnel_mac_timing_top     |                                    (top) |       5243 |       4641 |     558 |   44 | 7138 |      2 |      0 |          0 |
+|   (tunnel_mac_timing_top) |                                    (top) |         38 |          2 |       0 |   36 |  929 |      0 |      0 |          0 |
+|   mac                     |                         tunnel_rgmii_mac |       2955 |       2389 |     558 |    8 | 3645 |      2 |      0 |          0 |
+|     mac                   |                               tunnel_mac |       2949 |       2383 |     558 |    8 | 3635 |      2 |      0 |          0 |
+|       (mac)               |                               tunnel_mac |         41 |         41 |       0 |    0 |  144 |      0 |      0 |          0 |
+|       receiver            |                            tunnel_mac_rx |       1024 |        926 |      90 |    8 | 1832 |      1 |      0 |          0 |
+|         (receiver)        |                            tunnel_mac_rx |        501 |        403 |      90 |    8 | 1022 |      1 |      0 |          0 |
+|         parser            |                       tunnel_mac_parse_2 |        266 |        266 |       0 |    0 |  210 |      0 |      0 |          0 |
+|         stamp             |                 tunnel_mac_time_offset_3 |        236 |        236 |       0 |    0 |  600 |      0 |      0 |          0 |
+|       rx_queue            |   tunnel_timestamp_queue__parameterized0 |        562 |        332 |     230 |    0 |  109 |      0 |      0 |          0 |
+|       transmitter         |                            tunnel_mac_tx |        721 |        721 |       0 |    0 | 1389 |      1 |      0 |          0 |
+|         (transmitter)     |                            tunnel_mac_tx |        272 |        272 |       0 |    0 |  758 |      1 |      0 |          0 |
+|         parser            |                         tunnel_mac_parse |        288 |        288 |       0 |    0 |  193 |      0 |      0 |          0 |
+|         stamp             |                   tunnel_mac_time_offset |        131 |        131 |       0 |    0 |  438 |      0 |      0 |          0 |
+|       tx_queue            | tunnel_timestamp_queue__parameterized0_0 |        554 |        324 |     230 |    0 |  109 |      0 |      0 |          0 |
+|   ptp_clock               |                 tunnel_disciplined_clock |       2250 |       2250 |       0 |    0 | 2564 |      0 |      0 |          0 |
+|     (ptp_clock)           |                 tunnel_disciplined_clock |        246 |        246 |       0 |    0 |  980 |      0 |      0 |          0 |
+|     frequency_control     |                   tunnel_clock_frequency |        511 |        511 |       0 |    0 |  460 |      0 |      0 |          0 |
+|     initialize_control    |                  tunnel_clock_initialize |       1494 |       1494 |       0 |    0 | 1124 |      0 |      0 |          0 |
++---------------------------+------------------------------------------+------------+------------+---------+------+------+--------+--------+------------+
 * Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
 
 
