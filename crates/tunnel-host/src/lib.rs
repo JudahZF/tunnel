@@ -47,6 +47,8 @@
 //! (the API).
 
 pub mod audio;
+#[cfg(target_os = "linux")]
+pub mod board;
 pub mod clock;
 pub mod config;
 pub mod driver;

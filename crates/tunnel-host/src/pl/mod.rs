@@ -3,7 +3,7 @@
 //! lane, `tunnel_net_rx`, `tunnel_media_engine` and `tunnel_net_tx`
 //! (`fpga/INTERFACE.md`). The PS programs its flow and its network
 //! settings through one register block, the media control ABI 1.0
-//! ("TMC1", `fpga/board/README.md`, "Hardware-class media control"); [`regs`]
+//! ("TMC1", `fpga/board/README.md`, "Hardware-class PS contract"); [`regs`]
 //! has its offsets.
 //!
 //! - [`plan`]: which committed tables the engine can run, and the
