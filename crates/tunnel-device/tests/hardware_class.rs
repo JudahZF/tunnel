@@ -235,6 +235,21 @@ impl Station {
         }
         assert_eq!(checked, samples, "a presentation gap");
     }
+
+    /// Asserts that the last `samples` samples presented are contiguous
+    /// and `sender`'s pattern exactly `LATENCY` samples later.
+    fn assert_tail_hears(&self, sender: &Self, samples: usize) {
+        let log = self.log.lock().unwrap();
+        let tail: Vec<_> = log.iter().rev().take(samples).collect();
+        assert_eq!(tail.len(), samples);
+        for (n, (&time, frame)) in tail.into_iter().enumerate() {
+            assert_eq!(time + n as u64, *log.last_key_value().unwrap().0, "a gap at {time}");
+            for channel in 0..CHANNELS {
+                let expected = test_pattern(sender.first_tag + channel, MediaTime(time - u64::from(LATENCY)));
+                assert_eq!(frame[usize::from(channel)], expected.get(), "sample at {time} on channel {channel}");
+            }
+        }
+    }
 }
 
 fn follows(status: &DeviceStatus) -> bool {
@@ -396,4 +411,48 @@ fn a_table_that_the_pl_cannot_run_is_refused() {
     println!("both directions: {result:?}");
     assert!(result.is_err(), "{result:?}");
     assert_eq!(sim.pl(qubit.device).unwrap().engine.flow(), None);
+}
+
+/// [ROUTE-32]: the PS of the hardware-class device restarts while its PL
+/// keeps running, so the fabric clock keeps its time. The device restores
+/// its table, which programs the PL engine again, and locks again. Its
+/// software mirror takes the running fabric time, so later commits swap at
+/// their T: the route is removed and added again, and the PL presents the
+/// host's pattern bit-exact again.
+#[test]
+fn a_ps_restart_restores_the_pl_flow() {
+    let mut sim = SimSystem::new(204);
+    lan(&sim);
+    let pc = Station::host(&mut sim, 1, 20);
+    let qubit = Station::hardware(&mut sim, 2, 40, 10_000);
+    system(&mut sim, pc.device, qubit.device);
+    let client = sim.device_client(pc.device).unwrap();
+    wait_for_endpoints(&mut sim, &client);
+    let reply = route(&mut sim, &client, &[pc.route_to(&qubit)]).unwrap();
+    sim.run_for(Duration::from_secs(2));
+
+    sim.power_off(qubit.device);
+    sim.run_for(Duration::from_secs(1));
+    sim.power_on(qubit.device, Box::new(tunnel_host::audio::apps::Silence)).unwrap();
+    assert!(sim.run_until(SETTLE, |sim| follows(&sim.status(qubit.device))));
+    sim.run_for(Duration::from_secs(3));
+
+    let table = sim.status(qubit.device).table_version;
+    assert_eq!(table.txn, reply.txn, "the restored table");
+    assert!(sim.pl(qubit.device).unwrap().engine.flow().is_some(), "the PL engine is armed again");
+
+    let add = pc.route_to(&qubit);
+    let remove = RouteOp {
+        kind: RouteOpKind::Remove,
+        ..add
+    };
+    for op in [remove, add] {
+        let reply = route(&mut sim, &client, &[op]).unwrap();
+        let swapped = sim.run_until(Duration::from_secs(5), |sim| {
+            sim.status(qubit.device).table_version.txn == reply.txn
+        });
+        assert!(swapped, "{op:?} did not swap on the hardware-class device");
+    }
+    sim.run_for(Duration::from_secs(2));
+    qubit.assert_tail_hears(&pc, usize::try_from(RATE.hz()).unwrap());
 }

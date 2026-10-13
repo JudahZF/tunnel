@@ -249,15 +249,19 @@ impl PtpDriver {
         // timestamps can be used, also while a follower acquires
         // (`fpga/clock/README.md`: SEED with system validity false). The
         // first step of acquisition then moves it to the master's time. The
-        // software mirror takes the same seed: the step is computed from the
-        // fabric clock, so an unseeded mirror would stay off by the whole
-        // TAI time.
-        if let TimeBase::Hardware(hardware) = &mut self.time
-            && hardware.clock.now().is_none()
-            && let Some(time) = self.real_time_clock()
-        {
-            self.clock.set_time(now, time);
-            self.apply_fabric(FabricAction::Seed(time));
+        // software mirror takes the fabric clock's time, or the same seed:
+        // steps are computed from the fabric clock, so a mirror with another
+        // time would stay off by the difference.
+        if let TimeBase::Hardware(hardware) = &mut self.time {
+            match hardware.clock.now() {
+                Some(time) => self.clock.set_time(now, time),
+                None => {
+                    if let Some(time) = self.real_time_clock() {
+                        self.clock.set_time(now, time);
+                        self.apply_fabric(FabricAction::Seed(time));
+                    }
+                }
+            }
         }
     }
 
