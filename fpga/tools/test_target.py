@@ -57,7 +57,7 @@ def main() -> int:
         "format_version": 3,
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "scope": "media profiles, bounded runtime layout/four-flow host tests, exact time, clock, network, "
-                 "RGMII Ethernet MAC with PTP timestamps and AXI bench IP",
+                 "RGMII Ethernet MAC with PTP timestamps, MDIO master and AXI bench IP",
         "physical_hardware_tested": False,
         "steps": [],
     }
@@ -219,6 +219,12 @@ def main() -> int:
         if not mac["pass"] or mac["status"] != "passed" or not mac["inputs_frozen"]:
             raise RuntimeError("Ethernet MAC qualification did not pass")
         evidence["ethernet_mac"] = mac
+        run("mdio-master-and-phy-model", [sys.executable, "fpga/mdio/tests/run.py", "--output",
+                                          str(output / "mdio"), "--jobs", str(args.jobs)])
+        mdio = json.loads((output / "mdio/results.json").read_text())
+        if not mdio["pass"] or mdio["status"] != "passed":
+            raise RuntimeError("MDIO master qualification did not pass")
+        evidence["mdio"] = mdio
         run("board-clock-network-bench", [sys.executable, "fpga/board/test-shell/tests/run.py", "--output",
                                           str(output / "test-shell"), "--jobs", str(args.jobs)])
         bench = json.loads((output / "test-shell/results.json").read_text())
@@ -341,11 +347,11 @@ def main() -> int:
             for name in ("tunnel-arm", "tunnel-uio-test-arm", "tunnel-bench-arm", "evidence.json"):
                 archive.add(output / name, arcname="tunnel-fpga-test/" + name)
             for directory in ("rtl", "board", "tools", "sim", "time", "clock", "net", "net_tx",
-                              "runtime-layout", "multiflow", "mac"):
+                              "runtime-layout", "multiflow", "mac", "mdio"):
                 archive.add(ROOT / "fpga" / directory, arcname="tunnel-fpga-test/fpga/" + directory,
                             filter=lambda info: None if {"__pycache__", ".build"}.intersection(Path(info.name).parts) else info)
             for directory in ("sim", "net-rx", "net-tx", "clock", "test-shell", "logs", "board-builds",
-                              "runtime-layout", "multiflow", "mac"):
+                              "runtime-layout", "multiflow", "mac", "mdio"):
                 for path in sorted((output / directory).rglob("*")):
                     if path.is_file() and path.suffix in (".json", ".log", ".txt", ".vcd"):
                         archive.add(path, arcname="tunnel-fpga-test/evidence/" + str(path.relative_to(output)))
