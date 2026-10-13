@@ -1,8 +1,8 @@
 # FPGA logic and Zybo test builds
 
 The FPGA sources provide a single-flow media engine, exact time conversion,
-post-MAC network adapters, a fabric clock actuator, and an AXI4-Lite logic-test
-interface. The Rust oracles use the real Tunnel APIs and committed vectors.
+post-MAC network adapters, an RGMII Ethernet MAC with PTP timestamps, a fabric
+clock actuator, and an AXI4-Lite logic-test interface. The Rust oracles use the real Tunnel APIs and committed vectors.
 Each module has a strict simulation runner and a documented boundary.
 
 The media suite passes 18 build profiles in continuous and bounded-stall modes:
@@ -24,7 +24,7 @@ nix develop --command python3 fpga/tools/test_target.py \
 
 The command checks vector drift, all media/time profiles with bounded VCDs,
 the bounded layout transition and four-flow burst, network receive and transmit
-composition, clock actions and timestamps, the
+composition, the RGMII MAC with both adapters, clock actions and timestamps, the
 combined AXI bench, protocol and real-core register tests, client refusal paths,
 strict Rust/C builds, static ARM executables, and XC7 mapping. It records source/spec hashes,
 logs and coverage in `evidence.json`, then packages sources, reports and ARM
@@ -50,6 +50,7 @@ nix develop --command python3 fpga/sim/run.py --waves --output /tmp/tunnel-media
 nix develop --command python3 fpga/net/tests/run.py --output /tmp/tunnel-net-rx
 nix develop --command python3 fpga/net_tx/tests/run.py --output /tmp/tunnel-net-tx
 nix develop --command python3 fpga/clock/tests/run.py --output /tmp/tunnel-clock
+nix develop --command python3 fpga/mac/tests/run.py --output /tmp/tunnel-mac
 nix develop --command python3 fpga/runtime-layout/tests/run.py --output /tmp/tunnel-layout
 nix develop --command python3 fpga/multiflow/tests/run.py --output /tmp/tunnel-multiflow
 nix develop --command python3 fpga/board/test-shell/tests/run.py --output /tmp/tunnel-bench --jobs 2
@@ -58,6 +59,9 @@ nix develop --command bash fpga/board/tests/run.sh all
 
 For packaged IP, block-design validation and routed reference timing, add
 `--vivado /path/to/Vivado/bin/vivado --part YOUR_COMPLETE_PART --period-ns 40`.
+This also routes the two-port RGMII MAC + disciplined clock harness on the
+Qubit 2 pin plan at 125 MHz on `xc7z020clg400-2` (`--mac-part` selects other
+parts). Every Vivado call takes `/tmp/quanta-vivado.lock`.
 `tools/implement_ooc.tcl` also accepts a fourth CHANNELS argument for a separate
 C128 reference route. Its virtual I/O budgets are input 2..5 ns and output
 0..5 ns. A bounded post-route physical optimisation pass runs if needed.
@@ -74,6 +78,7 @@ actual board timing requires the PS, clocks, pins and constraints in that image.
 | `time/` | Exact PTP/media conversion with range checks and held responses |
 | `net/` | Ethernet/IPv4/UDP receive validation and whole-packet admission |
 | `net_tx/` | UDP-to-Ethernet framing, configured endpoints and checksums |
+| `mac/` | RGMII 1000 Mb/s MAC, PTP event timestamps at the pins, PS frame streams |
 | `clock/` | PS clock actions, sample enables, snapshots and RX/TX event queues |
 | `runtime-layout/` | Bounded C2/N3 sink-map and L16→L8 transition with old-segment retention |
 | `multiflow/` | Shared UDP router, packet TX arbitration and four N12 flows carrying 128 channels |
@@ -120,11 +125,12 @@ are not included merely because their simulations pass.
 
 ## Endpoint integration still required
 
-The generic network boundaries need a physical MAC/PHY, FCS handling and clock
-domain integration. The generic timestamp queues capture a fabric event with
-its supplied key; physical SFD capture, later packet-key association and
-calibrated path latency need an adapter. The onboard Zybo PHY is on PS MIO.
-The UIO test does not turn PS GEM into a qualified hardware timing source.
+`mac/` supplies the RGMII MAC, FCS handling, SFD timestamps with later
+packet-key association, and one 125 MHz clock domain shared with the
+disciplined clock (see `mac/README.md`). It is verified in simulation and in
+a timing harness only. A PHY, the Qubit 2 pin map, latency calibration and a
+PS driver remain. The onboard Zybo PHY is on PS MIO, so Zybo images cannot use
+it. The UIO test does not turn PS GEM into a qualified hardware timing source.
 
 PS servo/control integration, runtime flow tables, DMA/audio streams, multiple
 flows and destinations, physical test outputs, continuous load checks and a
