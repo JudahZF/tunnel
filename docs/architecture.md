@@ -42,7 +42,7 @@ on.
 | tunnel-os | lib, std | The OS calls that std and socket2 do not wrap: Don't Fragment ([WIRE-01]), and on Windows the high-resolution waitable timer and MMCSS "Pro Audio" ([PROF-35]). One of two crates outside `unsafe_code = forbid`; each `unsafe` block states why it is sound. |
 | tunnel-device | lib, std | The control driver (device agent and master runtime), device assembly, `Device`, `Client`, `SimSystem`, mDNS discovery. |
 | tunnel-pipewire | lib, std, Linux only | The Linux sound card (09 section 5.5): two PipeWire nodes that a pacing thread drives on Tunnel media time (section 14). The other crate outside `unsafe_code = forbid`, for the PipeWire driver calls that the safe bindings lack. |
-| tunnel-cli | bin `tunnel` | Run a host device; create a system; identify, discover, adopt, release, route, set-active, handover, backup, list, telemetry, system-config, preflight. |
+| tunnel-cli | bin `tunnel` | Run a host device; create a system; identify, discover, adopt, release, route, set-active, handover, backup, list, telemetry, system-config, route-policy, preflight. |
 | tunnel-conformance | lib + bin `tunnel-vectors` | The test vector generator (`spec/vectors/README.md`) and its tests. |
 
 The core crates are sans-IO: each state machine takes events with the
@@ -600,6 +600,7 @@ The master is sans-IO. The control driver calls its methods with
 ```rust
 pub enum ClientRequest {
     Route(Vec<RouteOp>), SetActive { endpoint, device }, SetRoles(RoleChanges), SetSystemConfig(SystemConfig),
+    SetRoutePolicy(RoutePolicy),
     Adopt { device: DeviceId, address: SocketAddrV4 }, Release(DeviceId), RunPreflight(Option<Vec<DeviceId>>),
 }
 pub enum MasterAction {
@@ -627,7 +628,11 @@ cleanup, the end of the preflight test flows, endpoint maintenance, then
 the next queued request.
 
 - `Route`, `SetActive`, `SetRoles`, `SetSystemConfig`: one transaction;
-  `Reply` with `TxnReply` at commit.
+  `Reply` with `TxnReply` at commit. `Route` and `SetActive` are checked
+  against the route policy first (`DENIED`, [ROUTE-75] to [ROUTE-78]).
+- `SetRoutePolicy` ([ROUTE-82]): one transaction writes the policy to
+  every device (`device-table` key 6) and removes the routes that the new
+  policy refuses, at one commit time.
 - `Adopt`: the master gives `MasterAction::Adopt` and holds the queue. The
   control driver runs `tunnel_control::MasterAdoption` (Identify,
   `AdoptOffer`, `AdoptKey`, `AdoptDone`) and reports the end with
@@ -899,7 +904,8 @@ encrypted in place in a buffer that never grows.
 `create-system`, `identify`, `discover` (mDNS), `adopt`, `release`,
 `route add|remove`, `set-active`, `handover`, `backup <device>|--clear`,
 `list system|devices|endpoints|routes|flows`, `telemetry`,
-`system-config get|set` (read, change, write), `preflight run|show`.
+`system-config get|set` (read, change, write), `route-policy show|set|clear`,
+`preflight run|show`.
 `master.rs` holds the client sessions, `run.rs` the host device,
 `report.rs` the text tables and the `--json` output (one JSON object per
 line), `parse.rs` the value parsers. Master requests take `--state-dir`
