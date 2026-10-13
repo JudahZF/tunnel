@@ -219,6 +219,7 @@ def main() -> int:
         if not mac["pass"] or mac["status"] != "passed" or not mac["inputs_frozen"]:
             raise RuntimeError("Ethernet MAC qualification did not pass")
         evidence["ethernet_mac"] = mac
+        run("mac-latency-calibration-tool", [sys.executable, "fpga/mac/tools/latency_calibration.py", "--self-test"])
         run("mdio-master-and-phy-model", [sys.executable, "fpga/mdio/tests/run.py", "--output",
                                           str(output / "mdio"), "--jobs", str(args.jobs)])
         mdio = json.loads((output / "mdio/results.json").read_text())
