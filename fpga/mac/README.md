@@ -458,9 +458,11 @@ PTP driver takes TX timestamps before it reads each datagram).
 
 The hardware-class PTP driver then uses only MAC timestamps: no fallback to
 software timestamps. The clock actions go to the fabric clock through
-`FabricClock`, whose board implementation (the register bridge to
-`tunnel_disciplined_clock`) belongs to the Qubit 2 shell and does not exist
-yet.
+`FabricClock`; its board implementation is `ptp::fabric::BridgeClock`, on
+the register bridge `../clock/ps/tunnel_clock_axi.sv` (`../clock/README.md`,
+"PS register interface"). `tunnel_host::board` opens these blocks and both
+ports by UIO name for `tunnel_device::Device::start_hardware`
+(`../board/README.md`, "Hardware-class PS contract").
 
 Verification without hardware:
 
@@ -491,6 +493,6 @@ real PS and the processing logic (including the frame port and
 `tunnel_mdio`), a KSZ9131RNX (second source) constraint set, the PHY
 bring-up on real DP83867 silicon, the UIO/TAP driver on the board's Linux
 (the co-simulation uses a pipe and a fake TAP), the fabric clock register
-bridge, link-down behavior on real hardware, RX/TX latency calibration
+bridge in the integrated shell, link-down behavior on real hardware, RX/TX latency calibration
 against a reference (`CALIBRATION.md`), PTP accuracy under load, and the
 PROF-41 latency measurement. No hardware was accessed.
