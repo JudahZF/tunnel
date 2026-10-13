@@ -10,7 +10,7 @@ Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and 
 | [Specification](spec/README.md) | Normative v0 spec: wire format, timing, A/B, control, routing, discovery, product channel, network, device profiles, conformance, CDDL, test vectors |
 | [Architecture](docs/architecture.md) | Design of the Rust library and host runtime |
 
-Tunnel replaces RTP/AES67-style audio between Quanta devices and does not interoperate with other protocols. AES67 and ST 2110-30 connect through the Qubit IO role. Qubit System Manager owns stream permissions (deferred in v0). See the [product split](../plans/2026-10-02-quanta-product-split.html), sections 04 and 05.
+Tunnel replaces RTP/AES67-style audio between Quanta devices and does not interoperate with other protocols. AES67 and ST 2110-30 connect through the Qubit IO role. Qubit System Manager owns stream permissions: it writes an optional route policy, and the Tunnel master refuses routes that the policy does not allow (spec 05 section 8.6). With no policy, every route is allowed. The policy is admission control, not security. See the [product split](../plans/2026-10-02-quanta-product-split.html), sections 04 and 05.
 
 ## Crates
 
@@ -122,5 +122,5 @@ tunnel run --name studio-pc --interface 192.168.10.20/24 --state-dir ~/.local/st
 ## Open items
 
 - Where the IO role runs in a Lambda system with a single Qubit 2 (split plan question 5; Qubit owns it).
-- Stream permissions: deferred in v0 (plan section 13, question 7).
+- Stream permissions: the route policy is specified and implemented (spec 05 section 8.6). Qubit System Manager does not use it yet. Product channel permissions remain deferred.
 - Spec decisions waiting for sign-off: listed at the end of `docs/architecture.md`.
