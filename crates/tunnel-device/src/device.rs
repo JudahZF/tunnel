@@ -2,7 +2,9 @@
 
 use std::net::Ipv4Addr;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, TryLockError};
+use std::thread::JoinHandle;
 
 use tunnel_host::audio::AudioApp;
 use tunnel_host::clock::Clock;
@@ -18,7 +20,7 @@ use tunnel_types::{
     ClockState, DeviceId, Epoch, Grandmaster, LinkState, SampleRate, SystemId, TableVersion,
 };
 
-use crate::assembly::assemble_with;
+use crate::assembly::{Class, assemble};
 use crate::client::{Client, ClientConfig, ClientError, ClientIdentity, Credentials};
 use crate::config::DeviceConfig;
 use crate::control::{StatusCell, read_cell};
@@ -91,6 +93,10 @@ pub enum DeviceError {
     /// The operation needs an adopted device.
     #[error("the device is not adopted")]
     NotAdopted,
+    /// The hardware class cannot start: a configuration that does not fit
+    /// the PL build, or a PL block that does not open.
+    #[error("hardware class: {0}")]
+    Hardware(String),
 }
 
 /// One Tunnel device on this host, on real sockets and threads.
@@ -104,6 +110,26 @@ pub struct Device {
     store: Arc<FileStore>,
     /// The path A address, for the mDNS of clients.
     interface: Ipv4Addr,
+    /// The MAC service of a hardware-class device.
+    mac_service: Option<MacThread>,
+}
+
+/// The MAC service thread of a hardware-class device: stopped and joined
+/// when the device goes.
+struct MacThread {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<std::io::Result<()>>>,
+}
+
+impl Drop for MacThread {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        match self.thread.take().map(JoinHandle::join) {
+            Some(Ok(Err(error))) => eprintln!("tunnel-mac: the MAC service stopped: {error}"),
+            Some(Err(_)) => eprintln!("tunnel-mac: the MAC service panicked"),
+            _ => {}
+        }
+    }
 }
 
 impl std::fmt::Debug for Device {
@@ -130,7 +156,7 @@ impl Device {
         state_dir: &Path,
         app: Box<dyn AudioApp>,
     ) -> Result<Self, DeviceError> {
-        Self::start_with(config, state_dir, app, None)
+        Self::start_with(config, state_dir, app, Class::Host(None))
     }
 
     /// As [`Device::start`], with a native packet RX backend
@@ -151,14 +177,14 @@ impl Device {
         app: Box<dyn AudioApp>,
         backend: PacketBackend,
     ) -> Result<Self, DeviceError> {
-        Self::start_with(config, state_dir, app, Some(backend))
+        Self::start_with(config, state_dir, app, Class::Host(Some(backend)))
     }
 
     fn start_with(
         config: DeviceConfig,
         state_dir: &Path,
         app: Box<dyn AudioApp>,
-        backend: Option<PacketBackend>,
+        class: Class,
     ) -> Result<Self, DeviceError> {
         let store = Arc::new(FileStore::open(state_dir).map_err(|source| StoreError::Io {
             key: StoreKey::DeviceId,
@@ -168,13 +194,13 @@ impl Device {
         let mut runtime = ThreadRuntime::new(config.interfaces);
         let discovery = MdnsDiscovery::new(interface)?;
         let shared: Arc<dyn Store> = store.clone();
-        let parts = assemble_with(
+        let parts = assemble(
             &mut runtime,
             config,
             shared,
             Box::new(discovery),
             app,
-            backend,
+            class,
         )?;
         Ok(Self {
             id: parts.device,
@@ -185,7 +211,73 @@ impl Device {
             clock: parts.clock,
             store,
             interface,
+            mac_service: None,
         })
+    }
+
+    /// Starts a hardware-class device on the Qubit 2 board
+    /// (`crate::hardware`): opens the PL blocks by their UIO names
+    /// (`tunnel_host::board`), runs the MAC bridge and the PHY bring-up of
+    /// both ports in their own thread, and starts the device with the
+    /// hardware time base and the PL media engine. `config` must declare
+    /// the engine's rate and packet time and cover its channels
+    /// ([`DeviceConfig::hardware`]). The CPU app is silent: media stays in
+    /// the PL. Not run on hardware yet.
+    ///
+    /// # Errors
+    ///
+    /// [`DeviceError::Hardware`] for a PL block that does not open or a
+    /// configuration that does not fit it, and the errors of
+    /// [`Device::start`].
+    #[cfg(target_os = "linux")]
+    pub fn start_hardware(
+        config: DeviceConfig,
+        state_dir: &Path,
+        board: &tunnel_host::board::BoardConfig,
+    ) -> Result<Self, DeviceError> {
+        use tunnel_host::board::{Board, ProcArp};
+        use tunnel_host::clock::SystemClock;
+        use tunnel_host::mac::timestamps::HardwareTimestamps;
+        use tunnel_host::ptp::hardware::HardwareTime;
+
+        use crate::hardware::{Boundary, HardwareParts, layout};
+
+        let hardware = |error: &dyn std::fmt::Display| DeviceError::Hardware(error.to_string());
+        let timestamps = HardwareTimestamps::new();
+        let Board {
+            clock,
+            engine,
+            counters,
+            service,
+        } = Board::open(board, &timestamps).map_err(|e| hardware(&e))?;
+        let layout = layout(&config, engine.shape())?;
+        let neighbors = ProcArp {
+            interface: board.taps[0].clone().unwrap_or_default(),
+        };
+        let parts = HardwareParts {
+            time: HardwareTime {
+                timestamps,
+                clock: Box::new(clock),
+            },
+            media: tunnel_host::pl::backend::backend(engine, counters, layout, Box::new(neighbors)),
+            boundary: Boundary::Board,
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = std::thread::Builder::new()
+            .name("tunnel-mac".into())
+            .spawn({
+                let stop = Arc::clone(&stop);
+                move || service.run(&SystemClock::new(), &stop)
+            })
+            .map_err(|e| hardware(&e))?;
+        let mac = MacThread {
+            stop,
+            thread: Some(thread),
+        };
+        let silent = Box::new(tunnel_host::audio::apps::Silence);
+        let mut device = Self::start_with(config, state_dir, silent, Class::Hardware(parts))?;
+        device.mac_service = Some(mac);
+        Ok(device)
     }
 
     /// The device ID.
@@ -254,6 +346,7 @@ impl Device {
         for worker in self.workers.drain(..) {
             self.runtime.stop(worker);
         }
+        self.mac_service = None;
     }
 }
 
