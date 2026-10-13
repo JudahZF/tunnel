@@ -248,11 +248,15 @@ impl PtpDriver {
         // Hardware class: the fabric clock must have a time before the MAC
         // timestamps can be used, also while a follower acquires
         // (`fpga/clock/README.md`: SEED with system validity false). The
-        // first step of acquisition then moves it to the master's time.
+        // first step of acquisition then moves it to the master's time. The
+        // software mirror takes the same seed: the step is computed from the
+        // fabric clock, so an unseeded mirror would stay off by the whole
+        // TAI time.
         if let TimeBase::Hardware(hardware) = &mut self.time
             && hardware.clock.now().is_none()
             && let Some(time) = self.real_time_clock()
         {
+            self.clock.set_time(now, time);
             self.apply_fabric(FabricAction::Seed(time));
         }
     }
