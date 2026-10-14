@@ -23,7 +23,7 @@ use tunnel_host::ptp_clock::{ClockMapping, PtpClock, PtpClockWriter};
 use tunnel_host::runtime::sim::Scheduler;
 use tunnel_host::runtime::{Runtime, WorkerSpec};
 use tunnel_host::store::MemoryStore;
-use tunnel_ptp::{ClockConfig, StoredClock};
+use tunnel_ptp::{ClockConfig, Profile, StoredClock};
 use tunnel_types::{
     ClockRole, ControlAddresses, DeviceId, EndpointDecl, Epoch, Interface, LatencyClass, SystemId,
     SystemKey,
@@ -47,18 +47,25 @@ pub fn device_id(n: u8) -> DeviceId {
 pub fn clock_config(n: u8) -> ClockConfig {
     ClockConfig {
         device_id: device_id(n),
-        system_id: SYSTEM,
-        key: key(),
+        profile: tunnel_profile(n, true),
         domain: 84,
         latency_class: LatencyClass::Host,
-        master_capable: true,
+        transparent_clocks: false,
+        utc_offset: Some(37),
+        seed: u64::from(n),
+    }
+}
+
+/// The Tunnel profile of device `n`.
+pub fn tunnel_profile(n: u8, master_capable: bool) -> Profile {
+    Profile::Tunnel {
+        system_id: SYSTEM,
+        key: key(),
+        master_capable,
         control: ControlAddresses {
             a: SocketAddrV4::new(address(n), Ports::default().control),
             b: None,
         },
-        transparent_clocks: false,
-        utc_offset: Some(37),
-        seed: u64::from(n),
     }
 }
 

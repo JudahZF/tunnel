@@ -16,7 +16,9 @@
 use std::task::Waker;
 
 use tunnel_ptp::{Authority, ClockConfig, ForeignAnnounce, StoredClock};
-use tunnel_types::{ClockRole, ClockState, Epoch, Grandmaster, LinkState, Path, SystemConfig};
+use tunnel_types::{
+    ClockRole, ClockState, DeviceId, Epoch, Grandmaster, LinkState, Path, SystemConfig,
+};
 
 use crate::link::{self, Inbox, Mailbox};
 
@@ -26,6 +28,11 @@ pub enum PtpCommand {
     /// Run the machine of an adopted device in the listening state: row 4
     /// at boot, row 1 after adoption (02 section 7.4). Replaces a machine
     /// that runs. The driver joins 224.0.1.129 on each path ([TIME-12]).
+    ///
+    /// With `tunnel_ptp::Profile::Open` the machine is a slave-only
+    /// follower of an IEEE 1588 default-profile master (AES67), which needs
+    /// no adoption: send it at any time. It stores nothing, so `stored` only
+    /// seeds its slave-only role.
     Start {
         /// The machine's configuration.
         config: ClockConfig,
@@ -96,6 +103,8 @@ pub struct PtpStatus {
     pub links: LinkState,
     /// The path of the parent port, while following ([AB-19]).
     pub parent_path: Option<Path>,
+    /// The grandmasterIdentity of the parent, while following it.
+    pub grandmaster: Option<DeviceId>,
 }
 
 /// The control driver's ends of the PTP channels.

@@ -12,7 +12,9 @@
 //!   and the checks of a valid Tunnel Announce ([TIME-20], [TIME-22]).
 //! - [`ClockDataSet`]: the data set and its BMCA order ([TIME-16]).
 //! - [`ClockMachine`]: the clock state machine of 02 section 7, with the
-//!   offset filter and a PI servo.
+//!   offset filter and a PI servo. [`Profile::Open`] runs it as a
+//!   slave-only follower of an IEEE 1588 default-profile master, such as an
+//!   AES67 grandmaster.
 //!
 //! The crate does no I/O and reads no clock. Time, timestamps and random
 //! bytes are inputs. It is `no_std` with `alloc`.
@@ -31,7 +33,7 @@ mod tlv;
 
 pub use clock::{
     Authority, ClockAction, ClockConfig, ClockMachine, ForeignAnnounce, MessageClass,
-    NotMasterCapable, Output, Received, RoleRejected, StoredClock, Target, Transmit,
+    NotMasterCapable, Output, Profile, Received, RoleRejected, StoredClock, Target, Transmit,
     TxTimestampKey,
 };
 pub use dataset::{

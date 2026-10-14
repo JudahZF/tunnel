@@ -8,8 +8,8 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 
 use tunnel_ptp::{
     Announce, AnnounceError, Authority, ClockAction, ClockConfig, ClockMachine, Flags, Header,
-    Message, MessageType, Output, Received, StoredClock, TIME_SOURCE_INTERNAL_OSCILLATOR, Target,
-    Transmit, TunnelTlv, VerifiedAnnounce, seal_announce, verify_announce,
+    Message, MessageType, Output, Profile, Received, StoredClock, TIME_SOURCE_INTERNAL_OSCILLATOR,
+    Target, Transmit, TunnelTlv, VerifiedAnnounce, seal_announce, verify_announce,
 };
 use tunnel_types::{
     ClockRole, ClockState, ControlAddresses, DeviceId, Epoch, Instant, LatencyClass, Path,
@@ -47,15 +47,17 @@ fn address(path: Path, n: u8) -> Ipv4Addr {
 fn config(n: u8, master_capable: bool, ab: bool) -> ClockConfig {
     ClockConfig {
         device_id: device_id(n),
-        system_id: SYSTEM,
-        key: key(),
+        profile: Profile::Tunnel {
+            system_id: SYSTEM,
+            key: key(),
+            master_capable,
+            control: ControlAddresses {
+                a: SocketAddrV4::new(address(Path::A, n), 5141),
+                b: ab.then(|| SocketAddrV4::new(address(Path::B, n), 5141)),
+            },
+        },
         domain: 84,
         latency_class: LatencyClass::Hardware,
-        master_capable,
-        control: ControlAddresses {
-            a: SocketAddrV4::new(address(Path::A, n), 5141),
-            b: ab.then(|| SocketAddrV4::new(address(Path::B, n), 5141)),
-        },
         transparent_clocks: true,
         utc_offset: Some(37),
         seed: u64::from(n),
@@ -239,7 +241,7 @@ impl Sim {
                 adjust_ppt: 0,
             },
             id: config.device_id.0[7],
-            ab: config.control.b.is_some(),
+            ab: matches!(&config.profile, Profile::Tunnel { control, .. } if control.b.is_some()),
             rtc_error: offset,
             silent: false,
             log: Vec::new(),
@@ -1468,6 +1470,59 @@ fn foreign_and_forged_announces_are_ignored() {
         .filter(|(_, output)| matches!(output, Output::ForeignAnnounce(_)))
         .count();
     assert_eq!(flood, 32);
+}
+
+/// [`Profile::Open`]: a slave-only follower on another domain than the
+/// master ignores it and sends nothing. On the master's domain it locks,
+/// ignoring the Tunnel TLV, and sends only `Delay_Req`, to the PTP group
+/// without unicastFlag. It reports the grandmaster identity, but no Tunnel
+/// G, and stores nothing.
+#[test]
+fn open_follower_ignores_other_domains_and_tlvs() {
+    let open = |n, domain| ClockConfig {
+        profile: Profile::Open,
+        domain,
+        ..config(n, false, false)
+    };
+    let mut sim = Sim::new();
+    sim.create_system(&config(1, true, false));
+    let other_domain = sim.start(&open(2, 0), stored(255, 0), 0, 0);
+    let follower = sim.start(&open(3, 84), stored(255, 0), 0, i128::from(SECOND));
+    sim.run_until(6 * SECOND);
+
+    let other_domain = &sim.nodes[other_domain];
+    assert_eq!(other_domain.machine.state(), ClockState::Listening);
+    assert!(
+        other_domain
+            .log
+            .iter()
+            .all(|(_, event)| !matches!(event, Event::Sent { .. }))
+    );
+
+    let follower = &sim.nodes[follower];
+    assert_eq!(follower.machine.state(), ClockState::Locked);
+    assert_eq!(follower.machine.grandmaster_identity(), Some(device_id(1)));
+    assert_eq!(follower.machine.grandmaster(), None);
+    assert!(follower.sent(MessageType::DelayReq).count() > 20);
+    for (_, event) in &follower.log {
+        match event {
+            Event::Sent {
+                message_type,
+                to,
+                bytes,
+                ..
+            } => {
+                assert_eq!(*message_type, MessageType::DelayReq);
+                assert_eq!(*to, Target::Multicast);
+                let header = Message::decode(bytes).unwrap().header;
+                assert!(!header.flags.contains(Flags::UNICAST));
+            }
+            Event::Output(output) => assert!(!matches!(
+                output,
+                Output::Store(_) | Output::Authority(_) | Output::Grandmaster(Some(_))
+            )),
+        }
+    }
 }
 
 /// CT-AB-05, [AB-17] to [AB-20]: an A/B follower takes time from path A,

@@ -16,7 +16,7 @@ use tunnel_host::ptp::messages::{PtpCommand, PtpEvent, PtpStatus};
 use tunnel_host::records::{self, AcceptedEpoch, LastMaster, MasterList};
 use tunnel_host::store::{StoreError, StoreKey};
 use tunnel_product::{Location, LookupResult};
-use tunnel_ptp::{Authority, ClockConfig, StoredClock};
+use tunnel_ptp::{Authority, ClockConfig, Profile, StoredClock};
 use tunnel_routing::device::{CommitReply, DeviceOutput, DeviceRouting, StagedTxn};
 use tunnel_routing::preflight::ForeignSource;
 use tunnel_routing::status::{STATUS_INTERVAL, StatusAssembler};
@@ -249,15 +249,17 @@ impl ControlDriver {
         let control = |address| SocketAddrV4::new(address, self.config.ports.control);
         ClockConfig {
             device_id: self.id,
-            system_id: member.system,
-            key: member.key.clone(),
+            profile: Profile::Tunnel {
+                system_id: member.system,
+                key: member.key.clone(),
+                master_capable: self.config.capabilities.master_capable,
+                control: ControlAddresses {
+                    a: control(self.config.interfaces.a.address),
+                    b: self.config.interfaces.b.map(|b| control(b.address)),
+                },
+            },
             domain: member.ptp_domain,
             latency_class: self.config.capabilities.latency_class,
-            master_capable: self.config.capabilities.master_capable,
-            control: ControlAddresses {
-                a: control(self.config.interfaces.a.address),
-                b: self.config.interfaces.b.map(|b| control(b.address)),
-            },
             transparent_clocks: table.system_config.transparent_clocks,
             utc_offset: Some(TAI_UTC_OFFSET),
             seed: u64::from_le_bytes(self.random.array()),
