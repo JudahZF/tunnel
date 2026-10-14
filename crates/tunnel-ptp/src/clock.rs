@@ -40,7 +40,7 @@ use crate::message::{
     Announce, Body, Correction, Flags, Header, Message, MessageType, PortIdentity, SDO_ID,
 };
 use crate::servo::{DelayFilter, FrequencyAdjust, PPT, Servo, Tuning};
-use crate::timing::{DELAY_REQ_INTERVAL_MIN, LOCK_COUNT, T_SYNC_RX, log_interval};
+use crate::timing::{DELAY_REQ_INTERVAL_MIN, Intervals, LOCK_COUNT, log_interval, nanos_of};
 use crate::tlv::{AnnounceContext, AnnounceError, TunnelTlv, VerifiedAnnounce, seal_announce};
 
 /// The most [`Output::ForeignAnnounce`] reports in one second. Announce
@@ -54,6 +54,23 @@ const FOREIGN_REPORTS_PER_SECOND: u8 = 32;
 /// on the Sync estimate alone ([TIME-54]). 8 Syncs take 1 s, and 8
 /// `Delay_Req` exchanges at most 2 s.
 const PORT_CHANGE_FILL: Duration = Duration::from_secs(3);
+
+/// Open profile: the Sync interval before the parent's first Sync. 2 s is
+/// the longest that the AES67 media profile and the IEEE 1588 default
+/// profile allow (logSyncInterval 1), so `T_sync_rx` does not expire before
+/// a slow master's first Sync.
+const OPEN_FIRST_SYNC_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Open profile: good Syncs in a row that lock the clock (row 10), twice
+/// the 32 Sync intervals (KP / KI of the host loop) in which the integral
+/// term settles. Until it settles, the projection of the older Syncs
+/// biases `offset_f` low. The Tunnel profile's [`LOCK_COUNT`] relies on
+/// the delay floor, which takes about 190 Syncs to settle at its rates. A
+/// master with other rates or a quiet path can settle it far sooner. In
+/// the simulation (6 master configurations × 24 seeds), 8 let followers of
+/// a 1 s Sync lock up to 168 µs off, and 64 kept every Locked sample
+/// within 40 µs.
+const OPEN_LOCK_COUNT: u8 = 64;
 
 /// The PTP profile that a clock state machine runs.
 #[derive(Clone, Debug)]
@@ -84,10 +101,11 @@ pub enum Profile {
     /// goes to the multicast group, and its spacing respects the parent's
     /// logMinDelayReqInterval. There are no epochs, no authority and
     /// nothing to store. Sync, the servo and the clock states are those of
-    /// the Tunnel profile, which assumes the Sync interval of 125 ms. The
-    /// host-class lock also needs the `Delay_Req` rate of the Tunnel
-    /// profile ([TIME-54]): a master that asks for a logMinDelayReqInterval
-    /// above −3, the AES67 default, delays the lock or prevents it.
+    /// the Tunnel profile, with the timers scaled to the parent's Sync and
+    /// `Delay_Req` intervals: `T_sync_rx`, the loop gains, and the servo's
+    /// `Delay_Req` ages and timeouts. Sample counts do not scale, so a
+    /// master with long intervals locks later, and the lock needs
+    /// [`OPEN_LOCK_COUNT`] good Syncs.
     Open,
 }
 
@@ -102,6 +120,26 @@ impl Profile {
                 ..
             }
         )
+    }
+
+    /// Returns the parent's intervals until its messages give them: the
+    /// Tunnel profile's, or in the open profile the longest Sync interval.
+    const fn first_intervals(&self) -> Intervals {
+        match self {
+            Self::Tunnel { .. } => Intervals::TUNNEL,
+            Self::Open => Intervals {
+                sync: OPEN_FIRST_SYNC_INTERVAL,
+                ..Intervals::TUNNEL
+            },
+        }
+    }
+
+    /// Returns the good Syncs in a row that lock the clock (row 10).
+    const fn lock_count(&self) -> u8 {
+        match self {
+            Self::Tunnel { .. } => LOCK_COUNT,
+            Self::Open => OPEN_LOCK_COUNT,
+        }
     }
 
     /// Returns whether PTP port 2 runs on path B: only on an A/B device of
@@ -437,10 +475,11 @@ pub struct ClockMachine {
     /// The start of the current second of foreign Announce reports, and the
     /// reports in it.
     foreign_reports: (Instant, u8),
-    /// The shortest `Delay_Req` interval: [`DELAY_REQ_INTERVAL_MIN`], or in
-    /// the open profile the parent's logMinDelayReqInterval from its
-    /// `Delay_Resp` when that is longer.
-    delay_req_min: Duration,
+    /// The parent's Sync interval and the shortest `Delay_Req` interval:
+    /// fixed in the Tunnel profile; in the open profile from the parent's
+    /// Sync, and its logMinDelayReqInterval when that is longer than
+    /// [`DELAY_REQ_INTERVAL_MIN`].
+    intervals: Intervals,
 }
 
 impl ClockMachine {
@@ -455,6 +494,7 @@ impl ClockMachine {
             config.seed
         };
         let servo = Servo::new(Tuning::of(config.latency_class));
+        let intervals = config.profile.first_intervals();
         Self {
             config,
             stored,
@@ -479,7 +519,7 @@ impl ClockMachine {
             status_offset: None,
             port_grace: None,
             foreign_reports: (Instant::ZERO, 0),
-            delay_req_min: DELAY_REQ_INTERVAL_MIN,
+            intervals,
         }
     }
 
@@ -954,6 +994,9 @@ impl ClockMachine {
         if !self.accepts_from_parent(received.path, header.source) {
             return;
         }
+        if let Some(interval) = self.parent_interval(header) {
+            self.intervals.sync = interval;
+        }
         let port = &mut self.ports[index(received.path)];
         port.sync_seen = Some(now);
         port.sync_source = Some(received.source);
@@ -1047,12 +1090,10 @@ impl ClockMachine {
         {
             return;
         }
-        // Open profile: the parent's logMinDelayReqInterval, when longer than
-        // ours, spaces our Delay_Req messages. 0x7F gives no interval
-        // (clause 13.3.2.14). TIME-09 fixes the Tunnel profile's spacing.
-        if matches!(self.config.profile, Profile::Open) && header.log_message_interval != 0x7F {
-            self.delay_req_min =
-                log_interval(header.log_message_interval).max(DELAY_REQ_INTERVAL_MIN);
+        // The parent's logMinDelayReqInterval, when longer than ours, spaces
+        // our Delay_Req messages.
+        if let Some(interval) = self.parent_interval(header) {
+            self.intervals.delay_req = interval.max(DELAY_REQ_INTERVAL_MIN);
         }
         // The offset rate is known only while the servo tracks the parent:
         // locked, or in the host class LOCK_COUNT Syncs in a row within bound
@@ -1086,6 +1127,7 @@ impl ClockMachine {
                 rate.is_some(),
                 self.servo.noisy(),
                 now,
+                self.intervals,
             );
             // TIME-54, row 11a: the delay floor rose, so a lock rested on
             // the old one. Count good Syncs again on the new floor.
@@ -1118,6 +1160,15 @@ impl ClockMachine {
             })
     }
 
+    /// Open profile: returns the interval that the logMessageInterval of a
+    /// message from the parent gives. `None` in the Tunnel profile, whose
+    /// intervals are fixed (02 section 4, [TIME-09]), and for 0x7F, which
+    /// gives none (clause 13.3.2.14).
+    fn parent_interval(&self, header: &Header) -> Option<Duration> {
+        (matches!(self.config.profile, Profile::Open) && header.log_message_interval != 0x7F)
+            .then(|| log_interval(header.log_message_interval))
+    }
+
     // ------------------------------------------------------------ servo
 
     fn on_sync_times(&mut self, now: Instant, path: Path, times: SyncTimes) {
@@ -1141,11 +1192,14 @@ impl ClockMachine {
     /// port.
     fn servo_sample(&mut self, now: Instant, path: Path, times: SyncTimes) {
         let t2 = nanos(times.t2);
-        self.servo
-            .push(t2, t2 - nanos(times.t1) - i128::from(times.correction));
+        self.servo.push(
+            t2,
+            t2 - nanos(times.t1) - i128::from(times.correction),
+            self.intervals,
+        );
         let noisy = self.servo.noisy();
         let delay = &mut self.ports[index(path)].delay;
-        let floor_current = !noisy || delay.refresh(now);
+        let floor_current = !noisy || delay.refresh(now, self.intervals);
         let path_delay = delay.mean_path_delay();
         let Some(offset) = self.servo.offset(path_delay) else {
             return;
@@ -1195,7 +1249,7 @@ impl ClockMachine {
                     } else {
                         0
                     };
-                    if self.good_count >= LOCK_COUNT && floor_current {
+                    if self.good_count >= self.config.profile.lock_count() && floor_current {
                         self.bad_count = 0;
                         self.over_count = 0;
                         self.set_state(ClockState::Locked);
@@ -1249,7 +1303,10 @@ impl ClockMachine {
 
     fn slew(&mut self, offset: i128) {
         let locked = self.state == ClockState::Locked;
-        if let Some(adjust) = self.servo.slew(offset, self.step_threshold(), locked) {
+        if let Some(adjust) = self
+            .servo
+            .slew(offset, self.step_threshold(), locked, self.intervals)
+        {
             self.push(Output::Clock(ClockAction::Frequency(adjust)));
         }
     }
@@ -1371,7 +1428,7 @@ impl ClockMachine {
         self.good_count = 0;
         self.bad_count = 0;
         self.over_count = 0;
-        self.delay_req_min = DELAY_REQ_INTERVAL_MIN;
+        self.intervals = self.config.profile.first_intervals();
         for path in [Path::A, Path::B] {
             let interval = self.delay_req_interval();
             let port = &mut self.ports[index(path)];
@@ -1461,9 +1518,9 @@ impl ClockMachine {
             Path::B => Path::A,
         };
         let other_has_sync = self.port_up(other)
-            && self.ports[index(other)]
-                .sync_seen
-                .is_some_and(|seen| now < seen.saturating_add(T_SYNC_RX));
+            && self.ports[index(other)].sync_seen.is_some_and(|seen| {
+                now < seen.saturating_add(self.intervals.sync_receipt_timeout())
+            });
         if other_has_sync {
             self.switch_path(now, other);
         } else {
@@ -1487,7 +1544,7 @@ impl ClockMachine {
         let seen = self.ports[index(parent.path)]
             .sync_seen
             .map_or(parent.since, |seen| seen.max(parent.since));
-        seen.saturating_add(T_SYNC_RX)
+        seen.saturating_add(self.intervals.sync_receipt_timeout())
     }
 
     /// [AB-19]: a new parent port is not a step; the servo slews. A locked
@@ -1701,7 +1758,7 @@ impl ClockMachine {
     /// that: 125 ms to 250 ms unless the parent asks for more. Each
     /// interval is at least the minimum, so the mean is above it.
     fn delay_req_interval(&mut self) -> Duration {
-        let min = self.delay_req_min;
+        let min = self.intervals.delay_req;
         min.saturating_add(self.random_below(min))
     }
 
@@ -1809,10 +1866,6 @@ fn next_sequence(sequence: &mut u16) -> u16 {
 /// 2^78 ns.
 fn nanos(time: PtpTimestamp) -> i128 {
     i128::try_from(time.as_nanos()).unwrap_or(i128::MAX)
-}
-
-fn nanos_of(duration: Duration) -> i128 {
-    i128::try_from(duration.as_nanos()).unwrap_or(i128::MAX)
 }
 
 #[cfg(test)]

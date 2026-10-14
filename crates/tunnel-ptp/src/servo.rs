@@ -48,6 +48,13 @@
 //! Hardware-class timestamps are precise: that class keeps the 1 s loop,
 //! the window drift, the Sync offset alone and 64 exchanges
 //! ([`Tuning::HARDWARE`]).
+//!
+//! The constants hold at the Tunnel profile's Sync and `Delay_Req`
+//! intervals of 125 ms. The open profile follows masters with other
+//! intervals ([`Intervals`]): the loop gains and the rate step act per Sync
+//! interval, and the `Delay_Req` ages and timeouts scale with the
+//! `Delay_Req` interval, so that they span the same number of messages.
+//! Sample counts stay.
 
 use alloc::collections::VecDeque;
 use core::time::Duration;
@@ -55,7 +62,7 @@ use core::time::Duration;
 use tunnel_types::constants::SYNC_INTERVAL;
 use tunnel_types::{Instant, LatencyClass};
 
-use crate::timing::{LOCK_COUNT, OFFSET_WINDOW};
+use crate::timing::{Intervals, LOCK_COUNT, OFFSET_WINDOW, nanos_of};
 
 /// Syncs that the offset filter keeps; it is full at [`OFFSET_WINDOW`]. The
 /// host class keeps as many `Delay_Req` exchanges.
@@ -76,10 +83,11 @@ const OFFSET_SPAN: usize = 12;
 pub(crate) const PPT: i128 = 1_000_000_000_000;
 
 /// The largest change of the adjustment in one slew of a locked host-class
-/// clock: 50 ppm, what a 50 µs jump of `offset_f` asks for, half the
-/// host-class bound A. It clips the larger jumps: a burst of delayed Syncs,
-/// or a lucky Sync that leaves the window. Acquisition, steps and holdover
-/// are not limited.
+/// clock: 50 ppm at the Tunnel Sync interval, what a 50 µs jump of
+/// `offset_f` asks for, half the host-class bound A. It clips the larger
+/// jumps: a burst of delayed Syncs, or a lucky Sync that leaves the window.
+/// Acquisition, steps and holdover are not limited. At another Sync
+/// interval it is what the same jump asks for there.
 const RATE_STEP: i128 = 50_000_000;
 
 /// Host class: exchanges per block of the path delay window, so that the
@@ -101,14 +109,15 @@ const WEIGHT_ONE: i128 = 1 << 16;
 /// leaves the window. The servo moves an exchange by its own frequency
 /// estimate × the exchange's age, so an old exchange carries that
 /// estimate, not the clock (R3-1). 12 exchanges at the longest interval,
-/// 250 ms, span 3 s.
-const REVERSE_AGE: i128 = 3_000_000_000;
+/// 250 ms, span 3 s; at a longer `Delay_Req` interval the age scales
+/// ([`Intervals::per_delay_req`]).
+const REVERSE_AGE: Duration = Duration::from_secs(3);
 
 /// Host class: when the newest `Delay_Req` exchange is older than this at
 /// a Sync (4 to 8 lost responses), the servo clears the `Delay_Req` window
 /// and the weights, and uses the Sync direction alone until 8 new
-/// exchanges arrive.
-const REVERSE_TIMEOUT: i128 = 1_000_000_000;
+/// exchanges arrive. It scales as [`REVERSE_AGE`] does.
+const REVERSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The PI loop of one latency class.
 #[derive(Clone, Copy, Debug)]
@@ -127,16 +136,17 @@ pub(crate) struct Tuning {
 }
 
 impl Tuning {
-    /// Precise timestamps: a 1 s loop (8 Sync intervals).
+    /// Precise timestamps: a loop of 8 Sync intervals (1 s at 125 ms).
     pub(crate) const HARDWARE: Self = Self {
         kp: (1, 4),
         ki: (1, 64),
         noisy: false,
     };
 
-    /// Software timestamps: a 2 s loop (16 Sync intervals). A filtered
-    /// offset error of 1 µs moves the rate by 1 ppm, half as much as the
-    /// hardware loop; quartz drifts far slower than that loop follows.
+    /// Software timestamps: a loop of 16 Sync intervals (2 s at 125 ms). At
+    /// 125 ms a filtered offset error of 1 µs moves the rate by 1 ppm, half
+    /// as much as the hardware loop; quartz drifts far slower than that
+    /// loop follows.
     pub(crate) const HOST: Self = Self {
         kp: (1, 8),
         ki: (1, 256),
@@ -284,7 +294,7 @@ impl Servo {
     /// The first time the window is full after a step, this also sets the
     /// integral term to the drift of the window, so that `offset_f` of this
     /// Sync already uses it.
-    pub(crate) fn push(&mut self, t2: i128, q: i128) {
+    pub(crate) fn push(&mut self, t2: i128, q: i128, intervals: Intervals) {
         let elapsed = self.phase_at.map_or(0, |at| t2 - at);
         self.phase += i128::from(self.applied.0) * elapsed;
         self.phase_at = Some(t2);
@@ -299,7 +309,7 @@ impl Servo {
         if self.estimate_pending && self.is_full() {
             self.estimate_frequency();
         }
-        self.expire_reverse(t2);
+        self.expire_reverse(t2, intervals);
         self.update_spreads();
     }
 
@@ -310,18 +320,20 @@ impl Servo {
     /// `offset_f` is the Sync estimate alone until 8 new exchanges arrive.
     /// Lost or sparse `Delay_Resp` messages thus never leave the servo
     /// measuring its own prediction while Sync goes on (R3-1).
-    fn expire_reverse(&mut self, t2: i128) {
+    fn expire_reverse(&mut self, t2: i128, intervals: Intervals) {
+        let age = nanos_of(intervals.per_delay_req(REVERSE_AGE));
+        let timeout = nanos_of(intervals.per_delay_req(REVERSE_TIMEOUT));
         while self
             .reverse
             .front()
-            .is_some_and(|sample| t2 - sample.t2 > REVERSE_AGE)
+            .is_some_and(|sample| t2 - sample.t2 > age)
         {
             self.reverse.pop_front();
         }
         let stale = self
             .reverse
             .back()
-            .is_some_and(|newest| t2 - newest.t2 > REVERSE_TIMEOUT);
+            .is_some_and(|newest| t2 - newest.t2 > timeout);
         let depleted = self.spreads.is_some() && self.reverse.len() < OFFSET_WINDOW;
         if stale || depleted {
             self.reverse.clear();
@@ -443,9 +455,10 @@ impl Servo {
         );
     }
 
-    /// Slews toward `offset` (`offset_f`). Returns the new adjustment when it
-    /// changed. With noisy timestamps a `locked` clock's adjustment moves by
-    /// at most [`RATE_STEP`].
+    /// Slews toward `offset` (`offset_f`), once per Sync of the interval
+    /// `intervals.sync`. Returns the new adjustment when it changed. With
+    /// noisy timestamps a `locked` clock's adjustment moves by at most
+    /// [`RATE_STEP`].
     ///
     /// Beyond the step threshold the proportional term uses ±threshold and
     /// the integral term holds, so a time jump that rows 9 and 11 will step
@@ -455,9 +468,10 @@ impl Servo {
         offset: i128,
         step_threshold: i128,
         locked: bool,
+        intervals: Intervals,
     ) -> Option<FrequencyAdjust> {
         let Tuning { kp, ki, noisy } = self.tuning;
-        let interval = i128::try_from(SYNC_INTERVAL.as_nanos()).unwrap_or(i128::MAX);
+        let interval = nanos_of(intervals.sync).max(1);
         if offset.abs() <= step_threshold {
             self.integral -= offset * PPT * ki.0 / (ki.1 * interval);
             self.integral = i128::from(FrequencyAdjust::clamped(self.integral).0);
@@ -467,7 +481,8 @@ impl Servo {
         let mut adjust = self.integral + proportional;
         if noisy && locked {
             let applied = i128::from(self.applied.0);
-            adjust = adjust.clamp(applied - RATE_STEP, applied + RATE_STEP);
+            let step = RATE_STEP * nanos_of(SYNC_INTERVAL) / interval;
+            adjust = adjust.clamp(applied - step, applied + step);
         }
         self.apply(FrequencyAdjust::clamped(adjust))
     }
@@ -569,7 +584,10 @@ const FLOOR_SLACK: i128 = 60_000;
 
 /// Host class: a floor without a confirmation for this long no longer
 /// qualifies timing. The first trusted measurement after it restarts the
-/// window, if at least [`OFFSET_WINDOW`] came since the confirmation.
+/// window, if at least [`OFFSET_WINDOW`] came since the confirmation. It
+/// holds at the Tunnel `Delay_Req` interval and scales with the interval
+/// in use ([`Intervals::per_delay_req`]), as the confirmations come per
+/// exchange.
 const FLOOR_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Host class: [`RISE_RUN`] trusted measurements in a row more than this
@@ -753,12 +771,20 @@ impl DelayFilter {
     /// the offset during the exchange was taken out. `noisy` is
     /// [`Servo::noisy`]. Returns true when the host-class floor check found
     /// that the delay floor rose, and restarted the window.
-    pub(crate) fn push(&mut self, delay: i128, trusted: bool, noisy: bool, now: Instant) -> bool {
+    pub(crate) fn push(
+        &mut self,
+        delay: i128,
+        trusted: bool,
+        noisy: bool,
+        now: Instant,
+        intervals: Intervals,
+    ) -> bool {
         if noisy && delay < 0 {
             return false;
         }
         self.recent.push(delay);
-        if noisy && trusted && self.floor_rose(delay, now) {
+        let timeout = intervals.per_delay_req(FLOOR_TIMEOUT);
+        if noisy && trusted && self.floor_rose(delay, now, timeout) {
             return true;
         }
         if self.exchanges == 0 {
@@ -785,7 +811,7 @@ impl DelayFilter {
     /// Host class, at a Sync at `now`: drops the blocks older than
     /// [`DELAY_AGE`], and returns whether the floor is current: set by a
     /// trusted measurement, settled, and confirmed within [`FLOOR_TIMEOUT`].
-    pub(crate) fn refresh(&mut self, now: Instant) -> bool {
+    pub(crate) fn refresh(&mut self, now: Instant, intervals: Intervals) -> bool {
         let old = |since: Instant| now >= since.saturating_add(DELAY_AGE);
         self.blocks.retain(|block| !old(block.since));
         if self.exchanges > 0 && old(self.open.since) {
@@ -796,7 +822,8 @@ impl DelayFilter {
             self.floor = Floor::default();
             return false;
         }
-        self.floor.unsettled == 0 && now < self.floor.confirmed.saturating_add(FLOOR_TIMEOUT)
+        let timeout = intervals.per_delay_req(FLOOR_TIMEOUT);
+        self.floor.unsettled == 0 && now < self.floor.confirmed.saturating_add(timeout)
     }
 
     /// Returns the mean path delay, or 0 before the first measurement.
@@ -820,10 +847,11 @@ impl DelayFilter {
         blocks.filter_map(|block| block.smallest).min()
     }
 
-    /// The floor check of a trusted host-class measurement at `now`.
-    /// Returns true when the floor rose; the window then holds only the
-    /// smallest measurement of the run that showed it.
-    fn floor_rose(&mut self, delay: i128, now: Instant) -> bool {
+    /// The floor check of a trusted host-class measurement at `now`, with
+    /// the floor timeout in use. Returns true when the floor rose; the
+    /// window then holds only the smallest measurement of the run that
+    /// showed it.
+    fn floor_rose(&mut self, delay: i128, now: Instant, timeout: Duration) -> bool {
         let smallest = self.smallest();
         let check = &mut self.floor;
         check.unsettled = check.unsettled.saturating_sub(1);
@@ -862,7 +890,7 @@ impl DelayFilter {
         }
         let run = if check.rise.count >= RISE_RUN {
             check.rise
-        } else if now >= check.confirmed.saturating_add(FLOOR_TIMEOUT)
+        } else if now >= check.confirmed.saturating_add(timeout)
             && check.since.count >= OFFSET_WINDOW
         {
             check.since
@@ -956,23 +984,23 @@ mod tests {
             let mut filter = DelayFilter::default();
             assert_eq!(filter.mean_path_delay(), 0);
             // Before a trusted measurement: the median.
-            filter.push(90, false, noisy, now);
-            filter.push(50_000, false, noisy, now);
-            filter.push(70, false, noisy, now);
+            filter.push(90, false, noisy, now, Intervals::TUNNEL);
+            filter.push(50_000, false, noisy, now, Intervals::TUNNEL);
+            filter.push(70, false, noisy, now, Intervals::TUNNEL);
             assert_eq!(filter.mean_path_delay(), 90);
-            filter.push(100, true, noisy, now);
-            filter.push(50_000, true, noisy, now);
-            filter.push(80, false, noisy, now);
+            filter.push(100, true, noisy, now, Intervals::TUNNEL);
+            filter.push(50_000, true, noisy, now, Intervals::TUNNEL);
+            filter.push(80, false, noisy, now, Intervals::TUNNEL);
             assert_eq!(filter.mean_path_delay(), 100);
             // The 100 is in the first block. It leaves when the block that
             // DELAY_WINDOW blocks later holds closes: at exchange 65 × block.
             // So far the hardware class counted 2 exchanges, the host class 6.
             let counted = if noisy { 6 } else { 2 };
             for _ in 0..(DELAY_WINDOW + 1) * block - counted - 1 {
-                filter.push(120, true, noisy, now);
+                filter.push(120, true, noisy, now, Intervals::TUNNEL);
             }
             assert_eq!(filter.mean_path_delay(), 100, "noisy {noisy}");
-            filter.push(120, true, noisy, now);
+            filter.push(120, true, noisy, now, Intervals::TUNNEL);
             assert_eq!(filter.mean_path_delay(), 120, "noisy {noisy}");
         }
     }
@@ -1010,11 +1038,17 @@ mod tests {
         let (mut both, mut forward) = (0, 0);
         for n in 0..rounds {
             let q = 60_000 + sync();
-            servo.push(n * T, q);
+            servo.push(n * T, q, Intervals::TUNNEL);
             servo.integral = 0;
             let r = 60_000 + delay_req();
             servo.push_reverse(n * T + 60_000_000, r);
-            filter.push(i128::midpoint(q, r), true, servo.noisy(), at(n));
+            filter.push(
+                i128::midpoint(q, r),
+                true,
+                servo.noisy(),
+                at(n),
+                Intervals::TUNNEL,
+            );
             if n >= start {
                 let path_delay = filter.mean_path_delay();
                 both += servo.offset(path_delay).unwrap();
@@ -1071,7 +1105,11 @@ mod tests {
                             0
                         }
                     };
-                    servo.push(n * T, 60_000 + noise.below(250_000) + late(true));
+                    servo.push(
+                        n * T,
+                        60_000 + noise.below(250_000) + late(true),
+                        Intervals::TUNNEL,
+                    );
                     servo.integral = 0;
                     let offset = servo.offset(60_000).unwrap();
                     let r = 60_000 + noise.below(20_000) + late(false);
@@ -1098,13 +1136,13 @@ mod tests {
     #[test]
     fn delay_reqs_count_from_the_first_sync_after_a_clear() {
         let mut servo = Servo::new(Tuning::HOST);
-        servo.push(0, 60_000);
+        servo.push(0, 60_000, Intervals::TUNNEL);
         servo.push_reverse(T / 2, 60_000);
         assert_eq!(servo.reverse.len(), 1);
         servo.clear_window();
         servo.push_reverse(T, 60_000);
         assert!(servo.reverse.is_empty());
-        servo.push(2 * T, 60_000);
+        servo.push(2 * T, 60_000, Intervals::TUNNEL);
         servo.push_reverse(2 * T + T / 2, 60_000);
         assert_eq!(servo.reverse.len(), 1);
         assert!(Servo::new(Tuning::HARDWARE).reverse.is_empty());
@@ -1121,7 +1159,7 @@ mod tests {
         // Round n: a Sync at n × T, then, if `reverse`, a Delay_Req 60 ms
         // later. Returns `offset_f` and the Sync estimate at the Sync.
         let mut round = |servo: &mut Servo, n: i128, reverse: bool| {
-            servo.push(n * T, 110_000 + noise.below(200_000));
+            servo.push(n * T, 110_000 + noise.below(200_000), Intervals::TUNNEL);
             servo.integral = 0;
             let forward = servo.moved(servo.window.iter(), 1).min().unwrap() - 60_000;
             let offset = servo.offset(60_000).unwrap();
@@ -1172,14 +1210,20 @@ mod tests {
         let mut push = |filter: &mut DelayFilter, n: usize, floor: i128, jitter: u64| {
             (1..=n).find(|_| {
                 clock.set(clock.get().saturating_add(Duration::from_millis(200)));
-                filter.push(floor + noise.below(jitter), true, true, clock.get())
+                filter.push(
+                    floor + noise.below(jitter),
+                    true,
+                    true,
+                    clock.get(),
+                    Intervals::TUNNEL,
+                )
             })
         };
         let mut filter = DelayFilter::default();
         assert_eq!(push(&mut filter, 1_100, 60_000, 150_000), None);
         let floor = filter.mean_path_delay();
         assert!(floor < 61_000, "{floor} ns");
-        assert!(!filter.push(-5_000_000, true, true, clock.get()));
+        assert!(!filter.push(-5_000_000, true, true, clock.get(), Intervals::TUNNEL));
         assert_eq!(filter.mean_path_delay(), floor);
         assert_eq!(push(&mut filter, RISE_RUN - 1, 360_000, 1), None);
         assert_eq!(push(&mut filter, 1, floor, 1), None);
@@ -1190,14 +1234,14 @@ mod tests {
             Some(RISE_RUN)
         );
         assert!(filter.mean_path_delay() >= 360_000);
-        assert!(!filter.refresh(clock.get()));
+        assert!(!filter.refresh(clock.get(), Intervals::TUNNEL));
         assert_eq!(
             push(&mut filter, FLOOR_SETTLE - RISE_RUN - 1, 360_000, 150_000),
             None
         );
-        assert!(!filter.refresh(clock.get()));
+        assert!(!filter.refresh(clock.get(), Intervals::TUNNEL));
         assert_eq!(push(&mut filter, 1, 360_000, 150_000), None);
-        assert!(filter.refresh(clock.get()));
+        assert!(filter.refresh(clock.get(), Intervals::TUNNEL));
 
         let mut filter = DelayFilter::default();
         assert_eq!(push(&mut filter, 100, 60_000, 1), None);
@@ -1205,15 +1249,16 @@ mod tests {
         assert_eq!(push(&mut filter, 2 * timeout, 140_000, 1), Some(timeout));
         assert_eq!(filter.mean_path_delay(), 140_000);
         let confirmed = clock.get();
-        assert!(filter.refresh(confirmed));
+        assert!(filter.refresh(confirmed, Intervals::TUNNEL));
         assert!(filter.refresh(
-            confirmed.saturating_add(FLOOR_TIMEOUT.saturating_sub(Duration::from_millis(1)))
+            confirmed.saturating_add(FLOOR_TIMEOUT.saturating_sub(Duration::from_millis(1))),
+            Intervals::TUNNEL
         ));
-        assert!(!filter.refresh(confirmed.saturating_add(FLOOR_TIMEOUT)));
+        assert!(!filter.refresh(confirmed.saturating_add(FLOOR_TIMEOUT), Intervals::TUNNEL));
         assert_eq!(filter.mean_path_delay(), 140_000);
         // The age empties the window, and an empty window has no current
         // floor (R5-1).
-        assert!(!filter.refresh(confirmed.saturating_add(DELAY_AGE)));
+        assert!(!filter.refresh(confirmed.saturating_add(DELAY_AGE), Intervals::TUNNEL));
         assert_eq!(
             filter.mean_path_delay(),
             140_000,
@@ -1222,11 +1267,23 @@ mod tests {
 
         let mut hardware = DelayFilter::default();
         for _ in 0..DELAY_WINDOW {
-            assert!(!hardware.push(60_000 + noise.below(150_000), true, false, Instant::ZERO));
+            assert!(!hardware.push(
+                60_000 + noise.below(150_000),
+                true,
+                false,
+                Instant::ZERO,
+                Intervals::TUNNEL
+            ));
         }
-        assert!(!hardware.push(-5_000_000, true, false, Instant::ZERO));
+        assert!(!hardware.push(-5_000_000, true, false, Instant::ZERO, Intervals::TUNNEL));
         for _ in 0..DELAY_WINDOW - 1 {
-            assert!(!hardware.push(360_000 + noise.below(150_000), true, false, Instant::ZERO));
+            assert!(!hardware.push(
+                360_000 + noise.below(150_000),
+                true,
+                false,
+                Instant::ZERO,
+                Intervals::TUNNEL
+            ));
         }
         assert_eq!(hardware.mean_path_delay(), -5_000_000);
     }
@@ -1257,11 +1314,11 @@ mod tests {
         let (start, rounds) = (DELAY_WINDOW as i128, 464);
         for n in 0..rounds {
             let q = 60_000 + jitter();
-            servo.push(n * T, q);
+            servo.push(n * T, q, Intervals::TUNNEL);
             servo.integral = 0;
             let r = 60_000 + jitter();
             servo.push_reverse(n * T + 60_000_000, r);
-            filter.push(i128::midpoint(q, r), true, false, at(n));
+            filter.push(i128::midpoint(q, r), true, false, at(n), Intervals::TUNNEL);
             if n >= start {
                 sum += servo.offset(filter.mean_path_delay()).unwrap();
             }
@@ -1280,7 +1337,11 @@ mod tests {
         // (I), the hardware loop for −800 ppm − 50 ppm, limited to −500.
         let slews = |tuning, locked| {
             let mut servo = Servo::new(tuning);
-            [0; 2].map(|_| servo.slew(400_000, S, locked).map(|adjust| adjust.0))
+            [0; 2].map(|_| {
+                servo
+                    .slew(400_000, S, locked, Intervals::TUNNEL)
+                    .map(|adjust| adjust.0)
+            })
         };
         assert_eq!(
             slews(Tuning::HOST, true),
@@ -1296,7 +1357,7 @@ mod tests {
         let mut servo = Servo::new(Tuning::HARDWARE);
         for n in 0..8 {
             let delayed = if n == 5 { 50_000 } else { 0 };
-            servo.push(n * T, 1_000 + 300 + delayed);
+            servo.push(n * T, 1_000 + 300 + delayed, Intervals::TUNNEL);
         }
         assert_eq!(servo.offset(1_000), Some(300));
     }
@@ -1310,7 +1371,11 @@ mod tests {
         let mut servo = Servo::new(Tuning::HARDWARE);
         for n in 0..8 {
             let delayed = if n == 1 || n == 6 { 30_000 } else { 0 };
-            servo.push(n * T, 500 + n * T * drift_ppt / PPT + delayed);
+            servo.push(
+                n * T,
+                500 + n * T * drift_ppt / PPT + delayed,
+                Intervals::TUNNEL,
+            );
         }
         assert!(servo.step().is_some());
         assert_eq!(servo.integral, -drift_ppt);

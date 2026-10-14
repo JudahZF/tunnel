@@ -1,9 +1,8 @@
 //! The open PTP profile (`tunnel_ptp::Profile::Open`) on the PTP driver and
 //! the simulated network: a host-class follower with Tunnel's servo follows
-//! a plain IEEE 1588 master with the AES67 media profile defaults. The
-//! master sends Announce every 2 s with no TLV and a two-step Sync every
-//! 125 ms on domain 0, and answers each `Delay_Req` with a multicast
-//! `Delay_Resp`.
+//! a plain IEEE 1588 master on domain 0. The master sends Announce every
+//! 2 s with no TLV and a two-step Sync at its Sync interval, and answers
+//! each `Delay_Req` with a multicast `Delay_Resp`.
 
 mod common;
 
@@ -53,8 +52,27 @@ struct Master {
     grandmaster: DeviceId,
     /// stepsRemoved: 0 from the grandmaster, 1 from a boundary clock.
     steps_removed: u16,
+    /// logSyncInterval: the Sync interval and the logMessageInterval of
+    /// Sync and `Follow_Up`.
+    log_sync: i8,
     /// The logMessageInterval of its `Delay_Resp`: logMinDelayReqInterval.
     log_min_delay_req: i8,
+}
+
+impl Master {
+    /// A grandmaster on its own port.
+    fn grandmaster(log_sync: i8, log_min_delay_req: i8) -> Self {
+        Self {
+            port: PortIdentity {
+                clock: device_id(1),
+                port: 1,
+            },
+            grandmaster: device_id(1),
+            steps_removed: 0,
+            log_sync,
+            log_min_delay_req,
+        }
+    }
 }
 
 /// A plain IEEE 1588 master on one host. Its PTP time is [`TAI_AT_ZERO`]
@@ -69,6 +87,16 @@ struct MasterDriver {
     sync_sequence: u16,
 }
 
+/// Returns 2^`log` s.
+fn interval(log: i8) -> Duration {
+    let second = Duration::from_secs(1);
+    if log < 0 {
+        second / (1_u32 << -log)
+    } else {
+        second * (1_u32 << log)
+    }
+}
+
 fn ptp(at: Instant) -> PtpTimestamp {
     PtpTimestamp::from_nanos(u128::from(TAI_AT_ZERO + at.as_nanos())).unwrap()
 }
@@ -79,6 +107,7 @@ impl Driver for MasterDriver {
             port,
             grandmaster,
             steps_removed,
+            log_sync,
             log_min_delay_req,
         } = self.master;
         let mut buf = [0; MAX_DATAGRAM];
@@ -133,10 +162,11 @@ impl Driver for MasterDriver {
             let _ = net.send(self.general, GENERAL, &message.encode());
         }
         if now >= self.next_sync {
-            self.next_sync = now.saturating_add(Duration::from_millis(125));
+            self.next_sync = now.saturating_add(interval(log_sync));
             self.sync_sequence = self.sync_sequence.wrapping_add(1);
             let mut header = Header::new(MessageType::Sync, DOMAIN, port, self.sync_sequence);
             header.flags = Flags::TWO_STEP;
+            header.log_message_interval = log_sync;
             let sync = Message {
                 header,
                 body: Body::Sync {
@@ -144,8 +174,11 @@ impl Driver for MasterDriver {
                 },
             };
             if let Ok(sent) = net.send(self.event, EVENT, &sync.encode()) {
+                let mut header =
+                    Header::new(MessageType::FollowUp, DOMAIN, port, self.sync_sequence);
+                header.log_message_interval = log_sync;
                 let follow_up = Message {
-                    header: Header::new(MessageType::FollowUp, DOMAIN, port, self.sync_sequence),
+                    header,
                     body: Body::FollowUp {
                         precise_origin_timestamp: ptp(sent),
                     },
@@ -250,54 +283,69 @@ fn follower_sent(scheduler: &Scheduler) -> Vec<(Instant, SocketAddrV4, MessageTy
         .collect()
 }
 
-/// [TIME-32] in the open profile: a follower whose oscillator is 150 ppm
-/// off the master's locks through 30 µs of jitter and stays within the
-/// host-class bound. Status reports the grandmaster. The follower sends
-/// only `Delay_Req`, all to the PTP group, as the master expects.
+/// [TIME-32] and [TIME-54] in the open profile, against two common masters
+/// on a LAN with 30 µs of jitter, both with Announce every 2 s: linuxptp
+/// ptp4l with its defaults (Sync 1 s, logMinDelayReqInterval 0), and an
+/// AES67 media-profile master (Sync and `Delay_Req` 125 ms). A follower
+/// 129 ppm off the master locks before the deadline, then stays Locked and
+/// within the host-class bound for 5 minutes. Status reports the
+/// grandmaster. The follower sends only `Delay_Req`, all to the PTP group,
+/// as the master expects.
 #[test]
-fn open_follower_locks_to_a_plain_grandmaster() {
-    let mut scheduler = Scheduler::new(21);
-    scheduler.net().set_default(JITTERY);
-    scheduler.net().set_capture(true);
-    let master = Master {
-        port: PortIdentity {
-            clock: device_id(1),
-            port: 1,
-        },
-        grandmaster: device_id(1),
-        steps_removed: 0,
-        log_min_delay_req: -3,
-    };
-    let master_host = add_master(&mut scheduler, host_clock(5_000, 50_000), master);
-    let mut follower = add_follower(&mut scheduler);
+fn open_follower_locks_to_common_grandmasters() {
+    // logSyncInterval, logMinDelayReqInterval, the lock deadline.
+    let masters = [
+        ("ptp4l defaults", 0, 0, Duration::from_mins(5)),
+        ("AES67 media profile", -3, -3, Duration::from_mins(1)),
+    ];
+    for (name, log_sync, log_min_delay_req, deadline) in masters {
+        // With the Tunnel lock count of 8 Syncs, this seed's ptp4l follower
+        // locked 168 µs off (`OPEN_LOCK_COUNT`).
+        let mut scheduler = Scheduler::new(3);
+        scheduler.net().set_default(JITTERY);
+        scheduler.net().set_capture(true);
+        let master = Master::grandmaster(log_sync, log_min_delay_req);
+        let master_host = add_master(&mut scheduler, host_clock(5_999, 29_000), master);
+        let mut follower = add_follower(&mut scheduler);
 
-    scheduler.run_for(Duration::from_mins(1));
-    assert!(
-        follower
-            .events()
-            .contains(&PtpEvent::State(ClockState::Locked))
-    );
-    // A new Status interval of the offset ([TIME-30]).
-    status(&mut scheduler, &mut follower);
-    let mut worst = 0;
-    for _ in 0..100 {
-        scheduler.run_for(Duration::from_millis(100));
-        let master_ns = TAI_AT_ZERO + scheduler.net().clock(master_host).now().as_nanos();
-        let offset = follower.ptp_nanos(&scheduler) - i128::from(master_ns);
-        worst = worst.max(offset.abs());
+        let end = Instant::ZERO.saturating_add(deadline + Duration::from_mins(5));
+        let mut state = ClockState::Listening;
+        let mut locked_at = None;
+        while scheduler.now() < end {
+            scheduler.run_for(Duration::from_millis(100));
+            for event in follower.events() {
+                if let PtpEvent::State(new) = event {
+                    assert_ne!(state, ClockState::Locked, "{name}: {new:?}");
+                    state = new;
+                }
+            }
+            if state == ClockState::Locked {
+                locked_at.get_or_insert(scheduler.now());
+                let master_ns = TAI_AT_ZERO + scheduler.net().clock(master_host).now().as_nanos();
+                let offset = follower.ptp_nanos(&scheduler) - i128::from(master_ns);
+                assert!(offset.abs() < BOUND_NS, "{name}: offset {offset} ns");
+            }
+        }
+        let locked_at = locked_at.unwrap_or(Instant::MAX);
+        assert!(
+            locked_at <= Instant::ZERO.saturating_add(deadline),
+            "{name}: locked at {locked_at:?}"
+        );
+
+        // A new Status interval of the offset ([TIME-30]), with Syncs in it.
+        status(&mut scheduler, &mut follower);
+        scheduler.run_for(Duration::from_secs(2));
+        let status = status(&mut scheduler, &mut follower);
+        assert_eq!(status.state, ClockState::Locked);
+        assert_eq!(status.grandmaster, Some(device_id(1)));
+        assert!(i128::from(status.offset_ns).abs() < BOUND_NS);
+        let sent = follower_sent(&scheduler);
+        assert!(sent.len() > 200);
+        assert!(
+            sent.iter()
+                .all(|&(_, to, message_type)| to == EVENT && message_type == MessageType::DelayReq)
+        );
     }
-    assert!(worst < BOUND_NS, "offset {worst} ns");
-
-    let status = status(&mut scheduler, &mut follower);
-    assert_eq!(status.state, ClockState::Locked);
-    assert_eq!(status.grandmaster, Some(device_id(1)));
-    assert!(i128::from(status.offset_ns).abs() < BOUND_NS);
-    let sent = follower_sent(&scheduler);
-    assert!(sent.len() > 200);
-    assert!(
-        sent.iter()
-            .all(|&(_, to, message_type)| to == EVENT && message_type == MessageType::DelayReq)
-    );
 }
 
 /// The open profile behind a boundary clock that asks for one `Delay_Req`
@@ -313,9 +361,8 @@ fn open_follower_behind_a_boundary_clock_respects_its_delay_req_interval() {
             clock: device_id(9),
             port: 3,
         },
-        grandmaster: device_id(1),
         steps_removed: 1,
-        log_min_delay_req: 0,
+        ..Master::grandmaster(-3, 0)
     };
     add_master(&mut scheduler, HostClock::default(), boundary_clock);
     let mut follower = add_follower(&mut scheduler);

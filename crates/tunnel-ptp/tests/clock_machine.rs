@@ -1488,7 +1488,8 @@ fn open_follower_ignores_other_domains_and_tlvs() {
     sim.create_system(&config(1, true, false));
     let other_domain = sim.start(&open(2, 0), stored(255, 0), 0, 0);
     let follower = sim.start(&open(3, 84), stored(255, 0), 0, i128::from(SECOND));
-    sim.run_until(6 * SECOND);
+    // The open lock needs 64 good Syncs: 8 s.
+    sim.run_until(15 * SECOND);
 
     let other_domain = &sim.nodes[other_domain];
     assert_eq!(other_domain.machine.state(), ClockState::Listening);
