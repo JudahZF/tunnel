@@ -1,8 +1,8 @@
 # 09 Device profiles
 
-Status: **draft 0.1**, 2 October 2026.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026.
 
-This document defines the two latency classes, the capability declaration, persistence, the host OS requirements and the named device profiles. Terms, conventions, identifiers and constants are in [README.md](README.md). The `capabilities` type is in [cddl/common.cddl](cddl/common.cddl).
+This document defines the two latency classes, the capability declaration, the rules for DMX and video devices, persistence, the host OS requirements and the named device profiles. Terms, conventions, identifiers and constants are in [README.md](README.md). The `capabilities` type is in [cddl/common.cddl](cddl/common.cddl).
 
 ## 1. Latency classes
 
@@ -30,9 +30,9 @@ This document defines the two latency classes, the capability declaration, persi
 
 **[PROF-03]** Every device MUST support packet time 12. A hardware-class device MUST also support packet time 3. A flow has the slowest class of its sender and receivers, or host class under a host-class master or across subnets (05-authority-and-routing.md, ROUTE-36), so every device can take part in a host-class flow.
 
-**[PROF-04]** For each packet time that it declares, a device MUST accept flows with any channel count from 1 to the frame rule limit (README, Constants: 161, 80, 40 or 20).
+**[PROF-04]** For each packet time that it declares, a device MUST accept audio flows with any channel count from 1 to the frame rule limit (README, Constants: 161, 80, 40 or 20).
 
-**[PROF-05]** A receiver MUST accept every declared latency from 1 sample to 2 ms (192 samples at 96 kHz, 96 at 48 kHz) on every RX flow, with the buffer that [TIME-45] gives for it (02 §9.3). An RX half does not say its class, so this limit applies to every flow: hardware-class flows use up to 0.5 ms (48 samples at 96 kHz, 24 at 48 kHz) and host-class flows up to 2 ms. With packet time 24, the buffer is 192 + 2 × 24 = 240 samples per channel at 96 kHz, and 96 + 2 × 24 = 144 at 48 kHz. A receiver MAY place a flow in fast or slow memory by its declared latency. It MAY accept larger values. At Stage, it MUST reject a flow whose declared latency it cannot buffer, with error `LIMIT` (04-control-protocol.md, 05-authority-and-routing.md section 9.3).
+**[PROF-05]** A receiver MUST accept every declared latency from 1 sample to 2 ms (192 samples at 96 kHz, 96 at 48 kHz) on every audio RX flow, with the buffer that [TIME-45] gives for it (02 §9.3). An RX half does not say its class, so this limit applies to every audio flow: hardware-class flows use up to 0.5 ms (48 samples at 96 kHz, 24 at 48 kHz) and host-class flows up to 2 ms. With packet time 24, the buffer is 192 + 2 × 24 = 240 samples per channel at 96 kHz, and 96 + 2 × 24 = 144 at 48 kHz. A receiver MAY place a flow in fast or slow memory by its declared latency. It MAY accept larger values. DMX and video flows have their own rules (sections 2.1 and 2.2). At Stage, it MUST reject a flow whose declared latency it cannot buffer, with error `LIMIT` (04-control-protocol.md, 05-authority-and-routing.md section 9.3).
 
 **[PROF-06]** A receiver MUST compute arrival times, deadlines and arrival margins as 02-timing.md section 9.3 defines (TIME-42 to TIME-44). [TIME-43] gives the deadline formula, instant(t0 + L) − D. Sections 1.4 and 1.5 give the fixed internal time D for each class.
 
@@ -69,11 +69,13 @@ A device sends its capabilities when it registers with the master (04-control-pr
 | 0 | latency class | [PROF-01] | Sets the class of each flow: the slowest class of its sender and receivers, or host class under a host-class master or across subnets (05 ROUTE-36). The class gives the default packet time and declared latency (05). |
 | 1 | master-capable | True only if the device implements the master role (02, 05, 06). | Only a master-capable device can be the named backup or take part in the election. A device that is not master-capable uses priority1 255 and clockClass 255 (02). |
 | 2 | sample rates | [PROF-02] | The master does not adopt a device that does not support the system rate (06). |
-| 3 | packet times | [PROF-03] | The master uses only a packet time that the sender and every receiver of the flow declare (05). |
-| 4 | maximum TX flows | At least 1. | The master never stages more TX flows on the device. |
-| 5 | maximum RX flows | At least 1. | The master never stages more RX flows on the device. |
-| 6 | A/B redundancy supported | True only if the device implements 03-redundancy.md. | The master builds A/B flows only when the sender and every receiver declare A/B (03). |
+| 3 | packet times (audio) | [PROF-03] | The master uses only a packet time that the sender and every receiver of the audio flow declare (05). DMX and video flows do not use it. |
+| 4 | maximum TX flows | At least 1. | The master never stages more TX flows on the device. Flows of every essence count. |
+| 5 | maximum RX flows | At least 1. | The master never stages more RX flows on the device. Flows of every essence count. |
+| 6 | A/B redundancy supported | True only if the device implements 03-redundancy.md. | The master builds A/B flows only when the sender and every receiver declare A/B (03). Video flows are never A/B. |
 | 7 | maximum unicast destinations per TX flow | At least 1. | The master never gives a TX flow more unicast destinations. |
+| 8 | essences | Contains audio. Contains dmx only if the device meets section 2.1, and video only if it meets section 2.2. Absent means [audio]. | A route needs its essence in key 8 of the host devices of both endpoints, else `CAPABILITY` (05). |
+| 9 | link rate per interface, Mbit/s | [PROF-52]. Absent means 1000 on each interface. | Link admission: the on-wire load of each interface stays at or below 90 % of this rate, else `LIMIT` (05 §8.6). |
 
 **[PROF-17]** A device MUST NOT change its capabilities while it is registered. A new value takes effect when the device registers again after a restart.
 
@@ -81,7 +83,29 @@ A device sends its capabilities when it registers with the master (04-control-pr
 
 **[PROF-19]** The master MUST use each capability as the table above says. When a client request needs more than a device declares, the master MUST reject the request and change nothing (05).
 
+**[PROF-52]** A device MUST declare in key 9 the nominal rate of the Ethernet mode of each interface when it registers (for example 1000 for 1000BASE-T), not a measured throughput: one value for path A, and a second for path B when it has a path B interface. The value is fixed while the device is registered ([PROF-17]), also when the link renegotiates.
+
 Section 5 gives the values for each named profile.
+
+### 2.1 DMX devices
+
+These rules apply to a device that lists dmx in key 8. 01 and 02 define the DMX packets and their timing.
+
+**[PROF-53]** The device MUST accept every DMX flow half with 1 or 2 universes and the system's DMX tick as its flow period (README, Constants): TX halves for the DMX source endpoints that it hosts, and RX halves for its DMX sink endpoints. As a sender, it MUST send one packet per DMX flow every tick, also when no slot changed.
+
+**[PROF-54]** A DMX receiver MUST present the data of tick *t* at instant(*t* + *L*), with *L* the flow's declared latency. Every DMX flow uses the host-class latency (`system-config` key 1, default 1.5 ms), whatever its class. On loss, it MUST hold the last presented data, never zeros. It MUST handle a late packet as 02 defines: present it at once if no newer tick of its flow has been accepted, else drop it, and count it late in both cases. It MUST accept on DMX RX flows every declared latency from 1 sample to 2 ms (192 samples at 96 kHz, 96 at 48 kHz), the host-class range of [PROF-05]. For each universe, it MUST buffer the last presented data plus up to 2 ticks not yet presented. This replaces the *L* + 2*N* buffer of [TIME-45] for DMX. A device that outputs DMX512 MUST start each output packet (the BREAK) at the presentation time, so that every output of one flow starts in phase. What it does after a long loss (hold or blackout, and the timeout) is product policy.
+
+### 2.2 Video devices
+
+These rules apply to a device that lists video in key 8. 01 and 02 define the video packets (ST 2110-22 with JPEG XS) and their timing.
+
+**[PROF-55]** The device MUST receive video on a video port (default 5143) that is not its media port, and MUST give that port in `device-addresses` key 5 when it registers.
+
+**[PROF-56]** A video receiver MUST accept every video declared latency (`system-config` key 10) from 1 sample to 100 ms (9600 samples at 96 kHz, 4800 at 48 kHz) on every video RX flow, and buffer each stream for it. The master rejects a larger key 10 (05), so a receiver never rejects a valid one.
+
+The buffer holds about *L*<sub>v</sub> of the stream plus one frame. For example, 1080p60 JPEG XS at 265 Mbit/s with *L*<sub>v</sub> = 100 ms needs about 265 Mbit/s × 116.7 ms ≈ 3.9 MB per stream. The default *L*<sub>v</sub> (33.3 ms) suits 50 and 60 Hz frame rates. A frame rate of 30 Hz or below needs a larger *L*<sub>v</sub>, because the last packet of a frame arrives about one frame period after its frame start. The master refuses a video route whose frame period plus 2 ms is above *L*<sub>v</sub> ([05-authority-and-routing.md](05-authority-and-routing.md) ROUTE-35).
+
+**[PROF-57]** Each video endpoint MUST declare one `video-format` per stream (`endpoint-decl` key 6). A video sender MUST send each stream in its declared format, at or below its key 4 rate, counted with the bytes that 08 §6.1 counts on the wire (preamble, SFD and inter-frame gap included). A video receiver MUST accept a stream in the declared format of each of its sink streams. Tunnel never converts a format: a route needs equal formats at both ends (05).
 
 ## 3. Persistence
 
@@ -142,7 +166,7 @@ These requirements apply to the host library and to every host-class device that
 
 ### 4.3 DSCP marks
 
-**[PROF-33]** On Linux and macOS the host library MUST set `IP_TOS` to (DSCP × 4) on each socket, with the system's DSCP values (08-network.md section 3). On Windows, [NET-17] (08 §5) applies: the installer creates QoS policies (`New-NetQosPolicy`) for the host library's executable. The network preflight (08-network.md) SHOULD verify the marks on a received packet.
+**[PROF-33]** On Linux and macOS the host library MUST set `IP_TOS` to (DSCP × 4) on each socket, with the system's DSCP values (08-network.md section 3). A socket has one mark, so the host library sends DMX packets from their own socket with the DMX DSCP. That socket's source port is not the media port; receivers do not use the source port ([WIRE-03]). On Windows, [NET-17] (08 §5) applies: the installer creates QoS policies (`New-NetQosPolicy`) for the host library's executable. The network preflight (08-network.md) SHOULD verify the marks on a received packet.
 
 ### 4.4 Timestamps
 
@@ -170,7 +194,7 @@ These requirements apply to the host library and to every host-class device that
 
 ### 4.6 The host cycle
 
-The network thread drives the audio cycle. The cycle size *B* is the smallest packet time of the device's committed flows, or 12 when it has no flows. Cycle starts are at media times *c* that are multiples of *B*.
+The network thread drives the audio cycle. The cycle size *B* is the smallest packet time of the device's committed audio flows, or 12 when it has no audio flows. A DMX flow does not set *B*. Cycle starts are at media times *c* that are multiples of *B*.
 
 **[PROF-38]** For each cycle, the network thread MUST take these steps in order:
 
@@ -178,8 +202,10 @@ The network thread drives the audio cycle. The cycle size *B* is the smallest pa
 2. Read every queued media datagram without blocking. Put each packet in the receive ring of its flow by timestamp. Apply the drop rules (01 §7.2, [WIRE-28]) and record each arrival margin. The deadline is the start of the cycle that hands off the packet's first sample ([PROF-15]).
 3. Give the app, for each sink channel, the samples with presentation times *c* to *c* + *B* − 1. The sample with presentation time *p* comes from flow sample *p* − *L*. A missing sample is zero (02 §9.4, [TIME-48]).
 4. Take from the app, for each source channel, *B* samples. They have media timestamps *c* to *c* + *B* − 1.
-5. For each TX flow, build and send each packet whose samples are now complete.
+5. For each TX flow, build and send each packet whose samples are now complete. Send the audio packets before the DMX packets where the platform allows it ([NET-27] (08 §4.1) makes this a SHOULD for hosts).
 6. Record the cycle lateness: the actual start time minus *c* / rate.
+
+DMX flows use the same steps. In step 3 the app gets, for each DMX sink universe, the data of each tick *t* with *t* + *L* in *c* to *c* + *B* − 1, or holds the last data ([PROF-54]). In step 4 it gives, for each DMX source universe, the state at each tick start in *c* to *c* + *B* − 1. The DMX tick is a multiple of 24 samples, so each tick start is a cycle start.
 
 The app works in blocks on the media timeline. In the cycle that starts at *c*, it gets samples up to *B* − 1 samples before their presentation time, and it gives samples whose timestamps are up to *B* − 1 samples after *c*. So a packet can leave before the media time of its last sample. Receivers lose no margin, and a loopback app adds no samples of delay.
 
@@ -190,6 +216,8 @@ An app with its own audio callback (for example the sound card) reads and writes
 ## 5. Named profiles
 
 **[PROF-40]** A device that claims a named profile MUST meet its class and the values in its table. Values marked "target" are design targets: the device declares the values that it passes ([PROF-18]).
+
+v0 names no video device profile. A device with video endpoints lists video in key 8 and declares the format of each stream (section 2.2).
 
 ### 5.1 Qubit 2 (hardware class)
 
@@ -205,6 +233,8 @@ The Qubit 2 Tunnel engine is RTL in the Zynq-7000 PL: a MAC with PTP timestamps 
 | Maximum RX flows | 32 (target) |
 | A/B | false. Qubit 2 ships single-link first. |
 | Maximum unicast destinations per TX flow | 4 (target) |
+| Essences | audio (key 8 absent) |
+| Link rate | 1000 Mbit/s (key 9 absent) |
 | Channels | 128 source and 128 sink channels at 96 kHz |
 | Jitter buffers | Block RAM for flows with a hardware-class declared latency (up to 0.5 ms). DDR for flows with a larger declared latency, sized for [PROF-05]. |
 | Product receive lanes | At least 64 |
@@ -225,6 +255,8 @@ The host library on Linux on the Zynq A9, through the PS GEM. The PS GEM cannot 
 | Maximum TX and RX flows | Set by measurement in phase T4. |
 | A/B | false |
 | Maximum unicast destinations per TX flow | 8 |
+| Essences | audio (key 8 absent) |
+| Link rate | 1000 Mbit/s (key 9 absent) |
 | Ports | `net.ipv4.ip_unprivileged_port_start` or `CAP_NET_BIND_SERVICE` ([PROF-30]) |
 | Conformance | Phase T4. It passes the suite as a host-class device and exchanges audio with a Mac. |
 
@@ -242,21 +274,24 @@ The host library is the Rust library on Tunnel core with UDP sockets, the softwa
 | Maximum RX flows | 64 |
 | A/B | false until 03-redundancy.md is built in the host library |
 | Maximum unicast destinations per TX flow | 8 |
+| Essences | audio, dmx. It does not send or receive video in v0. |
+| Link rate | The nominal rate of each interface ([PROF-52]) |
+| Channels | Up to 256 source and 256 sink channels per endpoint. At 96 kHz with packet time 12, 256 channels need 7 flows (6 × 40 + 16), within the flow limits: 56 000 packets/s and about 628 Mbit/s each way. |
 | Product receive lanes | At least 256 |
 | Cycle size | Section 4.6 |
-| Conformance | Phase T2: two Macs exchange 128 channels at 96 kHz, measured under 2 ms one way. |
+| Conformance | Phase T2: two Macs exchange 256 channels at 96 kHz, measured under 2 ms one way. |
 
 ### 5.4 macOS sound card (host class)
 
-An AudioServerPlugIn on the host library. It shows Tunnel as one Core Audio device. Its input streams carry the channels of its sink endpoint (network to Mac). Its output streams carry the channels of its source endpoint (Mac to network). Each endpoint has up to 128 channels.
+An AudioServerPlugIn on the host library. It shows Tunnel as one Core Audio device. Its input streams carry the channels of its sink endpoint (network to Mac). Its output streams carry the channels of its source endpoint (Mac to network). Each endpoint has up to 256 channels.
 
 | Item | Value |
 | --- | --- |
 | Latency class | host |
-| Capabilities | As the host library (section 5.3) |
+| Capabilities | As the host library (section 5.3), except essences: audio only (key 8 absent). A sound card carries no DMX. |
 | Networking | In the plug-in if the Core Audio sandbox permits sockets. Else in a helper launchd daemon that runs the host library and shares audio with the plug-in through shared-memory rings. |
 | Nominal sample rate | The system rate only |
-| Conformance | Phase T3: a DAW on one Mac records 128 channels from a second Mac with no late packets through an 8-hour soak. |
+| Conformance | Phase T3: a DAW on one Mac records 256 channels from a second Mac with no late packets through an 8-hour soak. |
 
 **[PROF-42]** The device clock MUST follow Tunnel media time. The zero timestamps that the plug-in reports MUST map device sample time *S* to media time *S* + *O*, where the origin *O* is fixed while the device runs, and host time MUST come from the host library's PTP mapping. The plug-in MUST NOT use sample rate conversion.
 
@@ -270,12 +305,12 @@ An AudioServerPlugIn on the host library. It shows Tunnel as one Core Audio devi
 
 ### 5.5 Linux sound card (host class)
 
-A PipeWire driver on the host library, in the same process as the device (`tunnel run --app pipewire`). It shows Tunnel as two PipeWire nodes. The capture node (`Audio/Source`) carries the channels of its sink endpoint (network to the PC). The playback node (`Audio/Sink`) carries the channels of its source endpoint (PC to network).
+A PipeWire driver on the host library, in the same process as the device (`tunnel run --app pipewire`). It shows Tunnel as two PipeWire nodes. The capture node (`Audio/Source`) carries the channels of its sink endpoint (network to the PC). The playback node (`Audio/Sink`) carries the channels of its source endpoint (PC to network). Each endpoint has up to 256 channels.
 
 | Item | Value |
 | --- | --- |
 | Latency class | host |
-| Capabilities | As the host library (section 5.3) |
+| Capabilities | As the host library (section 5.3), except essences: audio only (key 8 absent). A sound card carries no DMX. |
 | Networking | In the process of the nodes. PipeWire runs no sandbox for it. |
 | Rate | The system rate only |
 | Cycle | The PipeWire quantum Q that the operator sets: 16 to 8192 frames |

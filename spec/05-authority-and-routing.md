@@ -1,6 +1,6 @@
 # 05 Authority and routing
 
-This document defines the master role, the epoch, election, handover, master loss, rebuild, flow building, the staged commit, endpoint relocation, persistence, Status telemetry and client requests. Message layouts are in [04-control-protocol.md](04-control-protocol.md) and [cddl/control.cddl](cddl/control.cddl). PTP details (BMCA, Announce, the Tunnel TLV, listen before claim, lock, and the clock state machine that decides when a device takes the master role) are in [02-timing.md](02-timing.md). Terms are as defined in [README.md](README.md).
+This document defines the master role, the epoch, election, handover, master loss, rebuild, flow building for every essence (audio, DMX and video), link admission, the staged commit, endpoint relocation, persistence, Status telemetry and client requests. Message layouts are in [04-control-protocol.md](04-control-protocol.md) and [cddl/control.cddl](cddl/control.cddl). PTP details (BMCA, Announce, the Tunnel TLV, listen before claim, lock, and the clock state machine that decides when a device takes the master role) are in [02-timing.md](02-timing.md). Terms are as defined in [README.md](README.md).
 
 ## 1. Roles
 
@@ -157,10 +157,10 @@ So a device that boots more slowly than the master keeps its flows.
 **[ROUTE-25]** Pairing rule. An RX half `r` on device D pairs with the TX half `t` on device S when all of these are true:
 
 - `S = r.sender` (`flow-rx` key 6), and S is registered.
-- `t.flow-id = r.flow-id`, `t.generation = r.generation`, `t.packet-time = r.packet-time`, and `len(t.channels) = r.channel-count`.
-- Either `t` has a unicast destination equal to D's path A media socket address, or `t`'s destination is the multicast group `r` joins on path A.
+- `t.flow-id = r.flow-id`, `t.generation = r.generation`, `t.essence = r.essence` (`flow-tx` key 6, `flow-rx` key 9; absent means audio), `t.flow-period = r.flow-period`, and `len(t.channels) = r.channel-count`.
+- Either `t` has a unicast destination equal to D's path A socket address for the flow's essence E, `[D.A address, port(D, E)]` (section 8.2), or `t`'s destination is the multicast group `r` joins on path A.
 
-A TX unicast destination that no RX half pairs with is an orphan destination. A TX half with no paired RX half is an orphan. Exceptions (ROUTE-23): an RX half whose sender S has not registered is pending. A unicast destination whose address is not the path A media socket address of a registered device is pending, not orphan, also in a TX half that pairs with other RX halves. A TX half with no paired RX half is pending when it has a pending destination, or when it is multicast.
+A TX unicast destination that no RX half pairs with is an orphan destination. A TX half with no paired RX half is an orphan. Exceptions (ROUTE-23): an RX half whose sender S has not registered is pending. A unicast destination whose address is not the path A socket address of a registered device for the flow's essence is pending, not orphan, also in a TX half that pairs with other RX halves. A TX half with no paired RX half is pending when it has a pending destination, or when it is multicast.
 
 **[ROUTE-26]** Conflict rules. The master MUST apply them in this order:
 
@@ -220,11 +220,11 @@ The master then reconciles the device if its table version differs from the mast
 
 ### 8.1 Routes
 
-**[ROUTE-34]** A route connects one source channel to one sink channel. A sink channel MUST have at most one route. A source channel MAY have many routes.
+**[ROUTE-34]** A route connects one source channel to one sink channel of the same essence: a mono audio signal, a DMX universe or a video stream. A sink channel MUST have at most one route. A source channel MAY have many routes. Tunnel never converts between essences or between video formats.
 
 **[ROUTE-35]** The master MUST process RouteRequest as follows:
 
-1. Check every route-op. Both endpoints MUST have an active host that still declares them (`UNKNOWN_ENDPOINT`, ROUTE-56, ROUTE-57). The source MUST be a source endpoint and the sink a sink endpoint, and `first + count` MUST NOT exceed either channel count (`BAD_REFERENCE`). On any error, reply with it and change nothing.
+1. Check every route-op. Both endpoints MUST have an active host that still declares them (`UNKNOWN_ENDPOINT`, ROUTE-56, ROUTE-57). The source MUST be a source endpoint and the sink a sink endpoint, and `first + count` MUST NOT exceed either channel count (`BAD_REFERENCE`). Both endpoints MUST have the same essence (`endpoint-decl` key 5, absent means audio) (`BAD_REFERENCE`). For video, each source stream `source-first + i` and its sink stream `sink-first + i` MUST have equal `video-format` values (`endpoint-decl` key 6; equal as [cddl/common.cddl](cddl/common.cddl) says) (`BAD_REFERENCE`). The active host of each endpoint MUST list the essence in capabilities key 8 (absent means audio only) (`CAPABILITY`, key 2 = that device). For video, the frame period of the format plus 2 ms MUST NOT exceed the video latency (`system-config` key 10), because a sender spreads the packets of a frame over one frame period ([02-timing.md](02-timing.md) TIME-63) (`LIMIT`). On any error, reply with it and change nothing.
 2. Copy the route set. Apply the ops in list order. For `i` in `0 .. count - 1`:
    - add: set the route to sink channel `sink-first + i` to source channel `source-first + i`. This replaces any route to that sink.
    - remove: delete the route to sink channel `sink-first + i` if its source is `source-first + i`. Otherwise do nothing.
@@ -244,50 +244,65 @@ Definitions:
 - `slowest(a, b)`: `host` if either is `host`, else `hardware`.
 - `master`: the device that is master.
 - `ab(d)`: `d` supports A/B (capabilities key 6) and registered a path B interface.
+- `essence(e)`: the essence of endpoint `e` (`endpoint-decl` key 5; absent means audio).
 - `subnet(s, r)`: true when the path A interfaces of `s` and `r` have the same prefix length and the same network address.
-- `lan(s, r)`: true when `subnet(s, r)`, `r`'s media port equals `s`'s media port, and, if both have path B, their path B interfaces have the same prefix length and the same network address.
-- Channel order: compare `channel-ref` by endpoint ID (bytes, unsigned), then channel index. Device order: device ID (bytes, unsigned). Class order: `hardware` before `host`. `false` before `true`. Channel lists compare element by element, and a shorter list that is a prefix sorts first.
+- `port(d, E)`: device `d`'s video port (`device-addresses` key 5) when `E` is video, else its media port (key 3).
+- `lan(s, r, E)`: true when `subnet(s, r)`, `port(r, E)` equals `port(s, E)`, and, if both have path B, their path B interfaces have the same prefix length and the same network address.
+- `tick(cfg)`: the system's DMX tick: 2208 samples at 96 kHz, 1104 at 48 kHz (README, Constants).
+- Channel order: compare `channel-ref` by endpoint ID (bytes, unsigned), then channel index. Device order: device ID (bytes, unsigned). Class order: `hardware` before `host`. `false` before `true`. Essence order: audio, DMX, video (the `essence` values). Channel lists compare element by element, and a shorter list that is a prefix sorts first.
 
 **[ROUTE-36]** The master MUST build flows with this algorithm, or one that gives the same result:
 
 ```
 build(routes, registry, cfg):
-    need = {}                                   # (S, C, AB) -> { R -> sorted set of channel-ref }
+    need = {}                                   # (S, C, AB, E) -> { R -> sorted set of channel-ref }
     for (src -> snk) in routes:
         S  = host(src.endpoint)
         R  = host(snk.endpoint)
+        E  = essence(src.endpoint)              # equal to essence(snk.endpoint), ROUTE-35
         C  = host if class(master) = host or not subnet(S, R)
              else slowest(class(S), class(R))
-        AB = ab(S) and ab(R)
-        need[(S, C, AB)][R].insert(src)
+        AB = ab(S) and ab(R) and E != video     # video is never A/B
+        need[(S, C, AB, E)][R].insert(src)
 
     planned = []
-    for (S, C, AB) in sorted(need.keys):
-        groups = group receivers R of need[(S, C, AB)] by identical channel set X
+    for (S, C, AB, E) in sorted(need.keys):
+        groups = group receivers R of need[(S, C, AB, E)] by identical channel set X
         for (X, Rs) in groups sorted by X:      # Rs sorted by device ID
-            N  = packet_time(C, {S} + Rs, cfg)  # error CAPABILITY, key 2 = S
-            L  = cfg.latency[C]
-            M  = floor(1456 / (3 * N))           # frame rule limit
-            mc = [R in Rs where lan(S, R)]
-            uc = [R in Rs where not lan(S, R)]
+            if E = audio:
+                N = packet_time(C, {S} + Rs, cfg)   # error CAPABILITY, key 2 = S
+                L = cfg.latency[C]
+                M = floor(1456 / (3 * N))        # frame rule limit
+            if E = dmx:
+                N = tick(cfg)
+                L = cfg.latency[host]            # every DMX flow, whatever C (ROUTE-40)
+                M = 2                            # floor(1456 / 512) universes
+            if E = video:
+                N = 0                            # the stream format sets the timing
+                L = cfg.latency_video            # system-config key 10
+                M = 1                            # one stream per flow
+            mc = [R in Rs where lan(S, R, E)]
+            uc = [R in Rs where not lan(S, R, E)]
             if len(mc) >= 2:
                 for slice in split(X, M):
-                    planned.add(multicast, S, slice, mc, N, C, AB, L)
+                    planned.add(multicast, S, slice, mc, N, C, AB, L, E)
             else:
                 uc = sorted(uc + mc)
             for batch in split(uc, caps(S).max_unicast_destinations):
                 for slice in split(X, M):
-                    planned.add(unicast, S, slice, batch, N, C, AB, L)
+                    planned.add(unicast, S, slice, batch, N, C, AB, L, E)
     return planned                               # in the order added
 ```
 
 `split(list, k)` returns consecutive slices of at most `k` items, in order. If `uc` is not empty and `caps(S).max_unicast_destinations` is 0, the build fails with `CAPABILITY`, key 2 = S. A receiver whose sink channels draw from the same source channel twice gets one flow position with two map entries.
 
+For a route set with audio routes only, `E` is audio in every key, so the keys sort by `(S, C, AB)` alone. `N` is the flow period (`flow-period` in [cddl/common.cddl](cddl/common.cddl)): the packet time, the DMX tick or 0.
+
 A route whose source and sink are hosted by the same device gives a unicast flow from the device to itself. The master treats it like any other flow.
 
 The class rule makes every flow host class under a host-class master ([02-timing.md](02-timing.md) TIME-33), and between devices in different subnets ([08-network.md](08-network.md) NET-02). A change of master is followed by a rebuild, so a new master of another class classes every flow again.
 
-**[ROUTE-37]** `packet_time(C, D, cfg)` MUST return the first packet time `N` in the preference list for `C` such that every device in `D` lists `N` in capabilities key 3 and `2 × N ≤ cfg.latency[C]`:
+**[ROUTE-37]** Audio flows only. `packet_time(C, D, cfg)` MUST return the first packet time `N` in the preference list for `C` such that every device in `D` lists `N` in capabilities key 3 and `2 × N ≤ cfg.latency[C]`:
 
 | Class | Preference list |
 | --- | --- |
@@ -301,22 +316,27 @@ The class rule makes every flow host class under a host-class master ([02-timing
 | Field | TX half (`flow-tx`) | RX half (`flow-rx`) |
 | --- | --- | --- |
 | Flow ID, generation | Section 8.5. | Same as TX. |
-| Packet time | N | N |
+| Flow period | key 2 = N | key 2 = N |
+| Essence | key 6 = E. Omitted for audio. | key 9 = E. Omitted for audio. |
 | Channels | key 3 = the slice, in order | key 3 = length of the slice |
 | Map | | key 4 = `[pos, sink]` for each route from `slice[pos]` to a sink on R, sorted by pos, then sink |
-| Destinations | Unicast: one `destination` per receiver in the batch, in device order: path A `[R.A address, R.media port]`, and path B `[R.B address, R.media port]` if AB. Multicast: one `destination`: `[group, S.media port]` on path A, and the same on path B if AB. | |
-| Path B | key 5 = AB | key 8 = group, multicast and AB only |
+| Destinations | Unicast: one `destination` per receiver in the batch, in device order: path A `[R.A address, port(R, E)]`, and path B `[R.B address, port(R, E)]` if AB. Multicast: one `destination`: `[group, port(S, E)]` on path A, and the same on path B if AB. | |
+| Path B | key 5 = AB (false for video) | key 8 = group, multicast and AB only |
 | Latency | | key 5 = L |
 | Sender | | key 6 = S |
 | Group | | key 7 = group, multicast only |
+
+An audio half has no essence key, so it has one encoding ([cddl/common.cddl](cddl/common.cddl): absent means audio).
 
 **[ROUTE-39]** A multicast flow MUST use the same group address on path A and path B.
 
 ### 8.4 Latency
 
-**[ROUTE-40]** The declared latency of a flow MUST be the system's latency for the flow's class: `system-config` key 0 (hardware) or key 1 (host). At system creation, the master MUST set them to the README defaults for the system rate: hardware 16 samples at 96 kHz or 8 at 48 kHz; host 144 samples at 96 kHz or 72 at 48 kHz.
+**[ROUTE-40]** The declared latency of an audio flow MUST be the system's latency for the flow's class: `system-config` key 0 (hardware) or key 1 (host). The declared latency of a DMX flow MUST be the host-class latency, `system-config` key 1, whatever its class. The declared latency of a video flow MUST be `system-config` key 10, whatever its class. The class of a DMX or video flow still follows ROUTE-36 and is reported in Query flows. At system creation, the master MUST set keys 0 and 1 to the README defaults for the system rate: hardware 16 samples at 96 kHz or 8 at 48 kHz; host 144 samples at 96 kHz or 72 at 48 kHz. Key 10 is absent at system creation, which means the README default: 3200 samples at 96 kHz or 1600 at 48 kHz (33.3 ms).
 
-All flows of one class share one latency, so all receivers of that class stay in phase across senders.
+All audio flows of one class share one latency, so all receivers of that class stay in phase across senders. All DMX flows share key 1. One tick is a burst of DMX packets, which can arrive later than the hardware-class latency allows. A DMX512 packet takes about 22.7 ms on the cable, so the host-class latency (default 1.5 ms) costs nothing. All video flows share key 10, so all receivers of a stream present each frame at the same time.
+
+**[ROUTE-76]** An endpoint MAY declare an added latency (`endpoint-decl` key 7, in microseconds): processing time that it adds outside Tunnel, for example video encode or decode. The master MUST NOT use it to set or change a declared latency. It MUST report it to clients unchanged in Query kind endpoints (`endpoint-record` key 0). Clients use it for lip sync: a client adds the added latencies of the endpoints on a signal path to the declared latencies of its flows, and compares the audio path with the video path. It removes the difference outside Tunnel, for example with a delay in the audio sink. Tunnel does not apply this delay.
 
 **[ROUTE-41]** The master MUST change latencies only through SetSystemConfig. It MAY show clients a suggested latency from arrival margins (section 11). It checks hardware-class flows against the latency budget, and reports when the system latency does not cover them ([08-network.md](08-network.md) NET-21, NET-22).
 
@@ -328,8 +348,10 @@ The current flows are the master's paired flows (section 6), each with its TX ha
 
 | Pass | A current flow F matches planned flow P when | Result |
 | --- | --- | --- |
-| 1 | Same sender, kind (unicast or multicast), AB, packet time and channel list. If several match, take the one with the most receivers in common with P, then the lowest flow ID. | P keeps F's flow ID, generation and group. |
-| 2 | Same sender, kind, AB and packet time, and the same receiver set. Lowest flow ID first. | P keeps F's flow ID and group. Generation = F's + 1 (mod 2^16). |
+| 1 | Same sender, kind (unicast or multicast), AB, essence, flow period and channel list. If several match, take the one with the most receivers in common with P, then the lowest flow ID. | P keeps F's flow ID, generation and group. |
+| 2 | Same sender, kind, AB, essence and flow period, and the same receiver set. Lowest flow ID first. | P keeps F's flow ID and group. Generation = F's + 1 (mod 2^16). |
+
+For video, both passes also need the same `video-format` for the source stream of F and of P. So a flow ID keeps one format for its life ([01-wire-format.md](01-wire-format.md)).
 
 A planned flow with no match is new: new flow ID, generation 0, and a new group if multicast. A current flow with no match is removed.
 
@@ -345,7 +367,33 @@ A planned flow with no match is new: new flow ID, generation 0, and a new group 
 
 **[ROUTE-45]** The master MUST allocate a new multicast group as the lowest address in the configured range (`system-config` key 2) that no current or planned flow and no pending half uses, and whose low 23 bits differ from those of every group in use (WIRE-18). It MUST NOT use the first or the last address of the range. If no address is free, it MUST reply `LIMIT`.
 
-**[ROUTE-46]** After the diff, the master MUST check each affected device: TX halves ≤ capabilities key 4, RX halves ≤ key 5. If a check fails, it MUST reply `LIMIT` with that device in key 2, and change nothing.
+**[ROUTE-46]** After the diff, the master MUST check each affected device: TX halves ≤ capabilities key 4, RX halves ≤ key 5. Halves of every essence count. If a check fails, it MUST reply `LIMIT` with that device in key 2, and change nothing.
+
+### 8.6 Link admission
+
+**[ROUTE-75]** After the flow-limit check (ROUTE-46), the master MUST check the link load of each affected device. It uses its copy of the device's table after the transaction: every TX and RX half, of every essence, also pending halves and preflight test flows. For each interface of the device (path A, and path B if the device has one), it sums the rate of every copy that the device sends or receives on that interface. The sum MUST NOT exceed 90 % of the interface's link rate (capabilities key 9; 1000 Mbit/s when key 9, or its path B entry, is absent). An interface whose sum the transaction does not raise passes, so a transaction that only removes or keeps load (for example a route removal on a device whose link rate went down) is never refused. If a check fails, the master MUST reply `LIMIT` with that device in key 2, and change nothing. A transaction that the master starts by itself (a rebuild, a reconcile, or the route removal of ROUTE-57) has no client to refuse: the master MUST skip this check for it and commit, as NET-21 does for latency. A rebuild can raise the load, for example when a new master of another class changes the packet time of flows. Telemetry and preflight PF-7 then show the overload.
+
+Copies per half:
+
+| Half | Path A | Path B |
+| --- | --- | --- |
+| TX, multicast | 1 | 1 if key 5 is true |
+| TX, unicast | 1 per destination | 1 per destination if key 5 is true |
+| RX | 1 | 1 if the flow is A/B: the RX half has key 8, or its paired TX half has key 5 true |
+
+A flow from a device to itself counts both its TX half and its RX half on that device.
+
+Rate of one copy, in bit/s. `rate` is the system sample rate. Audio and DMX packets carry 86 bytes of overhead: the 16-byte media header and the 70 on-wire bytes of [08-network.md](08-network.md) section 6.1.
+
+| Essence | Rate of one copy |
+| --- | --- |
+| audio | (86 + 3 × N × C) × 8 × rate / N. N = packet time, C = channels in the flow. |
+| DMX | (86 + 512 × U) × 8 × rate / tick. U = universes in the flow, tick = the DMX tick. |
+| video | `video-format` key 4 × 1000, for the format of the flow's stream: the source stream that the TX half names. For an RX half that has no paired TX half, the format of a sink stream in its map, or 0 bit/s if the map is empty. |
+
+Examples at 96 kHz: an audio flow of 128 channels at N = 3 is 1238 bytes on the wire at 32 000 packets/s: 316.9 Mbit/s per copy. 256 channels at N = 3 need two flows: 633.9 Mbit/s. A DMX flow of 2 universes is 1110 bytes per tick: 0.39 Mbit/s, so 64 universes (32 flows) are 12.4 Mbit/s. A 1080p60 JPEG XS stream at about 2 bits per pixel declares about 265 Mbit/s.
+
+Admission covers device interfaces only. A sum is exact at a device port or on a direct cable. The master cannot see switch links: preflight checks the network ([08-network.md](08-network.md) section 10).
 
 ## 9. Staged commit
 
@@ -398,15 +446,15 @@ A device holds at most one staged transaction. Commit is a long request, so the 
 
 ### 9.3 Device validation
 
-**[ROUTE-52]** A device MUST validate the result table and reply with the first error found:
+**[ROUTE-52]** A device MUST validate the result table with the checks below, in table order, and reply with the first error found:
 
 | Check | Error |
 | --- | --- |
 | A remove names a flow ID that is not in the table. | `UNKNOWN_FLOW` |
 | `[4, e, true]` names an endpoint that the device does not declare. (`[4, e, false]` is valid for any endpoint ID. It removes `e` from the device's active endpoints if it is there.) | `UNKNOWN_ENDPOINT` |
-| A packet time is not in capabilities key 3. A path B flag or group is set but the device lacks A/B or a path B interface. | `CAPABILITY` |
-| A TX channel or RX sink names an endpoint that is not active on the device after the transaction, has the wrong kind, or has an index ≥ its channel count. A map position ≥ the RX channel count. A sink channel mapped twice in the table. | `BAD_REFERENCE` |
-| A flow has more channels than ⌊1456 / (3 × N)⌋. A TX half has more unicast destinations than capabilities key 7, or a multicast TX half has more than one destination. TX halves > key 4, or RX halves > key 5. An RX half needs more buffer than the device has: L + 2 × N samples per channel, or, for a put that replaces an RX half of the committed table, max(L_old, L_new) + 2 × max(N_old, N_new) (TIME-45). A device MUST accept at least the values of PROF-05. | `LIMIT` |
+| A half's essence is not in capabilities key 8 (absent means audio only). A flow period does not fit the essence: for audio, a packet time that is not in capabilities key 3; for DMX, a value other than the system's DMX tick; for video, a value other than 0. A path B flag, path B destination address or path B group is set but the flow is video, or the device lacks A/B or a path B interface. | `CAPABILITY` |
+| A TX channel or RX sink names an endpoint that is not active on the device after the transaction, has the wrong kind, has an essence other than the half's essence, or has an index ≥ its channel count. A map position ≥ the RX channel count. A sink channel mapped twice in the table. | `BAD_REFERENCE` |
+| A flow has more channels than its essence allows: ⌊1456 / (3 × N)⌋ for audio, 2 universes for DMX, 1 stream for video. A TX half has more unicast destinations than capabilities key 7, or a multicast TX half has more than one destination. TX halves > key 4, or RX halves > key 5. An audio RX half needs more buffer than the device has: L + 2 × N samples per channel, or, for a put that replaces an RX half of the committed table, max(L_old, L_new) + 2 × max(N_old, N_new) (TIME-45). A device MUST accept at least the values of PROF-05. A DMX RX half needs more buffer than the device has: per universe, the last presented data and up to 2 ticks not yet presented (02 section 9). A video RX half needs more buffer than the device has (02 section 9, PROF-56). | `LIMIT` |
 | A put for a flow ID that the working copy holds when the put applies has a generation other than the old one or old + 1 (mod 2^16), or keeps the old generation while the TX channel list or RX channel count changes. Changes apply in list order, so a remove and then a put of one flow ID make a new flow, with any generation. | `BAD_GENERATION` |
 | A clock role other than `[1, x]`, `[2, x]` or `[128, x]` on a master-capable device, or with a priority1 other than 255 on another device (any priority2 is valid, 02 TIME-17). | `CAPABILITY` |
 | The result table does not fit in the device's memory. | `TOO_LARGE` |
@@ -415,11 +463,11 @@ A device holds at most one staged transaction. Commit is a long request, so the 
 
 **[ROUTE-53]** At T, a device MUST apply the whole transaction at once:
 
-- TX: packets with media timestamp ≥ T use the new table. New flows start, removed flows stop, changed flows use the new channel list and generation. Packets with timestamp < T use the old table.
-- RX: packets with timestamp ≥ T use the new table. Packets with timestamp < T use the old one. The device installs the new RX maps when it accepts the Commit, with activation time T, and selects the map of each packet by its timestamp ([01-wire-format.md](01-wire-format.md) section 7.1). So a packet with a timestamp ≥ T that arrives before instant(T) is not dropped.
+- TX: packets with media timestamp ≥ T use the new table. New flows start, removed flows stop, changed flows use the new channel list and generation. Packets with timestamp < T use the old table. A DMX packet's timestamp is its tick start, so a DMX change applies to the first tick at or after T. A video frame uses the new table when its frame start (02 §2.5) is at or after T, else the old table, and every packet of the frame uses the same table. So a video change applies at the first frame start at or after T.
+- RX: packets with timestamp ≥ T use the new table. Packets with timestamp < T use the old one. For video, the frame start of the packet's frame takes the place of the timestamp (02 §2.5). The device installs the new RX maps when it accepts the Commit, with activation time T, and selects the map of each packet by its timestamp ([01-wire-format.md](01-wire-format.md) section 7.1). So a packet with a timestamp ≥ T that arrives before instant(T) is not dropped.
 - Endpoint active flags, the clock role and the system config change at T.
 
-No packet may use a mix of old and new.
+No packet and no video frame may use a mix of old and new.
 
 **[ROUTE-54]** A device MUST join new multicast groups when it validates the stage, so that the join is done before T (WIRE-21). It MUST leave a group as WIRE-21 says: T plus the old flow's declared latency after the commit that removes the last flow that uses it, and at once when a staged change that added it is cancelled or expires.
 
@@ -429,13 +477,13 @@ No packet may use a mix of old and new.
 
 **[ROUTE-56]** The active host of an endpoint is the device whose committed table (the master's copy) lists the endpoint as active (`device-table` key 3). When no table lists an endpoint as active and a registered device declares it, the master MUST make that device the active host with a transaction (`[4, e, true]`). If more than one device declares it, the master MUST pick the lowest device ID. The master MAY put several such changes in one transaction.
 
-**[ROUTE-57]** When the active host of an endpoint stops declaring it, or lowers its channel count, the master MUST remove the routes that no longer fit, in a transaction. It MUST NOT move the endpoint to another host by itself. So an endpoint that its host withdraws stays active on that host, and ROUTE-56 does not apply to it. RouteRequest and ResolveEndpoint that name it get `UNKNOWN_ENDPOINT` until the host declares it again or a client moves it (ROUTE-58).
+**[ROUTE-57]** When the active host of an endpoint stops declaring it, lowers its channel count, changes its essence or a stream format, or stops listing its essence in capabilities key 8, the master MUST remove the routes that no longer fit ROUTE-35 step 1, in a transaction. It MUST NOT move the endpoint to another host by itself. So an endpoint that its host withdraws stays active on that host, and ROUTE-56 does not apply to it. RouteRequest and ResolveEndpoint that name it get `UNKNOWN_ENDPOINT` until the host declares it again or a client moves it (ROUTE-58).
 
-**[ROUTE-58]** SetActive moves an endpoint to another host. The master MUST check that the target device declares the endpoint (`UNKNOWN_ENDPOINT`), is registered and online (`BAD_STATE`), and declares the same kind and channel count as the active host (`ENDPOINT_MISMATCH`; this check applies only when the active host still declares the endpoint). It MUST then run one transaction with `[4, e, false]` on the old host (also when the old host no longer declares `e`), `[4, e, true]` on the target, and the flow diff built with `host(e) = target`. Routes stay bound to the endpoint ID. The old host MAY be lost: its changes then wait for its reconcile (ROUTE-48).
+**[ROUTE-58]** SetActive moves an endpoint to another host. The master MUST check that the target device declares the endpoint (`UNKNOWN_ENDPOINT`), is registered and online (`BAD_STATE`), declares the same kind, essence, channel count and stream formats (`endpoint-decl` key 6) as the active host (`ENDPOINT_MISMATCH`; this check applies only when the active host still declares the endpoint), and lists the endpoint's essence in capabilities key 8 (`CAPABILITY`). It MUST then run one transaction with `[4, e, false]` on the old host (also when the old host no longer declares `e`), `[4, e, true]` on the target, and the flow diff built with `host(e) = target`. Routes stay bound to the endpoint ID. The old host MAY be lost: its changes then wait for its reconcile (ROUTE-48).
 
 **[ROUTE-59]** The master MUST NOT relocate an endpoint when its host is lost. A client decides (for example, a product's active and standby logic).
 
-**[ROUTE-60]** The master MUST host one internal source endpoint for the network preflight ([08-network.md](08-network.md) section 10), with 161 channels and the label `tunnel-preflight`. It makes a new endpoint ID for it each time it takes the role. Its own device treats it as declared. The master makes it active on its own device (`[4, e, true]`) in the transaction that starts the test flows, and sets it standby (`[4, e, false]`) in the transaction that removes them, so test flows pass ROUTE-52. Query endpoints omits it. A RouteRequest, SetActive or ResolveEndpoint that names it gets `UNKNOWN_ENDPOINT`. Its test flows carry no routes: their RX halves have an empty map (`flow-rx` key 4 = []). The master leaves its running test flows out of the current flows of section 8.5, so diffs do not change them. Test flows of an earlier master carry no routes, so a rebuild removes them.
+**[ROUTE-60]** The master MUST host one internal audio source endpoint for the network preflight ([08-network.md](08-network.md) section 10), with 161 channels and the label `tunnel-preflight`. It makes a new endpoint ID for it each time it takes the role. Its own device treats it as declared. The master makes it active on its own device (`[4, e, true]`) in the transaction that starts the test flows, and sets it standby (`[4, e, false]`) in the transaction that removes them, so test flows pass ROUTE-52. Query endpoints omits it. A RouteRequest, SetActive or ResolveEndpoint that names it gets `UNKNOWN_ENDPOINT`. Its test flows carry no routes: their RX halves have an empty map (`flow-rx` key 4 = []). The master leaves its running test flows out of the current flows of section 8.5, so diffs do not change them. Test flows of an earlier master carry no routes, so a rebuild removes them.
 
 ## 11. Status and telemetry
 
@@ -453,6 +501,8 @@ No packet may use a mix of old and new.
 
 Counters are cumulative since the RX half was created. A put that replaces the RX half keeps them.
 
+For a DMX flow, a slot is one DMX tick. For a video flow, the counters count frames in place of slots, as 02 section 9 defines; duplicate is always 0, because video is never A/B.
+
 **[ROUTE-63]** If the RX statistics of every RX half do not fit in one datagram, the device MUST include as many entries as fit, in flow ID order, starting after the last flow reported in the previous Status, and wrap.
 
 **[ROUTE-64]** The master MUST reply StatusAck with key 0 = false when it has no registration for the device or the config version differs from its record. The device MUST then send Register.
@@ -463,7 +513,7 @@ Counters are cumulative since the RX half was created. A put that replaces the R
 
 ## 12. Client requests and queries
 
-**[ROUTE-67]** SetSystemConfig replaces the system config ([08-network.md](08-network.md) section 3). The master MUST reject latencies below 6 samples (hardware) or 24 samples (host), and a multicast range whose base address is not inside 239.0.0.0/8, with `BAD_REFERENCE`. A prefix length outside 8 to 30 breaks the schema of `system-config` key 2, so it gets `MALFORMED` (CTL-20 step 10) before this check. It MUST run one transaction with `[6, config]` on every device and the flow diff for the new latencies.
+**[ROUTE-67]** SetSystemConfig replaces the system config ([08-network.md](08-network.md) section 3). The master MUST reject latencies below 6 samples (hardware) or 24 samples (host), a multicast range whose base address is not inside 239.0.0.0/8, a DMX or video DSCP (key 8 or 9) equal to the PTP DSCP (key 3), and a video latency (key 10) below 1 sample or above 100 ms (9600 samples at 96 kHz, 4800 at 48 kHz; the largest value that every video receiver accepts, [09-device-profiles.md](09-device-profiles.md) PROF-56), with `BAD_REFERENCE`. It MUST reject a video latency that is smaller than the frame period plus 2 ms of a format that a current video route uses (ROUTE-35), with `LIMIT`. A DMX or video DSCP equal to the media DSCP (key 4) is valid; preflight reports a warning that the hardware-class audio target is not covered ([08-network.md](08-network.md)). A prefix length outside 8 to 30 breaks the schema of `system-config` key 2, so it gets `MALFORMED` (CTL-20 step 10) before this check. It MUST run one transaction with `[6, config]` on every device and the flow diff for the new latencies.
 
 **[ROUTE-68]** ResolveEndpoint returns the active host of the endpoint and its product channel addresses: path A `[A address, product port]`, and path B `[B address, product port]` if the host has path B. If the endpoint has no active host, or its active host no longer declares it (ROUTE-57), the master MUST reply `UNKNOWN_ENDPOINT`.
 
@@ -499,3 +549,4 @@ Counters are cumulative since the RX half was created. A put that replaces the R
 | Device lost | 3 s with no Status |
 | Table persistence | Within 1 s after a Commit is applied |
 | Client request queue | At least 16 |
+| Link load limit | 90 % of the declared link rate per interface (section 8.6) |

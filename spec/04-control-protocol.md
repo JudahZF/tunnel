@@ -261,10 +261,10 @@ Types 4 to 15, 29 to 63, 72 to 95 and 105 to 65535 are reserved.
 | 15 | `UNKNOWN_TXN` | No staged transaction has this ID. |
 | 16 | `STALE_TXN` | The transaction ID is not higher than the last one this device staged in this epoch, or than the transaction of its committed table in this epoch (05 ROUTE-13). |
 | 17 | `BAD_GENERATION` | The generation of a flow half is wrong. |
-| 18 | `BAD_REFERENCE` | A channel index is out of range, an endpoint has the wrong kind, an endpoint is not active on the device, or a sink channel is mapped twice. |
-| 19 | `CAPABILITY` | The change needs a capability the device lacks. |
-| 20 | `LIMIT` | The change exceeds a declared limit. |
-| 21 | `ENDPOINT_MISMATCH` | Two hosts declare the endpoint with a different kind or channel count. |
+| 18 | `BAD_REFERENCE` | A channel index is out of range, an endpoint has the wrong kind, an endpoint is not active on the device, a sink channel is mapped twice, a route joins channels of different essences or video streams of different formats, or a system-config value is not allowed (05 ROUTE-67). |
+| 19 | `CAPABILITY` | The change needs a capability the device lacks, for example an essence that it does not list. |
+| 20 | `LIMIT` | The change exceeds a declared limit, or the link load limit of a device interface (05 section 8.6). |
+| 21 | `ENDPOINT_MISMATCH` | Two hosts declare the endpoint with a different kind, essence, channel count or stream formats. |
 | 22 | `ADOPTED` | The device is already adopted. |
 | 23 | `BAD_STATE` | The message is not valid in the receiver's current state. |
 | 24 | `ADOPT_FAILED` | AEAD decryption or a key check failed. |

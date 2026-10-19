@@ -1,8 +1,10 @@
 # 07 Product channel
 
-Status: **draft 0.1**, 2 October 2026.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026.
 
 This document defines the product channel. It carries reliable, ordered messages from one endpoint to another. Products such as Lambda, Entangle, Coherence and Observer use it, so they do not build their own messaging. Tunnel carries the bytes. The product owns what they mean.
+
+Show control, for example Photon cue triggers, also uses the product channel. It is not a media essence: a DMX flow carries DMX slot data only. A product can send product messages between endpoints of any essence. Photon gets a namespace (section 10.1) when it defines its first message.
 
 Terms, conventions, identifiers and constants are in [README.md](README.md). The CDDL is in [cddl/product.cddl](cddl/product.cddl). It uses types from [cddl/common.cddl](cddl/common.cddl).
 

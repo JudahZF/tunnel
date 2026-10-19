@@ -151,6 +151,7 @@ device-addresses = {
   2 => port,                         ; control port
   3 => port,                         ; media port
   4 => port,                         ; product channel port
+  ? 5 => port,                       ; video port; present when capabilities key 8 lists video
 }
 interface = [address: ipv4, prefix: 0..32]
 
@@ -266,7 +267,13 @@ system-config = {
   ? 7 => bool,                       ; transparent clocks on every path (02 section 8). Absent
                                      ; means false. Senders omit the key when it is false, so
                                      ; a decode and re-encode of 7: false drops the key.
+  ? 8 => 0..63,                      ; DSCP, DMX. Absent means 26.
+  ? 9 => 0..63,                      ; DSCP, video. Absent means 26.
+  ? 10 => samples,                   ; declared latency, video (always sent, see below)
 }
+; Keys 8 and 9: senders omit a key whose value equals its default, as for key 7.
+; Key 10: its default depends on the system rate, so senders always send it.
+; A receiver reads an absent key 10 as the default for the system rate.
 
 ; ------------------------------------------------ client requests (05)
 
