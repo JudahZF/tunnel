@@ -56,7 +56,10 @@ impl Line {
 }
 
 /// The bridge and its clock.
-#[allow(clippy::struct_excessive_bools, reason = "the register bits of the bridge")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the register bits of the bridge"
+)]
 struct Model {
     host: Arc<dyn Clock>,
     line: Line,
@@ -109,7 +112,11 @@ impl Model {
     }
 
     fn rate(&self) -> SampleRate {
-        if self.rate_96k { SampleRate::Hz96000 } else { SampleRate::Hz48000 }
+        if self.rate_96k {
+            SampleRate::Hz96000
+        } else {
+            SampleRate::Hz48000
+        }
     }
 
     fn flush(&mut self) {
@@ -160,7 +167,8 @@ impl Model {
                 if !self.initialized {
                     return 4;
                 }
-                let bits = u128::from(word(4) | (word(5) << 32)) | (u128::from(word(6) | (word(7) << 32)) << 64);
+                let bits = u128::from(word(4) | (word(5) << 32))
+                    | (u128::from(word(6) | (word(7) << 32)) << 64);
                 let delta = i128::from_ne_bytes(bits.to_ne_bytes());
                 let next = self.now_ns() + delta;
                 if !(0..PTP_END).contains(&next) {
@@ -219,7 +227,9 @@ impl Model {
         let [s0, s1] = split(seconds);
         let [m0, m1] = split(media);
         let [t0, t1] = split(u128::from(self.timeline));
-        let [f0, f1] = split(u128::from(u64::from_ne_bytes(self.line.adjust_ppt.to_ne_bytes())));
+        let [f0, f1] = split(u128::from(u64::from_ne_bytes(
+            self.line.adjust_ppt.to_ne_bytes(),
+        )));
         let [n0, n1] = split(total);
         let n2 = u32::try_from((total >> 64) & 0xffff).unwrap_or(0);
         let valid = self.initialized && self.valid;
@@ -313,7 +323,9 @@ impl Model {
             }
             regs::ACTION => match value {
                 regs::ACTION_ISSUE
-                    if self.response.is_none() && self.stage[0] <= 3 && self.stage[11] >> 5 == 0 =>
+                    if self.response.is_none()
+                        && self.stage[0] <= 3
+                        && self.stage[11] >> 5 == 0 =>
                 {
                     let error = self.execute();
                     self.response = Some(error);
@@ -399,7 +411,9 @@ impl SharedBridge {
 
     fn lock(&self) -> MutexGuard<'_, Model> {
         // A panic while locked is a test failure already.
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Fabric time in ns at host time `mono`, `None` before the first seed.
@@ -411,7 +425,11 @@ impl SharedBridge {
     /// The first host instant at which fabric time reaches `ns`.
     pub fn instant_at(&self, ns: i128) -> Option<Instant> {
         let model = self.lock();
-        if model.initialized { model.line.instant(ns) } else { None }
+        if model.initialized {
+            model.line.instant(ns)
+        } else {
+            None
+        }
     }
 
     /// Fabric time now.
@@ -476,7 +494,8 @@ mod tests {
 
     impl Manual {
         fn advance(&self, by: Duration) {
-            self.0.fetch_add(u64::try_from(by.as_nanos()).unwrap(), Ordering::Relaxed);
+            self.0
+                .fetch_add(u64::try_from(by.as_nanos()).unwrap(), Ordering::Relaxed);
         }
     }
 
@@ -520,7 +539,9 @@ mod tests {
         assert_eq!(ns(clock.now().unwrap()), ns(seed) + 2_000_000 - 1_500);
 
         // +100 ppm: 1 s of host time is 1.0001 s of fabric time.
-        clock.apply(FabricAction::Frequency(FrequencyAdjust(100_000_000))).unwrap();
+        clock
+            .apply(FabricAction::Frequency(FrequencyAdjust(100_000_000)))
+            .unwrap();
         let before = ns(clock.now().unwrap());
         host.advance(Duration::from_secs(1));
         assert_eq!(ns(clock.now().unwrap()) - before, 1_000_100_000);
@@ -531,7 +552,10 @@ mod tests {
         assert_eq!(clock.set_state(ClockState::Locked, true), Ok(2));
         assert!(bridge.time_valid());
         let snapshot = clock.snapshot().unwrap();
-        assert_eq!((snapshot.state, snapshot.time_valid, snapshot.timeline), (2, true, 2));
+        assert_eq!(
+            (snapshot.state, snapshot.time_valid, snapshot.timeline),
+            (2, true, 2)
+        );
         assert_eq!(snapshot.frequency_ppt, 100_000_000);
         assert_eq!(bridge.refused(), 0);
     }
@@ -550,7 +574,9 @@ mod tests {
             clock.apply(FabricAction::Step(5)),
             Err(FabricClockError::Refused(4))
         );
-        clock.apply(FabricAction::Seed(PtpTimestamp::new(10, 0).unwrap())).unwrap();
+        clock
+            .apply(FabricAction::Seed(PtpTimestamp::new(10, 0).unwrap()))
+            .unwrap();
         assert_eq!(
             clock.apply(FabricAction::Frequency(FrequencyAdjust(500_000_001))),
             Err(FabricClockError::Refused(5))
@@ -565,7 +591,10 @@ mod tests {
             clock.apply(FabricAction::Seed(PtpTimestamp::new(20, 0).unwrap())),
             Err(FabricClockError::Refused(2))
         );
-        assert_eq!(clock.apply(FabricAction::Step(1)), Err(FabricClockError::Refused(2)));
+        assert_eq!(
+            clock.apply(FabricAction::Step(1)),
+            Err(FabricClockError::Refused(2))
+        );
         assert_eq!(bridge.timeline(), before);
         assert_eq!(bridge.refused(), 0);
     }
@@ -576,18 +605,34 @@ mod tests {
     fn pps_reports_each_second() {
         let (host, bridge, mut clock) = rig(0);
         assert_eq!(clock.set_pps(true, 0), Err(BridgeError::PpsWidth(0)));
-        assert_eq!(clock.set_pps(true, 1_000_000_000), Err(BridgeError::PpsWidth(1_000_000_000)));
-        clock.apply(FabricAction::Seed(PtpTimestamp::new(100, 900_000_000).unwrap())).unwrap();
+        assert_eq!(
+            clock.set_pps(true, 1_000_000_000),
+            Err(BridgeError::PpsWidth(1_000_000_000))
+        );
+        clock
+            .apply(FabricAction::Seed(
+                PtpTimestamp::new(100, 900_000_000).unwrap(),
+            ))
+            .unwrap();
         clock.set_state(ClockState::Locked, true).unwrap();
         clock.set_pps(true, 10_000_000).unwrap();
         assert_eq!(clock.pps_edge(), Ok(None));
         host.advance(Duration::from_millis(600));
         let edge = clock.pps_edge().unwrap().unwrap();
-        assert_eq!((edge.count, edge.time), (1, PtpTimestamp::new(101, 8).unwrap()));
+        assert_eq!(
+            (edge.count, edge.time),
+            (1, PtpTimestamp::new(101, 8).unwrap())
+        );
         host.advance(Duration::from_secs(2));
         let edge = clock.pps_edge().unwrap().unwrap();
-        assert_eq!((edge.count, edge.time), (3, PtpTimestamp::new(103, 8).unwrap()));
-        assert_eq!(Registers::read(&mut bridge.clone(), regs::PPS_WIDTH), 10_000_000);
+        assert_eq!(
+            (edge.count, edge.time),
+            (3, PtpTimestamp::new(103, 8).unwrap())
+        );
+        assert_eq!(
+            Registers::read(&mut bridge.clone(), regs::PPS_WIDTH),
+            10_000_000
+        );
         assert_eq!(bridge.refused(), 0);
     }
 

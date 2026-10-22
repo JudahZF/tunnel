@@ -139,9 +139,16 @@ impl Engine {
                 let ip = Ipv4Addr::from(self.stage(regs::RX_IP));
                 let port = self.stage(regs::RX_PORT);
                 let flags = self.stage(regs::RX_FLAGS);
-                let group = (flags & regs::RX_MULTICAST != 0).then(|| Ipv4Addr::from(self.stage(regs::RX_GROUP)));
-                let ok = port == u32::from(self.media_port) && !ip.is_unspecified() && group.is_none_or(|g| g.is_multicast());
-                self.errors = if ok { self.errors & !regs::RX_ERROR } else { self.errors | regs::RX_ERROR };
+                let group = (flags & regs::RX_MULTICAST != 0)
+                    .then(|| Ipv4Addr::from(self.stage(regs::RX_GROUP)));
+                let ok = port == u32::from(self.media_port)
+                    && !ip.is_unspecified()
+                    && group.is_none_or(|g| g.is_multicast());
+                self.errors = if ok {
+                    self.errors & !regs::RX_ERROR
+                } else {
+                    self.errors | regs::RX_ERROR
+                };
                 if ok {
                     self.network.rx = Some((ip, group));
                 }
@@ -151,7 +158,11 @@ impl Engine {
                 let port = u16::try_from(self.stage(regs::TX_PORTS) >> 16).unwrap_or(0);
                 let resolved = self.stage(regs::TX_FLAGS) & regs::TX_RESOLVED != 0;
                 let ok = resolved && !ip.is_unspecified() && port != 0;
-                self.errors = if ok { self.errors & !regs::TX_ERROR } else { self.errors | regs::TX_ERROR };
+                self.errors = if ok {
+                    self.errors & !regs::TX_ERROR
+                } else {
+                    self.errors | regs::TX_ERROR
+                };
                 if ok {
                     self.network.tx = Some(SocketAddrV4::new(ip, port));
                 }
@@ -159,7 +170,9 @@ impl Engine {
             regs::COMMAND_APPLY_FLOW => {
                 let activation = u64::from(self.stage(regs::FLOW_ACTIVATE_LOW))
                     | (u64::from(self.stage(regs::FLOW_ACTIVATE_HIGH)) << 32);
-                let generation = Generation(u16::try_from(self.stage(regs::FLOW_GENERATION) & 0xffff).unwrap_or(0));
+                let generation = Generation(
+                    u16::try_from(self.stage(regs::FLOW_GENERATION) & 0xffff).unwrap_or(0),
+                );
                 let flow = FlowId::new(self.stage(regs::FLOW_ID));
                 let ok = match (flow, self.armed.as_mut()) {
                     (Some(flow), None) if activation.is_multiple_of(24) => {
@@ -171,7 +184,9 @@ impl Engine {
                         });
                         true
                     }
-                    (Some(flow), Some(armed)) if flow == armed.flow && activation.is_multiple_of(24) => {
+                    (Some(flow), Some(armed))
+                        if flow == armed.flow && activation.is_multiple_of(24) =>
+                    {
                         // A third generation: the held one becomes the base
                         // (the engine keeps two).
                         if let Some((_, held)) = armed.next.take() {
@@ -182,7 +197,11 @@ impl Engine {
                     }
                     _ => false,
                 };
-                self.errors = if ok { self.errors & !regs::FLOW_ERROR } else { self.errors | regs::FLOW_ERROR };
+                self.errors = if ok {
+                    self.errors & !regs::FLOW_ERROR
+                } else {
+                    self.errors | regs::FLOW_ERROR
+                };
             }
             _ => return false,
         }
@@ -228,7 +247,9 @@ impl Engine {
             regs::STATUS => self.status(),
             regs::CONTROL => self.control,
             0x040..=0x09c if offset.is_multiple_of(4) => self.stage(offset),
-            0x100..=0x12c if offset.is_multiple_of(4) => words[((offset - regs::COUNTERS) / 4) as usize],
+            0x100..=0x12c if offset.is_multiple_of(4) => {
+                words[((offset - regs::COUNTERS) / 4) as usize]
+            }
             _ => {
                 self.refused += 1;
                 0
@@ -296,7 +317,8 @@ impl Engine {
             self.counters.path_mismatch += 1;
             return;
         }
-        let deadline = self.edge_ns(t + u64::from(self.shape.latency)) - i128::from(self.shape.internal_delay_ns);
+        let deadline = self.edge_ns(t + u64::from(self.shape.latency))
+            - i128::from(self.shape.internal_delay_ns);
         if arrival > deadline.max(0) {
             self.counters.late += 1;
             return;
@@ -312,7 +334,8 @@ impl Engine {
         }
         let c = usize::from(self.shape.channels);
         for (s, frame) in (t..).zip(samples.chunks_exact(c)) {
-            self.store.insert(s, frame.iter().map(|sample| sample.get()).collect());
+            self.store
+                .insert(s, frame.iter().map(|sample| sample.get()).collect());
         }
         self.counters.received += 1;
         self.first = Some(self.first.map_or(t, |first| first.min(t)));
@@ -351,7 +374,10 @@ impl Engine {
                     self.counters.lost += 1;
                 }
             }
-            let at = self.clock.instant_at(self.edge_ns(m)).unwrap_or(Instant::ZERO);
+            let at = self
+                .clock
+                .instant_at(self.edge_ns(m))
+                .unwrap_or(Instant::ZERO);
             self.sink.present(MediaTime(m), &frame, missing, at);
             self.store = self.store.split_off(&t);
             m += 1;
@@ -361,19 +387,25 @@ impl Engine {
 
     fn send_until(&mut self, m_now: u64, net: &mut dyn Net) {
         let n = self.n();
-        let (Some(destination), Some(armed), Some(socket)) = (self.network.tx, self.armed, self.sockets[0]) else {
+        let (Some(destination), Some(armed), Some(socket)) =
+            (self.network.tx, self.armed, self.sockets[0])
+        else {
             return;
         };
         let Ok(shape) = PayloadShape::new(self.shape.packet_time, self.shape.channels) else {
             return;
         };
-        let mut c = self.next_packet.unwrap_or_else(|| m_now.next_multiple_of(n));
+        let mut c = self
+            .next_packet
+            .unwrap_or_else(|| m_now.next_multiple_of(n));
         let mut datagram = vec![0; shape.datagram_len()];
         let mut samples = vec![Sample::ZERO; shape.samples()];
         while c + n - 1 <= m_now {
             self.counters.source_frames += u32::try_from(n).unwrap_or(0);
             if let Some(generation) = armed.generation(c) {
-                for (s, frame) in (c..).zip(samples.chunks_exact_mut(usize::from(self.shape.channels))) {
+                for (s, frame) in
+                    (c..).zip(samples.chunks_exact_mut(usize::from(self.shape.channels)))
+                {
                     for (channel, sample) in (0..).zip(frame.iter_mut()) {
                         let value = self.source.sample(channel, MediaTime(s));
                         *sample = Sample::new(value).unwrap_or(Sample::ZERO);
@@ -402,8 +434,12 @@ impl Engine {
     fn next_wake(&self) -> Option<Instant> {
         let n = self.n();
         let edges = [
-            self.next_present.filter(|_| self.control & regs::RX_ENABLE != 0).map(|m| m + n - 1),
-            self.next_packet.filter(|_| self.control & regs::TX_ENABLE != 0).map(|c| c + n - 1),
+            self.next_present
+                .filter(|_| self.control & regs::RX_ENABLE != 0)
+                .map(|m| m + n - 1),
+            self.next_packet
+                .filter(|_| self.control & regs::TX_ENABLE != 0)
+                .map(|c| c + n - 1),
         ];
         edges
             .into_iter()
@@ -456,7 +492,9 @@ impl SharedEngine {
     }
 
     fn lock(&self) -> MutexGuard<'_, Engine> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The counters.
@@ -516,7 +554,9 @@ impl<'a> LaneNet<'a> {
         let mut buf = vec![0; MAX_DATAGRAM];
         for socket in sockets.into_iter().flatten() {
             while let Ok(Some(received)) = self.net.recv_until(socket, &mut buf, until) {
-                self.engine.lock().receive(&buf[..received.len], received.at);
+                self.engine
+                    .lock()
+                    .receive(&buf[..received.len], received.at);
             }
         }
     }
@@ -534,7 +574,11 @@ impl Net for LaneNet<'_> {
         self.note_bind(spec, socket);
         Ok(socket)
     }
-    fn bind_with_mapping(&mut self, spec: &BindSpec, clock: &PtpClock) -> Result<SocketId, NetError> {
+    fn bind_with_mapping(
+        &mut self,
+        spec: &BindSpec,
+        clock: &PtpClock,
+    ) -> Result<SocketId, NetError> {
         let socket = self.net.bind_with_mapping(spec, clock)?;
         self.note_bind(spec, socket);
         Ok(socket)
@@ -545,10 +589,20 @@ impl Net for LaneNet<'_> {
     fn close(&mut self, socket: SocketId) {
         self.net.close(socket);
     }
-    fn send(&mut self, socket: SocketId, to: SocketAddrV4, datagram: &[u8]) -> Result<Instant, NetError> {
+    fn send(
+        &mut self,
+        socket: SocketId,
+        to: SocketAddrV4,
+        datagram: &[u8],
+    ) -> Result<Instant, NetError> {
         self.net.send(socket, to, datagram)
     }
-    fn recv_until(&mut self, socket: SocketId, buf: &mut [u8], until: Instant) -> Result<Option<Received>, NetError> {
+    fn recv_until(
+        &mut self,
+        socket: SocketId,
+        buf: &mut [u8],
+        until: Instant,
+    ) -> Result<Option<Received>, NetError> {
         if !self.is_media(socket) {
             return self.net.recv_until(socket, buf, until);
         }
@@ -567,7 +621,11 @@ impl Net for LaneNet<'_> {
     fn leave(&mut self, socket: SocketId, group: Ipv4Addr) -> Result<(), NetError> {
         self.net.leave(socket, group)
     }
-    fn memberships(&mut self, socket: SocketId, groups: usize) -> Result<Box<dyn Memberships>, NetError> {
+    fn memberships(
+        &mut self,
+        socket: SocketId,
+        groups: usize,
+    ) -> Result<Box<dyn Memberships>, NetError> {
         self.net.memberships(socket, groups)
     }
     fn set_dscp(&mut self, socket: SocketId, dscp: Dscp) -> Result<(), NetError> {

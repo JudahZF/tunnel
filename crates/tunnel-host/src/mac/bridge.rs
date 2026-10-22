@@ -97,7 +97,11 @@ impl<M: Registers, P: Registers, L: LinuxSide> Bridge<M, P, L> {
     /// # Errors
     ///
     /// The OS error of the carrier.
-    pub fn new(mac: MacPort<M, P>, mut linux: L, timestamps: HardwareTimestamps) -> io::Result<Self> {
+    pub fn new(
+        mac: MacPort<M, P>,
+        mut linux: L,
+        timestamps: HardwareTimestamps,
+    ) -> io::Result<Self> {
         linux.set_carrier(false)?;
         Ok(Self {
             mac,
@@ -265,7 +269,9 @@ pub mod board {
                     phy_due = phy_due.min(due);
                     while let Some(event) = port.phy.poll_event() {
                         match event {
-                            Event::LinkUp { sfd_variation_ns, .. } => {
+                            Event::LinkUp {
+                                sfd_variation_ns, ..
+                            } => {
                                 port.bridge.set_link(true, sfd_variation_ns)?;
                             }
                             Event::LinkDown => port.bridge.set_link(false, 0)?,

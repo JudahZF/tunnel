@@ -46,7 +46,13 @@ struct Device {
 }
 
 impl Device {
-    fn add(scheduler: &mut Scheduler, n: u8, clock: HostClock, oscillator_ppb: i64, lose_rx: bool) -> Self {
+    fn add(
+        scheduler: &mut Scheduler,
+        n: u8,
+        clock: HostClock,
+        oscillator_ppb: i64,
+        lose_rx: bool,
+    ) -> Self {
         let host = scheduler.net().add_host(HostSpec {
             name: format!("qubit {n}"),
             interfaces: Interfaces {
@@ -84,7 +90,9 @@ impl Device {
             }),
         };
         let driver = PtpDriver::new(&mut MacNet::new(&mut worker.net, &mac), setup).unwrap();
-        runtime.start(worker, Box::new(WithMac::new(driver, mac))).unwrap();
+        runtime
+            .start(worker, Box::new(WithMac::new(driver, mac)))
+            .unwrap();
         Self {
             fabric,
             host,
@@ -116,7 +124,12 @@ fn hardware_config(n: u8) -> ClockConfig {
 
 /// The largest |fabric time of `device` − fabric time of `master`| over
 /// `span`, sampled every 100 ms at the same virtual time.
-fn worst_offset(scheduler: &mut Scheduler, master: &Device, device: &Device, span: Duration) -> i128 {
+fn worst_offset(
+    scheduler: &mut Scheduler,
+    master: &Device,
+    device: &Device,
+    span: Duration,
+) -> i128 {
     let mut worst = 0;
     for _ in 0..span.as_millis() / 100 {
         scheduler.run_for(Duration::from_millis(100));
@@ -137,7 +150,13 @@ fn hardware_follower_locks_its_fabric_clock() {
     let mut scheduler = Scheduler::new(31);
     scheduler.net().set_default(Impairment::LAN);
     let master = Device::add(&mut scheduler, 1, host_clock(5_000, 50_000), 20_000, false);
-    let mut follower = Device::add(&mut scheduler, 2, host_clock(77_000, -100_000), -20_000, false);
+    let mut follower = Device::add(
+        &mut scheduler,
+        2,
+        host_clock(77_000, -100_000),
+        -20_000,
+        false,
+    );
 
     master.command(PtpCommand::CreateSystem {
         config: hardware_config(1),
@@ -148,8 +167,15 @@ fn hardware_follower_locks_its_fabric_clock() {
         stored: stored(ClockRole::PRIORITY1_MASTER_CAPABLE),
     });
     scheduler.run_for(Duration::from_secs(30));
-    assert!(follower.events().contains(&PtpEvent::State(ClockState::Locked)));
-    assert!(follower.fabric.time_valid(), "the fabric clock got STATE valid");
+    assert!(
+        follower
+            .events()
+            .contains(&PtpEvent::State(ClockState::Locked))
+    );
+    assert!(
+        follower.fabric.time_valid(),
+        "the fabric clock got STATE valid"
+    );
 
     let before = (master.counts(), follower.counts());
     let worst = worst_offset(&mut scheduler, &master, &follower, Duration::from_secs(10));
@@ -163,13 +189,26 @@ fn hardware_follower_locks_its_fabric_clock() {
     assert!(requests >= 39, "{requests} Delay_Req timestamps");
     // One TX timestamp per Sync sent; one Sync may be in flight at either end.
     let sent = master_counts.tx_taken - before.0.tx_taken;
-    assert!(sent.abs_diff(synced) <= 1, "{sent} Sync sent, {synced} received");
+    assert!(
+        sent.abs_diff(synced) <= 1,
+        "{sent} Sync sent, {synced} received"
+    );
     for device in [&master, &follower] {
-        assert_eq!(device.fabric.refused(), 0, "an access that the bridge refuses");
+        assert_eq!(
+            device.fabric.refused(),
+            0,
+            "an access that the bridge refuses"
+        );
     }
     for counts in [master_counts, follower_counts] {
         assert_eq!(
-            (counts.rx_missing, counts.tx_missing, counts.clock_errors, counts.rx_evicted, counts.tx_evicted),
+            (
+                counts.rx_missing,
+                counts.tx_missing,
+                counts.clock_errors,
+                counts.rx_evicted,
+                counts.tx_evicted
+            ),
             (0, 0, 0, 0, 0),
             "{counts:?}"
         );

@@ -194,6 +194,10 @@ mod tests {
         }
         assert_eq!(table.counts().rx_evicted, 2);
         assert_eq!(table.take_rx(Path::A, &matched(Path::A, 0, 1).key), None);
-        assert!(table.take_rx(Path::A, &matched(Path::A, 2, 1).key).is_some());
+        assert!(
+            table
+                .take_rx(Path::A, &matched(Path::A, 2, 1).key)
+                .is_some()
+        );
     }
 }

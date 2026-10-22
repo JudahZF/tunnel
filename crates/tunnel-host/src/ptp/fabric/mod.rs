@@ -328,7 +328,8 @@ impl<R: Registers> BridgeClock<R> {
                 return Ok(None);
             }
             let seconds = u64::from(low) | (u64::from(high & 0xffff) << 32);
-            let time = PtpTimestamp::new(seconds, nanoseconds).map_err(|_| BridgeError::NoResponse)?;
+            let time =
+                PtpTimestamp::new(seconds, nanoseconds).map_err(|_| BridgeError::NoResponse)?;
             return Ok(Some(PpsEdge {
                 count,
                 time,
@@ -395,7 +396,11 @@ impl<R: Registers> BridgeClock<R> {
     fn current_state_word(&mut self) -> u32 {
         let status = self.status();
         let state = (status >> regs::STATE_SHIFT) & 0x7;
-        let valid = if status & regs::TIME_VALID != 0 { regs::STAGE_VALID } else { 0 };
+        let valid = if status & regs::TIME_VALID != 0 {
+            regs::STAGE_VALID
+        } else {
+            0
+        };
         state | valid
     }
 }
@@ -416,7 +421,11 @@ impl<R: Registers + Send> FabricClock for BridgeClock<R> {
                 stage[1] = low;
                 stage[2] = high;
                 stage[3] = time.nanoseconds();
-                let rate = if self.rate == SampleRate::Hz96000 { regs::STAGE_RATE_96K } else { 0 };
+                let rate = if self.rate == SampleRate::Hz96000 {
+                    regs::STAGE_RATE_96K
+                } else {
+                    0
+                };
                 stage[11] = self.current_state_word() | rate;
             }
             FabricAction::Step(delta) => {

@@ -51,7 +51,10 @@ impl TimestampRecord {
     /// Decodes the twelve head words.
     pub fn decode(words: &[u32; RECORD_WORDS]) -> Self {
         // Each field fits its type by its width.
-        #[allow(clippy::cast_possible_truncation, reason = "fields are at most their width")]
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "fields are at most their width"
+        )]
         Self {
             fraction: bits(words, 0, 32) as u32,
             nanoseconds: bits(words, 32, 32) as u32,
@@ -61,7 +64,11 @@ impl TimestampRecord {
             media: bits(words, 145, 1) == 1,
             sequence_id: bits(words, 177, 16) as u16,
             message_type: bits(words, 193, 4) as u8,
-            path: if bits(words, 197, 1) == 1 { Path::B } else { Path::A },
+            path: if bits(words, 197, 1) == 1 {
+                Path::B
+            } else {
+                Path::A
+            },
             source: PortIdentity {
                 clock: DeviceId(bits(words, 214, 64).to_be_bytes()),
                 port: bits(words, 198, 16) as u16,

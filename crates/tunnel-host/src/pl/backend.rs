@@ -21,7 +21,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use tunnel_types::{DeviceCounters, DeviceTable, FlowId, Instant, MediaTime, RxStats, SampleRate, TableVersion};
+use tunnel_types::{
+    DeviceCounters, DeviceTable, FlowId, Instant, MediaTime, RxStats, SampleRate, TableVersion,
+};
 
 use super::plan::{Layout, Neighbors, Program, plan};
 use super::{PlCounters, PlEngine};
@@ -40,7 +42,12 @@ const WAKE_CYCLES: u8 = 32;
 
 /// The engine as a packet backend. `engine` is the control mapping of the
 /// block; `counters` a second mapping that the network thread reads.
-pub fn backend<C, S>(engine: PlEngine<C>, counters: S, layout: Layout, neighbors: Box<dyn Neighbors>) -> PacketBackend
+pub fn backend<C, S>(
+    engine: PlEngine<C>,
+    counters: S,
+    layout: Layout,
+    neighbors: Box<dyn Neighbors>,
+) -> PacketBackend
 where
     C: Registers + Send + 'static,
     S: Registers + Send + 'static,

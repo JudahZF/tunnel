@@ -60,7 +60,10 @@ impl Cosim {
         let mut reply = String::new();
         self.output.read_line(&mut reply).unwrap();
         let reply = reply.trim_end().to_owned();
-        assert!(!reply.starts_with("ERR") && !reply.is_empty(), "{line}: {reply}");
+        assert!(
+            !reply.starts_with("ERR") && !reply.is_empty(),
+            "{line}: {reply}"
+        );
         reply
     }
 
@@ -106,7 +109,11 @@ impl Registers for Aperture {
         let mut cosim = self.cosim.borrow_mut();
         cosim.accesses += 1;
         let reply = cosim.ask(&format!("W {:x} {value:x}", self.base + offset));
-        assert_eq!(reply, "0", "write {offset:#x}={value:#x} of {:#x}: SLVERR", self.base);
+        assert_eq!(
+            reply, "0",
+            "write {offset:#x}={value:#x} of {:#x}: SLVERR",
+            self.base
+        );
     }
 }
 
@@ -277,14 +284,24 @@ impl Rig {
             .collect();
         self.pump(|rig| rig.delivered() == start + frames.len());
         for (n, (frame, tag)) in frames.iter().zip(&tags).enumerate() {
-            assert_eq!(&self.linux.0.borrow().to_linux[start + n], frame, "RX frame {tag}");
+            assert_eq!(
+                &self.linux.0.borrow().to_linux[start + n],
+                frame,
+                "RX frame {tag}"
+            );
             let Some(key) = event_key(frame) else {
                 continue;
             };
             let matched = self.table.take_rx(Path::A, &key).expect("an RX timestamp");
             let pin = q32(&self.ask(&format!("RXPIN {tag}")));
-            let error = error_ps(matched.time.as_nanos(), pin - (u128::from(latency_ns) << 32));
-            assert!((-5000..=4000).contains(&error), "RX {tag}: error {error} ps");
+            let error = error_ps(
+                matched.time.as_nanos(),
+                pin - (u128::from(latency_ns) << 32),
+            );
+            assert!(
+                (-5000..=4000).contains(&error),
+                "RX {tag}: error {error} ps"
+            );
             self.summary.rx_error_min_ps = self.summary.rx_error_min_ps.min(error);
             self.summary.rx_error_max_ps = self.summary.rx_error_max_ps.max(error);
             self.summary.rx_timestamps += 1;
@@ -295,7 +312,11 @@ impl Rig {
     /// Sends `frames` from Linux and checks each on the wire, and the TX
     /// timestamp of each event frame against its pin time.
     fn check_tx(&mut self, frames: &[Vec<u8>]) {
-        self.linux.0.borrow_mut().from_linux.extend(frames.iter().cloned());
+        self.linux
+            .0
+            .borrow_mut()
+            .from_linux
+            .extend(frames.iter().cloned());
         let mut sent = Vec::new();
         self.pump(|rig| {
             let reply = rig.ask("TX");
@@ -323,7 +344,10 @@ impl Rig {
                 .table
                 .take_tx(Path::A, message_type, sequence_id)
                 .expect("a TX timestamp");
-            let error = error_ps(matched.time.as_nanos(), pin + (u128::from(TX_LATENCY_NS) << 32));
+            let error = error_ps(
+                matched.time.as_nanos(),
+                pin + (u128::from(TX_LATENCY_NS) << 32),
+            );
             assert!((-999..=0).contains(&error), "TX error {error} ps");
             self.summary.tx_error_max_ps = self.summary.tx_error_max_ps.max(error.abs());
             self.summary.tx_timestamps += 1;
@@ -344,7 +368,11 @@ impl Rig {
         }
         self.cosim.borrow_mut().run(10 * 120);
         self.pump(|rig| rig.delivered() == start + burst.len());
-        assert_eq!(self.linux.0.borrow().to_linux[start..], burst[..], "frames are not lost");
+        assert_eq!(
+            self.linux.0.borrow().to_linux[start..],
+            burst[..],
+            "frames are not lost"
+        );
         for (sequence_id, frame) in (100_u16..).zip(&burst) {
             let taken = self.table.take_rx(Path::A, &event_key(frame).unwrap());
             assert_eq!(taken.is_some(), sequence_id < 104, "Sync {sequence_id}");
@@ -368,7 +396,12 @@ fn timestamps_and_frames_through_the_rtl() {
         &[
             udp_frame(None, 319, &ptp(0, 2, 1), 0),
             udp_frame(None, 320, &ptp(8, 2, 1), 0),
-            [vec![0xff; 6], vec![2, 0, 0, 0, 0, 0x20, 0x08, 0x06], vec![0x11; 52]].concat(),
+            [
+                vec![0xff; 6],
+                vec![2, 0, 0, 0, 0, 0x20, 0x08, 0x06],
+                vec![0x11; 52],
+            ]
+            .concat(),
             udp_frame(Some(5), 319, &ptp(1, 2, 2), 0),
             udp_frame(None, 319, &ptp(0, 1, 3), 0),
             udp_frame(None, 319, &ptp(0, 2, 4), 1000),
@@ -380,7 +413,10 @@ fn timestamps_and_frames_through_the_rtl() {
     // A new link adds its SFD variation to the RX latency.
     rig.bridge.set_link(true, 16).unwrap();
     assert!(rig.linux.0.borrow().carrier);
-    rig.check_rx(&[udp_frame(None, 319, &ptp(0, 2, 6), 0)], RX_LATENCY_NS + 16);
+    rig.check_rx(
+        &[udp_frame(None, 319, &ptp(0, 2, 6), 0)],
+        RX_LATENCY_NS + 16,
+    );
     rig.check_tx(&[
         udp_frame(None, 319, &ptp(0, 2, 10), 0),
         vec![0x5a; 20],
@@ -393,9 +429,19 @@ fn timestamps_and_frames_through_the_rtl() {
     let queue = rig.bridge.mac().queue_counts();
     let (rx, tx) = rig.bridge.mac().match_counts();
     assert_eq!(queue.rx_lost, 6, "{queue:?}");
-    assert_eq!((rx.matched, rx.missing, rx.mismatched, rx.orphaned), (5 + 4, 6, 0, 0), "{rx:?}");
+    assert_eq!(
+        (rx.matched, rx.missing, rx.mismatched, rx.orphaned),
+        (5 + 4, 6, 0, 0),
+        "{rx:?}"
+    );
     assert_eq!((tx.matched, tx.missing, tx.orphaned), (2, 0, 0), "{tx:?}");
-    let status = u32::from_str_radix(rig.ask(&format!("R {:x}", mac::STATUS)).split(' ').next().unwrap(), 16);
+    let status = u32::from_str_radix(
+        rig.ask(&format!("R {:x}", mac::STATUS))
+            .split(' ')
+            .next()
+            .unwrap(),
+        16,
+    );
     assert_ne!(status.unwrap() & 0b100, 0, "RX lost-record sticky bit");
     let summary = &rig.summary;
     eprintln!(
@@ -458,7 +504,9 @@ fn phy_bring_up_through_the_rtl() {
     // Waits up to 3 ms run the RTL (reset pulse and settle); the 100 ms
     // link polls move only the machines' time.
     let mut skipped_ns = 0;
-    let mut run = |machines: &mut [BringUp; 2], events: &mut [Vec<Event>; 2], until: &dyn Fn(&[Vec<Event>; 2]) -> bool| {
+    let mut run = |machines: &mut [BringUp; 2],
+                   events: &mut [Vec<Event>; 2],
+                   until: &dyn Fn(&[Vec<Event>; 2]) -> bool| {
         for _ in 0..200 {
             let now = Instant::from_nanos(cosim.borrow_mut().now_ns() + skipped_ns);
             let mut next = Instant::MAX;
@@ -505,15 +553,43 @@ fn phy_bring_up_through_the_rtl() {
     );
     let check = |n: usize, rgmiidctl: u16| {
         let mut cosim = cosim.borrow_mut();
-        assert_eq!(cosim.phy(n, "EXT 32"), 0x00d2, "PHY {n}: RX delay off, TX delay on");
-        assert_eq!(cosim.phy(n, "EXT 86"), rgmiidctl, "PHY {n}: TX delay 2.00 ns");
-        assert_eq!(cosim.phy(n, "EXT e9"), 0xdf22, "PHY {n}: SFD variation limit");
-        assert_eq!(cosim.phy(n, "BASIC 4"), 0x0001, "PHY {n}: no 10/100, no PAUSE");
-        assert_eq!(cosim.phy(n, "BASIC 9"), 0x0200, "PHY {n}: 1000 full duplex only");
-        assert_eq!(cosim.phy(n, "BASIC 11") >> 13, 0b101, "PHY {n}: linked at 1000 full duplex");
+        assert_eq!(
+            cosim.phy(n, "EXT 32"),
+            0x00d2,
+            "PHY {n}: RX delay off, TX delay on"
+        );
+        assert_eq!(
+            cosim.phy(n, "EXT 86"),
+            rgmiidctl,
+            "PHY {n}: TX delay 2.00 ns"
+        );
+        assert_eq!(
+            cosim.phy(n, "EXT e9"),
+            0xdf22,
+            "PHY {n}: SFD variation limit"
+        );
+        assert_eq!(
+            cosim.phy(n, "BASIC 4"),
+            0x0001,
+            "PHY {n}: no 10/100, no PAUSE"
+        );
+        assert_eq!(
+            cosim.phy(n, "BASIC 9"),
+            0x0200,
+            "PHY {n}: 1000 full duplex only"
+        );
+        assert_eq!(
+            cosim.phy(n, "BASIC 11") >> 13,
+            0b101,
+            "PHY {n}: linked at 1000 full duplex"
+        );
         let stats = cosim.ask(&format!("PHY {n} STATS"));
         let stats: Vec<u64> = stats.split(' ').map(|v| v.parse().unwrap()).collect();
-        assert_eq!(stats[..3], [0, 0, 0], "PHY {n}: protocol errors, early frames, unmodeled writes");
+        assert_eq!(
+            stats[..3],
+            [0, 0, 0],
+            "PHY {n}: protocol errors, early frames, unmodeled writes"
+        );
     };
     check(0, 0x0075);
     check(1, 0x0077);
@@ -521,12 +597,17 @@ fn phy_bring_up_through_the_rtl() {
     cosim.borrow_mut().ask("PHY 0 SWRESET 1");
     events = [Vec::new(), Vec::new()];
     run(&mut machines, &mut events, &|events: &[Vec<Event>; 2]| {
-        events[0].iter().any(|event| matches!(event, Event::LinkUp { .. }))
+        events[0]
+            .iter()
+            .any(|event| matches!(event, Event::LinkUp { .. }))
     });
     assert_eq!(events[0][..2], [Event::LinkDown, Event::ResetSeen]);
     assert!(events[1].is_empty(), "PHY B: {:?}", events[1]);
     check(0, 0x0075);
     let accesses = cosim.borrow().accesses;
     let ns = cosim.borrow_mut().now_ns();
-    eprintln!("COSIM-PHY phys=2 reapplied=1 register_accesses={accesses} simulated_us={}", ns / 1000);
+    eprintln!(
+        "COSIM-PHY phys=2 reapplied=1 register_accesses={accesses} simulated_us={}",
+        ns / 1000
+    );
 }

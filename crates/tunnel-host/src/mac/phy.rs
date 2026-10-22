@@ -103,15 +103,39 @@ impl Change {
 /// new advertisement.
 pub const CONFIGURATION: [Change; 6] = [
     // RGMII_RX_CLK_DELAY off, RGMII_TX_CLK_DELAY on.
-    Change { register: RGMIICTL, clear: 0x0001, set: 0x0002 },
+    Change {
+        register: RGMIICTL,
+        clear: 0x0001,
+        set: 0x0002,
+    },
     // RGMII_TX_DELAY_CTRL = 0111 (2.00 ns); the RX field is unused.
-    Change { register: RGMIIDCTL, clear: 0x00f0, set: 0x0070 },
-    Change { register: SYNC_FIFO_CTRL, clear: 0xffff, set: 0xdf22 },
-    Change { register: ANAR, clear: 0xffff, set: ANAR_CONFIGURED },
+    Change {
+        register: RGMIIDCTL,
+        clear: 0x00f0,
+        set: 0x0070,
+    },
+    Change {
+        register: SYNC_FIFO_CTRL,
+        clear: 0xffff,
+        set: 0xdf22,
+    },
+    Change {
+        register: ANAR,
+        clear: 0xffff,
+        set: ANAR_CONFIGURED,
+    },
     // Advertise 1000BASE-T full duplex, not half duplex.
-    Change { register: CFG1, clear: 0x0100, set: 0x0200 },
+    Change {
+        register: CFG1,
+        clear: 0x0100,
+        set: 0x0200,
+    },
     // Auto-negotiation on and restarted; no loopback, power-down or isolate.
-    Change { register: BMCR, clear: 0x4c00, set: 0x1200 },
+    Change {
+        register: BMCR,
+        clear: 0x4c00,
+        set: 0x1200,
+    },
 ];
 
 /// What the machine asks the MDIO backend to do.
@@ -325,7 +349,14 @@ impl BringUp {
                 let wrote = self.written[step];
                 if value != wrote {
                     let register = CONFIGURATION[step].register;
-                    self.fault(now, Fault::Readback { register, wrote, read: value });
+                    self.fault(
+                        now,
+                        Fault::Readback {
+                            register,
+                            wrote,
+                            read: value,
+                        },
+                    );
                     return;
                 }
                 // BMCR is last and is not verified.
@@ -356,7 +387,11 @@ impl BringUp {
                 },
             ),
             State::Running(_, Check::Skew { leader }) => {
-                let count = if leader { (value >> 4) & 0xf } else { value & 0xf };
+                let count = if leader {
+                    (value >> 4) & 0xf
+                } else {
+                    value & 0xf
+                };
                 self.link_up = true;
                 self.events.push_back(Event::LinkUp {
                     leader,

@@ -113,9 +113,15 @@ impl MacService {
     ///
     /// An OS error, or an MDIO error.
     pub fn run(mut self, clock: &dyn Clock, stop: &AtomicBool) -> io::Result<()> {
-        run(&mut self.ports, &mut self.mdio, clock, stop, |port, event| {
-            eprintln!("tunnel-mac: port {port}: {event:?}");
-        })
+        run(
+            &mut self.ports,
+            &mut self.mdio,
+            clock,
+            stop,
+            |port, event| {
+                eprintln!("tunnel-mac: port {port}: {event:?}");
+            },
+        )
     }
 }
 
@@ -227,7 +233,10 @@ mod tests {
                      10.0.0.3         0x1         0x0         00:00:00:00:00:00     *        tunnel-a\n\
                      10.0.0.4         0x1         0x2         02:00:0a:00:00:04     *        eth0\n";
         let at = |last| Ipv4Addr::new(10, 0, 0, last);
-        assert_eq!(parse_arp(table, "tunnel-a", at(2)), Some([2, 0, 10, 0, 0, 2]));
+        assert_eq!(
+            parse_arp(table, "tunnel-a", at(2)),
+            Some([2, 0, 10, 0, 0, 2])
+        );
         assert_eq!(parse_arp(table, "tunnel-a", at(3)), None);
         assert_eq!(parse_arp(table, "tunnel-a", at(4)), None);
     }

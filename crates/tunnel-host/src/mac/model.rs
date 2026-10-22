@@ -20,7 +20,9 @@ use super::matcher::{RxMatcher, TxMatcher};
 use super::record::TimestampRecord;
 use super::timestamps::HardwareTimestamps;
 use crate::driver::{Driver, Period};
-use crate::net::{BindAt, BindSpec, Interfaces, Memberships, Net, NetError, ReaderStats, Received, SocketId};
+use crate::net::{
+    BindAt, BindSpec, Interfaces, Memberships, Net, NetError, ReaderStats, Received, SocketId,
+};
 use crate::ptp::fabric::model::SharedBridge;
 use crate::ptp_clock::PtpClock;
 
@@ -29,7 +31,9 @@ const EVENT_PORT: u16 = 319;
 
 /// An Ethernet/IPv4/UDP frame to port 319 around `message`.
 fn frame(message: &[u8]) -> Vec<u8> {
-    let mut frame = vec![0x01, 0x00, 0x5e, 0x00, 0x01, 0x81, 0x02, 0, 0, 0, 0, 1, 0x08, 0x00];
+    let mut frame = vec![
+        0x01, 0x00, 0x5e, 0x00, 0x01, 0x81, 0x02, 0, 0, 0, 0, 1, 0x08, 0x00,
+    ];
     let udp = u16::try_from(8 + message.len()).unwrap_or(u16::MAX);
     frame.extend_from_slice(&[0x45, 0xb8]);
     frame.extend_from_slice(&udp.saturating_add(20).to_be_bytes());
@@ -67,7 +71,13 @@ impl Mac {
 
     /// The record that the MAC makes at host time `mono`; none before the
     /// fabric clock has a time (captures need initialized local time).
-    fn record(&self, mono: Instant, path: Path, key: EventKey, index: u32) -> Option<TimestampRecord> {
+    fn record(
+        &self,
+        mono: Instant,
+        path: Path,
+        key: EventKey,
+        index: u32,
+    ) -> Option<TimestampRecord> {
         let ns = self.fabric.ns_at(mono)?;
         Some(TimestampRecord {
             seconds: u64::try_from(ns.div_euclid(1_000_000_000)).ok()?,
@@ -132,7 +142,11 @@ impl SharedMac {
     /// A MAC that timestamps with `fabric` and publishes into
     /// `timestamps`. With `lose_rx_records` every RX record is lost, as a
     /// full queue would lose it.
-    pub fn new(fabric: SharedBridge, timestamps: HardwareTimestamps, lose_rx_records: bool) -> Self {
+    pub fn new(
+        fabric: SharedBridge,
+        timestamps: HardwareTimestamps,
+        lose_rx_records: bool,
+    ) -> Self {
         let port = |path| Port {
             rx: RxMatcher::new(path),
             tx: TxMatcher::new(path),
@@ -149,7 +163,9 @@ impl SharedMac {
     }
 
     fn lock(&self) -> MutexGuard<'_, Mac> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -180,7 +196,11 @@ impl Net for MacNet<'_> {
         }
         Ok(socket)
     }
-    fn bind_with_mapping(&mut self, spec: &BindSpec, clock: &PtpClock) -> Result<SocketId, NetError> {
+    fn bind_with_mapping(
+        &mut self,
+        spec: &BindSpec,
+        clock: &PtpClock,
+    ) -> Result<SocketId, NetError> {
         self.net.bind_with_mapping(spec, clock)
     }
     fn local_addr(&self, socket: SocketId) -> Result<SocketAddrV4, NetError> {
@@ -189,15 +209,27 @@ impl Net for MacNet<'_> {
     fn close(&mut self, socket: SocketId) {
         self.net.close(socket);
     }
-    fn send(&mut self, socket: SocketId, to: SocketAddrV4, datagram: &[u8]) -> Result<Instant, NetError> {
+    fn send(
+        &mut self,
+        socket: SocketId,
+        to: SocketAddrV4,
+        datagram: &[u8],
+    ) -> Result<Instant, NetError> {
         let sent = self.net.send(socket, to, datagram)?;
         self.mac.lock().sent(socket, datagram, sent);
         Ok(sent)
     }
-    fn recv_until(&mut self, socket: SocketId, buf: &mut [u8], until: Instant) -> Result<Option<Received>, NetError> {
+    fn recv_until(
+        &mut self,
+        socket: SocketId,
+        buf: &mut [u8],
+        until: Instant,
+    ) -> Result<Option<Received>, NetError> {
         let received = self.net.recv_until(socket, buf, until)?;
         if let Some(received) = &received {
-            self.mac.lock().received(socket, &buf[..received.len], received.at);
+            self.mac
+                .lock()
+                .received(socket, &buf[..received.len], received.at);
         }
         Ok(received)
     }
@@ -213,7 +245,11 @@ impl Net for MacNet<'_> {
     fn leave(&mut self, socket: SocketId, group: Ipv4Addr) -> Result<(), NetError> {
         self.net.leave(socket, group)
     }
-    fn memberships(&mut self, socket: SocketId, groups: usize) -> Result<Box<dyn Memberships>, NetError> {
+    fn memberships(
+        &mut self,
+        socket: SocketId,
+        groups: usize,
+    ) -> Result<Box<dyn Memberships>, NetError> {
         self.net.memberships(socket, groups)
     }
     fn set_dscp(&mut self, socket: SocketId, dscp: Dscp) -> Result<(), NetError> {

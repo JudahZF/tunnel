@@ -34,7 +34,10 @@ impl Cosim {
         let mut reply = String::new();
         self.output.read_line(&mut reply).unwrap();
         let reply = reply.trim_end().to_owned();
-        assert!(!reply.starts_with("ERR") && !reply.is_empty(), "{line}: {reply}");
+        assert!(
+            !reply.starts_with("ERR") && !reply.is_empty(),
+            "{line}: {reply}"
+        );
         reply
     }
 }
@@ -54,8 +57,9 @@ struct Bus(Arc<Mutex<Cosim>>);
 
 impl Bus {
     fn start() -> Self {
-        let binary = std::env::var_os("TUNNEL_CLOCK_COSIM")
-            .expect("TUNNEL_CLOCK_COSIM: run fpga/clock/tests/cosim/run.py, which builds the model");
+        let binary = std::env::var_os("TUNNEL_CLOCK_COSIM").expect(
+            "TUNNEL_CLOCK_COSIM: run fpga/clock/tests/cosim/run.py, which builds the model",
+        );
         let mut child = Command::new(binary)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -63,7 +67,11 @@ impl Bus {
             .expect("start the co-simulation");
         let input = BufWriter::new(child.stdin.take().unwrap());
         let output = BufReader::new(child.stdout.take().unwrap());
-        Self(Arc::new(Mutex::new(Cosim { child, input, output })))
+        Self(Arc::new(Mutex::new(Cosim {
+            child,
+            input,
+            output,
+        })))
     }
 
     fn ask(&self, line: &str) -> String {
@@ -82,7 +90,10 @@ impl Bus {
     fn time(&self) -> (u128, bool) {
         let reply = self.ask("TIME");
         let fields: Vec<u128> = reply.split(' ').map(|f| f.parse().unwrap()).collect();
-        (((fields[0] * NS_PER_S + fields[1]) << 32) | fields[2], fields[3] == 1)
+        (
+            ((fields[0] * NS_PER_S + fields[1]) << 32) | fields[2],
+            fields[3] == 1,
+        )
     }
 
     /// The next PPS pulse: the reading at its rising edge in 2^-32 ns, and
@@ -93,7 +104,10 @@ impl Bus {
             return None;
         }
         let fields: Vec<u128> = reply.split(' ').map(|f| f.parse().unwrap()).collect();
-        Some((((fields[0] * NS_PER_S + fields[1]) << 32) | fields[2], fields[3]))
+        Some((
+            ((fields[0] * NS_PER_S + fields[1]) << 32) | fields[2],
+            fields[3],
+        ))
     }
 
     fn stats(&self) -> String {
@@ -172,7 +186,10 @@ fn commands_follow_the_contract() {
     let before = bus.time().0;
     let reading = q32(clock.now().unwrap());
     let after = bus.time().0;
-    assert!(before >> 32 <= reading >> 32 && reading <= after, "snapshot outside the live readings");
+    assert!(
+        before >> 32 <= reading >> 32 && reading <= after,
+        "snapshot outside the live readings"
+    );
 
     clock
         .apply(FabricAction::Frequency(FrequencyAdjust(200_000_000)))
@@ -180,7 +197,11 @@ fn commands_follow_the_contract() {
     let (t0, c0) = (bus.time().0, bus.cycle());
     bus.run(125_000);
     let (t1, c1) = (bus.time().0, bus.cycle());
-    assert_eq!(t1 - t0, (c1 - c0) * increment(200_000_000), "+200 ppm increment");
+    assert_eq!(
+        t1 - t0,
+        (c1 - c0) * increment(200_000_000),
+        "+200 ppm increment"
+    );
 
     let delta: i128 = -1_000_000_123;
     let (t0, c0) = (bus.time().0, bus.cycle());
@@ -191,20 +212,35 @@ fn commands_follow_the_contract() {
     // The accept edge loads the predicted pre-tick reading + delta: that
     // edge has no increment of its own (`fpga/clock/README.md`).
     let inc = i128::try_from(increment(200_000_000)).unwrap();
-    assert_eq!(moved, ticks - inc + (delta << 32), "step over {} cycles", c1 - c0);
+    assert_eq!(
+        moved,
+        ticks - inc + (delta << 32),
+        "step over {} cycles",
+        c1 - c0
+    );
 
     assert_eq!(clock.set_state(ClockState::Acquiring, false), Ok(2));
     assert!(!bus.time().1);
     assert_eq!(clock.set_state(ClockState::Locked, true), Ok(2));
     assert!(bus.time().1);
     let snapshot = clock.snapshot().unwrap();
-    assert_eq!((snapshot.state, snapshot.time_valid, snapshot.timeline), (2, true, 2));
+    assert_eq!(
+        (snapshot.state, snapshot.time_valid, snapshot.timeline),
+        (2, true, 2)
+    );
     assert_eq!(snapshot.frequency_ppt, 200_000_000);
     let media = u128::from(snapshot.media);
-    let expected_media = u128::from(snapshot.seconds) * 96_000 + u128::from(snapshot.nanoseconds) * 96_000 / NS_PER_S;
-    assert!(media.abs_diff(expected_media) <= 1, "media {media} for {snapshot:?}");
+    let expected_media = u128::from(snapshot.seconds) * 96_000
+        + u128::from(snapshot.nanoseconds) * 96_000 / NS_PER_S;
+    assert!(
+        media.abs_diff(expected_media) <= 1,
+        "media {media} for {snapshot:?}"
+    );
 
-    expect_refused(clock.apply(FabricAction::Frequency(FrequencyAdjust(600_000_000))), 5);
+    expect_refused(
+        clock.apply(FabricAction::Frequency(FrequencyAdjust(600_000_000))),
+        5,
+    );
     assert_eq!(clock.set_state(ClockState::Master, true), Ok(2));
     expect_refused(clock.apply(FabricAction::Seed(seed)), 2);
     expect_refused(clock.apply(FabricAction::Step(1)), 2);
@@ -225,10 +261,14 @@ fn pps_marks_each_second() {
     let bus = Bus::start();
     let mut clock = open(&bus);
     clock
-        .apply(FabricAction::Seed(PtpTimestamp::new(100, 999_980_000).unwrap()))
+        .apply(FabricAction::Seed(
+            PtpTimestamp::new(100, 999_980_000).unwrap(),
+        ))
         .unwrap();
     clock.set_state(ClockState::Locked, true).unwrap();
-    clock.set_pps(true, u32::try_from(WIDTH_NS).unwrap()).unwrap();
+    clock
+        .set_pps(true, u32::try_from(WIDTH_NS).unwrap())
+        .unwrap();
     assert_eq!(clock.pps_edge(), Ok(None));
 
     let mut count = 0;
@@ -237,34 +277,53 @@ fn pps_marks_each_second() {
         let (rise, high) = bus.pulse().expect("a PPS pulse");
         let inc = increment(ppt);
         let lag = rise - ((second * NS_PER_S) << 32);
-        assert!((inc..2 * inc).contains(&lag), "rise {lag} after the second, increment {inc}");
+        assert!(
+            (inc..2 * inc).contains(&lag),
+            "rise {lag} after the second, increment {inc}"
+        );
         let fall = rise + high * inc;
         let fall_lag = fall - (((second * NS_PER_S) + WIDTH_NS) << 32);
-        assert!((inc..2 * inc).contains(&fall_lag), "fall {fall_lag} after second + width");
+        assert!(
+            (inc..2 * inc).contains(&fall_lag),
+            "fall {fall_lag} after second + width"
+        );
         count += 1;
         let edge = clock.pps_edge().unwrap().unwrap();
         let recorded = q32(edge.time) | u128::from(edge.fraction);
-        assert_eq!((edge.count, recorded), (count, rise), "edge record {edge:?}");
+        assert_eq!(
+            (edge.count, recorded),
+            (count, rise),
+            "edge record {edge:?}"
+        );
     };
     expect_pulse(&mut clock, 101, 0);
 
     // A fractional increment: +123.456789 ppm.
     let ppt = 123_456_789;
-    clock.apply(FabricAction::Frequency(FrequencyAdjust(ppt))).unwrap();
+    clock
+        .apply(FabricAction::Frequency(FrequencyAdjust(ppt)))
+        .unwrap();
     step_to(&mut clock, 102 * NS_PER_S - 20_000);
     expect_pulse(&mut clock, 102, ppt);
 
     let quiet = |clock: &mut BridgeClock<Bus>, why: &str| {
         bus.run(RUN);
         assert_eq!(bus.pulse(), None, "a pulse with {why}");
-        assert!(matches!(clock.pps_edge(), Ok(Some(PpsEdge { count: 2, .. }))));
+        assert!(matches!(
+            clock.pps_edge(),
+            Ok(Some(PpsEdge { count: 2, .. }))
+        ));
     };
     step_to(&mut clock, 103 * NS_PER_S + 30_000);
     quiet(&mut clock, "a step across the second");
     step_to(&mut clock, 104 * NS_PER_S - 20_000);
-    clock.set_pps(false, u32::try_from(WIDTH_NS).unwrap()).unwrap();
+    clock
+        .set_pps(false, u32::try_from(WIDTH_NS).unwrap())
+        .unwrap();
     quiet(&mut clock, "the PPS off");
-    clock.set_pps(true, u32::try_from(WIDTH_NS).unwrap()).unwrap();
+    clock
+        .set_pps(true, u32::try_from(WIDTH_NS).unwrap())
+        .unwrap();
     clock.set_state(ClockState::Acquiring, false).unwrap();
     step_to(&mut clock, 105 * NS_PER_S - 20_000);
     quiet(&mut clock, "time not valid");

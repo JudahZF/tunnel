@@ -92,7 +92,11 @@ fn identity(registers: &mut impl Registers, block: &'static str, id: u32) -> Res
     if found == id && abi == 0x0001_0000 {
         Ok(())
     } else {
-        Err(MacError::Identity { block, id: found, abi })
+        Err(MacError::Identity {
+            block,
+            id: found,
+            abi,
+        })
     }
 }
 
