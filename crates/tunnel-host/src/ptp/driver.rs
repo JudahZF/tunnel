@@ -69,7 +69,9 @@ pub struct PtpSetup {
 /// 224.0.1.129 on each path while a machine runs ([TIME-12]), marks every
 /// message with the system's PTP DSCP and sends multicast with the
 /// system's PTP TTL (`system-config` keys 3 and 6, [TIME-08]); unicast uses
-/// TTL 64 (the network layer's rule).
+/// TTL 64 (the network layer's rule). The open profile
+/// (`tunnel_ptp::Profile::Open`) runs on the same sockets; its `Delay_Req`
+/// messages go to the group.
 pub struct PtpDriver {
     ports: Ports,
     paths: Vec<PathSockets>,
@@ -210,6 +212,7 @@ impl PtpDriver {
                     offset_ns: run.machine.take_status_offset(),
                     links: run.machine.links(),
                     parent_path: run.machine.parent_path(),
+                    grandmaster: run.machine.grandmaster_identity(),
                 });
                 self.emit(PtpEvent::Status(status));
             }
