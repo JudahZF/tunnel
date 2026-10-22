@@ -210,7 +210,8 @@ fn media_driver(
             (Box::new(WithEngine::new(driver, engine)), handle)
         }
         (Some(packet), None) => {
-            let (driver, handle) = MediaDriver::new_with_packet_rx(net, waker, media_config, clock, app, packet)?;
+            let (driver, handle) =
+                MediaDriver::new_with_packet_rx(net, waker, media_config, clock, app, packet)?;
             (Box::new(driver), handle)
         }
         (None, _) => {

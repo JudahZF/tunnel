@@ -87,7 +87,11 @@ impl Bus {
             self.frame(address, read, reg, data)
         };
         self.status = 0b10 | if read && answer.is_none() { 0b100 } else { 0 };
-        self.result = if read { u32::from(answer.unwrap_or(0xffff)) } else { 0 };
+        self.result = if read {
+            u32::from(answer.unwrap_or(0xffff))
+        } else {
+            0
+        };
     }
 }
 
@@ -166,7 +170,10 @@ impl Rig {
         let end = self.now.saturating_add(span);
         while self.now < end {
             self.model.with(|bus| bus.now = self.now);
-            let next = self.mdio.run(self.slot, &mut self.machine, self.now).unwrap();
+            let next = self
+                .mdio
+                .run(self.slot, &mut self.machine, self.now)
+                .unwrap();
             while let Some(event) = self.machine.poll_event() {
                 self.events.push(event);
             }
@@ -186,7 +193,11 @@ impl Rig {
             assert_eq!((phy.ext(0x86) >> 4) & 0xf, 0b0111, "TX delay 2.00 ns");
             assert_eq!(phy.ext(0xe9), 0xdf22, "SFD variation limit");
             assert_eq!(phy.get(0x04), 0x0001, "no 10/100, no PAUSE");
-            assert_eq!(phy.get(0x09) & 0x0300, 0x0200, "1000BASE-T full duplex only");
+            assert_eq!(
+                phy.get(0x09) & 0x0300,
+                0x0200,
+                "1000BASE-T full duplex only"
+            );
             assert_eq!(phy.get(0x00) & 0x1000, 0x1000, "auto-negotiation on");
             assert_eq!(phy.unmodeled_writes, 0);
         });
@@ -214,7 +225,10 @@ fn brings_a_phy_up_to_gigabit() {
     rig.model.phy(0, |phy| phy.plug(Some(GIGABIT)));
     rig.run_for(Duration::from_millis(50));
     let events = rig.take_events();
-    assert_eq!(events[..2], [Event::Identified(0x2000_a231), Event::Configured]);
+    assert_eq!(
+        events[..2],
+        [Event::Identified(0x2000_a231), Event::Configured]
+    );
     assert_eq!(link_up(&events), Some((false, 16)));
     assert!(rig.machine.link_up());
     rig.assert_configured();
@@ -242,9 +256,18 @@ fn brings_a_phy_up_to_gigabit() {
 #[test]
 fn reapplies_the_configuration_after_every_reset() {
     let mut rig = Rig::new(PHY_B);
-    rig.model.phy(1, |phy| phy.plug(Some(Partner { leader: true, ..GIGABIT })));
+    rig.model.phy(1, |phy| {
+        phy.plug(Some(Partner {
+            leader: true,
+            ..GIGABIT
+        }))
+    });
     rig.run_for(Duration::from_millis(50));
-    assert_eq!(link_up(&rig.take_events()), Some((true, 24)), "leader: bits 7:4");
+    assert_eq!(
+        link_up(&rig.take_events()),
+        Some((true, 24)),
+        "leader: bits 7:4"
+    );
     let resets: [(&str, Reset); 3] = [
         ("BMCR", |phy| phy.write(0x00, 0x8000)),
         ("CTRL", |phy| phy.write(0x1f, 0x8000)),
@@ -274,7 +297,11 @@ fn refuses_links_below_gigabit_full_duplex() {
     rig.run_for(Duration::from_secs(1));
     let events = rig.take_events();
     assert_eq!(events, [Event::Identified(0x2000_a231), Event::Configured]);
-    assert_eq!(rig.model.phy(0, |phy| phy.get(0x11)), 0x0002, "no common ability");
+    assert_eq!(
+        rig.model.phy(0, |phy| phy.get(0x11)),
+        0x0002,
+        "no common ability"
+    );
 
     rig.model.phy(0, |phy| {
         phy.ignores_advertisement = true;
@@ -297,7 +324,12 @@ fn reports_link_changes() {
     rig.model.phy(0, |phy| phy.plug(None));
     rig.run_for(LINK_POLL * 2);
     assert_eq!(rig.take_events(), [Event::LinkDown]);
-    rig.model.phy(0, |phy| phy.plug(Some(Partner { skew: 0x0005, ..GIGABIT })));
+    rig.model.phy(0, |phy| {
+        phy.plug(Some(Partner {
+            skew: 0x0005,
+            ..GIGABIT
+        }))
+    });
     rig.run_for(LINK_POLL * 2);
     assert_eq!(link_up(&rig.take_events()), Some((false, 40)));
 }
@@ -326,7 +358,10 @@ fn faults_retry_with_a_hardware_reset() {
         phy.hardware_reset();
     });
     rig.run_for(Duration::from_millis(500));
-    assert_eq!(rig.take_events(), [Event::Fault(Fault::WrongId(0x2000_a2f1))]);
+    assert_eq!(
+        rig.take_events(),
+        [Event::Fault(Fault::WrongId(0x2000_a2f1))]
+    );
 }
 
 /// The backend refuses another block and a reset bit the block lacks.

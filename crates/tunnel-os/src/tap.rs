@@ -36,7 +36,10 @@ impl Tap {
     /// the OS error.
     pub fn open(name: &str) -> io::Result<Self> {
         if name.len() >= libc::IFNAMSIZ || name.bytes().any(|byte| byte == 0) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "bad interface name"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "bad interface name",
+            ));
         }
         let file = OpenOptions::new()
             .read(true)
@@ -45,7 +48,8 @@ impl Tap {
             .open("/dev/net/tun")?;
         let mut request = IfReq {
             name: [0; libc::IFNAMSIZ],
-            flags: libc::c_short::try_from(libc::IFF_TAP | libc::IFF_NO_PI).map_err(io::Error::other)?,
+            flags: libc::c_short::try_from(libc::IFF_TAP | libc::IFF_NO_PI)
+                .map_err(io::Error::other)?,
             _pad: [0; 22],
         };
         for (to, from) in request.name.iter_mut().zip(name.bytes()) {
@@ -92,7 +96,8 @@ impl Tap {
     pub fn set_carrier(&self, up: bool) -> io::Result<()> {
         let mut on = libc::c_int::from(up);
         // SAFETY: an attached tun descriptor and a live int argument.
-        let result = unsafe { libc::ioctl(self.file.as_raw_fd(), libc::TUNSETCARRIER, &raw mut on) };
+        let result =
+            unsafe { libc::ioctl(self.file.as_raw_fd(), libc::TUNSETCARRIER, &raw mut on) };
         if result < 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -123,6 +128,9 @@ mod tests {
             Tap::open("a-name-of-sixteen").unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
-        assert_eq!(Tap::open("a\0b").unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(
+            Tap::open("a\0b").unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
     }
 }

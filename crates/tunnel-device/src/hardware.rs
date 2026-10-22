@@ -29,9 +29,7 @@ use tunnel_host::pl::{Local, PlEngine, PlShape, backend};
 use tunnel_host::ptp::fabric::BridgeClock;
 use tunnel_host::ptp::fabric::model::SharedBridge;
 use tunnel_host::ptp::hardware::HardwareTime;
-use tunnel_types::{
-    Capabilities, DeviceInfo, EndpointDecl, LatencyClass, SampleRate,
-};
+use tunnel_types::{Capabilities, DeviceInfo, EndpointDecl, LatencyClass, SampleRate};
 
 use crate::config::DeviceConfig;
 use crate::device::DeviceError;
@@ -46,7 +44,12 @@ impl DeviceConfig {
     /// master-capable, the engine's rate and packet time, one TX and one
     /// RX flow (of one flow ID, see `tunnel_host::pl`), no A/B and one
     /// destination. 09 section 5.1's other values are targets.
-    pub fn hardware(name: &str, interfaces: tunnel_host::net::Interfaces, shape: PlShape, endpoints: Vec<EndpointDecl>) -> Self {
+    pub fn hardware(
+        name: &str,
+        interfaces: tunnel_host::net::Interfaces,
+        shape: PlShape,
+        endpoints: Vec<EndpointDecl>,
+    ) -> Self {
         Self {
             info: DeviceInfo {
                 name: name.into(),
@@ -95,9 +98,12 @@ pub(crate) enum Boundary {
 pub(crate) fn layout(config: &DeviceConfig, shape: PlShape) -> Result<Layout, DeviceError> {
     let capabilities = &config.capabilities;
     if capabilities.latency_class != LatencyClass::Hardware {
-        return Err(DeviceError::Hardware("the configuration declares the host class".into()));
+        return Err(DeviceError::Hardware(
+            "the configuration declares the host class".into(),
+        ));
     }
-    if capabilities.sample_rates != [shape.rate] || capabilities.packet_times != [shape.packet_time] {
+    if capabilities.sample_rates != [shape.rate] || capabilities.packet_times != [shape.packet_time]
+    {
         return Err(DeviceError::Hardware(format!(
             "the configuration declares {:?} and {:?}, the PL engine runs {:?} and {:?}",
             capabilities.sample_rates, capabilities.packet_times, shape.rate, shape.packet_time
@@ -165,9 +171,12 @@ impl SimPl {
     pub(crate) fn parts(&self, config: &DeviceConfig) -> Result<HardwareParts, DeviceError> {
         let layout = layout(config, self.shape)?;
         let hardware = |error: &dyn std::fmt::Display| DeviceError::Hardware(error.to_string());
-        let clock = BridgeClock::open(self.fabric.clone(), self.shape.rate).map_err(|e| hardware(&e))?;
+        let clock =
+            BridgeClock::open(self.fabric.clone(), self.shape.rate).map_err(|e| hardware(&e))?;
         let local = Local {
-            mac: SimNeighbors.mac(config.interfaces.a.address).unwrap_or_default(),
+            mac: SimNeighbors
+                .mac(config.interfaces.a.address)
+                .unwrap_or_default(),
             address: config.interfaces.a.address,
             media_port: config.ports.media,
         };

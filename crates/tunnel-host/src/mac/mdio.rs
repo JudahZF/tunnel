@@ -132,7 +132,12 @@ impl<R: Registers> Mdio<R> {
 
     /// Issues one read (`value` none) or write and waits for it. An
     /// extended access writes its address first.
-    fn command(&mut self, phy: u32, register: Register, value: Option<u16>) -> Result<(), MdioError> {
+    fn command(
+        &mut self,
+        phy: u32,
+        register: Register,
+        value: Option<u16>,
+    ) -> Result<(), MdioError> {
         let write = u32::from(value.is_some());
         let operation = match register {
             Register::Basic(reg) => (write << 26) | (u32::from(reg & 0x1f) << 16),
@@ -141,8 +146,10 @@ impl<R: Registers> Mdio<R> {
                 (2 | write) << 26
             }
         };
-        self.registers
-            .write(mdio::COMMAND, phy | operation | u32::from(value.unwrap_or(0)));
+        self.registers.write(
+            mdio::COMMAND,
+            phy | operation | u32::from(value.unwrap_or(0)),
+        );
         for _ in 0..MAX_POLLS {
             if self.registers.read(mdio::STATUS) & mdio::BUSY == 0 {
                 return Ok(());

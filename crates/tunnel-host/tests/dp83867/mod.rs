@@ -18,29 +18,29 @@ pub const SETTLE: Duration = Duration::from_micros(195);
 /// Reset value and writable bits.
 pub fn basic_field(reg: u8) -> Option<(u16, u16)> {
     Some(match reg {
-        0x00 => (0x1140, 0xffc0), // BMCR
-        0x01 => (0x7949, 0x0000), // BMSR
-        0x02 => (0x2000, 0x0000), // PHYIDR1
-        0x03 => (0xa231, 0x0000), // PHYIDR2
-        0x04 => (0x01e1, 0xbdff), // ANAR
+        0x00 => (0x1140, 0xffc0),               // BMCR
+        0x01 => (0x7949, 0x0000),               // BMSR
+        0x02 => (0x2000, 0x0000),               // PHYIDR1
+        0x03 => (0xa231, 0x0000),               // PHYIDR2
+        0x04 => (0x01e1, 0xbdff),               // ANAR
         0x05 | 0x0a | 0x1f => (0x0000, 0x0000), // ANLPAR, STS1 (live), CTRL (acts)
-        0x09 => (0x0300, 0xff80), // CFG1
-        0x0d => (0x0000, 0xc01f), // REGCR
-        0x0e => (0x0000, 0xffff), // ADDAR
-        0x10 => (0x5048, 0xc7f7), // PHYCR
-        0x11 => (0x0002, 0x0000), // PHYSTS
+        0x09 => (0x0300, 0xff80),               // CFG1
+        0x0d => (0x0000, 0xc01f),               // REGCR
+        0x0e => (0x0000, 0xffff),               // ADDAR
+        0x10 => (0x5048, 0xc7f7),               // PHYCR
+        0x11 => (0x0002, 0x0000),               // PHYSTS
         _ => return None,
     })
 }
 
 pub fn extended_field(reg: u16, rgmiidctl: u16) -> Option<(u16, u16)> {
     Some(match reg {
-        0x0031 => (0x1090, 0x0181), // CFG4
-        0x0032 => (0x00d3, 0x00fb), // RGMIICTL
-        0x0033 => (0x0000, 0x0010), // RGMIICTL2
-        0x0055 => (0x0000, 0x0000), // SKEW_FIFO
+        0x0031 => (0x1090, 0x0181),    // CFG4
+        0x0032 => (0x00d3, 0x00fb),    // RGMIICTL
+        0x0033 => (0x0000, 0x0010),    // RGMIICTL2
+        0x0055 => (0x0000, 0x0000),    // SKEW_FIFO
         0x0086 => (rgmiidctl, 0x00ff), // RGMIIDCTL (straps)
-        0x00e9 => (0x9f22, 0xffff), // SYNC_FIFO_CTRL
+        0x00e9 => (0x9f22, 0xffff),    // SYNC_FIFO_CTRL
         _ => return None,
     })
 }
@@ -115,7 +115,8 @@ impl Phy {
         }
         if extended {
             for reg in [0x31, 0x32, 0x33, 0x55, 0x86, 0xe9] {
-                self.extended.insert(reg, extended_field(reg, self.rgmiidctl).unwrap().0);
+                self.extended
+                    .insert(reg, extended_field(reg, self.rgmiidctl).unwrap().0);
             }
             self.address_register = 0;
         }
@@ -198,7 +199,8 @@ impl Phy {
                     reg => match extended_field(reg, self.rgmiidctl) {
                         Some((_, writable)) => {
                             let old = self.extended[&reg];
-                            self.extended.insert(reg, (old & !writable) | (value & writable));
+                            self.extended
+                                .insert(reg, (old & !writable) | (value & writable));
                         }
                         None => self.unmodeled_writes += 1,
                     },
@@ -210,7 +212,8 @@ impl Phy {
             _ => match basic_field(reg) {
                 Some((_, writable)) => {
                     let old = self.get(reg);
-                    self.basic.insert(reg, (old & !writable) | (value & writable));
+                    self.basic
+                        .insert(reg, (old & !writable) | (value & writable));
                     if reg == 0x00 && value & 0x0200 != 0 {
                         self.basic.insert(0x00, self.get(0x00) & !0x0200);
                         self.negotiate();
@@ -227,9 +230,13 @@ impl Phy {
         let mut physts = 0x0002;
         let mut sts1 = 0;
         let mut skew = 0;
-        if let Some(partner) = self.cable.filter(|_| !self.in_reset && self.get(0x00) & 0x1000 != 0) {
+        if let Some(partner) = self
+            .cable
+            .filter(|_| !self.in_reset && self.get(0x00) & 0x1000 != 0)
+        {
             let gigabit = self.get(0x09) & 0x0200 != 0 && partner.fd1000;
-            let fast = (self.get(0x04) & 0x0100 != 0 || self.ignores_advertisement) && partner.fd100;
+            let fast =
+                (self.get(0x04) & 0x0100 != 0 || self.ignores_advertisement) && partner.fd100;
             let speed = if gigabit && !self.ignores_advertisement {
                 Some(2)
             } else if fast {

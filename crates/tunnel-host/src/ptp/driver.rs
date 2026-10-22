@@ -385,7 +385,13 @@ impl PtpDriver {
     /// class; on the hardware class the MAC timestamp of an event message
     /// of the current fabric timeline, and none for general messages
     /// (the machine uses receive timestamps only of Sync and `Delay_Req`).
-    fn rx_timestamp(&self, path: Path, event: bool, bytes: &[u8], at: Instant) -> Option<PtpTimestamp> {
+    fn rx_timestamp(
+        &self,
+        path: Path,
+        event: bool,
+        bytes: &[u8],
+        at: Instant,
+    ) -> Option<PtpTimestamp> {
         let TimeBase::Hardware(hardware) = &self.time else {
             return self.clock.mapping().ptp(at);
         };
@@ -475,7 +481,10 @@ impl PtpDriver {
                 Output::Transmit(transmit) => self.transmit(now, net, &transmit),
                 Output::Clock(action) => self.act(now, action),
                 Output::State(state) => {
-                    let valid = self.machine.as_ref().is_some_and(|run| run.machine.time_valid());
+                    let valid = self
+                        .machine
+                        .as_ref()
+                        .is_some_and(|run| run.machine.time_valid());
                     self.sync_fabric_state(state, valid);
                     self.emit(PtpEvent::State(state));
                 }

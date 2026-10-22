@@ -367,14 +367,24 @@ impl<R: Registers> PlEngine<R> {
             && self.active.rx != Some(rx)
         {
             self.write_rx(rx);
-            self.command(regs::COMMAND_APPLY_RX, regs::RX_PENDING, regs::RX_ERROR, "RX")?;
+            self.command(
+                regs::COMMAND_APPLY_RX,
+                regs::RX_PENDING,
+                regs::RX_ERROR,
+                "RX",
+            )?;
             self.active.rx = Some(rx);
         }
         if let Some(tx) = program.tx
             && self.active.tx != Some(tx)
         {
             self.write_tx(&tx);
-            self.command(regs::COMMAND_APPLY_TX, regs::TX_PENDING, regs::TX_ERROR, "TX")?;
+            self.command(
+                regs::COMMAND_APPLY_TX,
+                regs::TX_PENDING,
+                regs::TX_ERROR,
+                "TX",
+            )?;
             self.active.tx = Some(tx);
         }
         if program.flow != self.active.flow {
@@ -385,12 +395,19 @@ impl<R: Registers> PlEngine<R> {
                 self.active.flow = None;
             }
             if let Some((id, generation)) = program.flow {
-                let [low, high] = [at.0 & 0xffff_ffff, at.0 >> 32].map(|half| u32::try_from(half).unwrap_or(0));
+                let [low, high] =
+                    [at.0 & 0xffff_ffff, at.0 >> 32].map(|half| u32::try_from(half).unwrap_or(0));
                 self.registers.write(regs::FLOW_ID, id.get());
-                self.registers.write(regs::FLOW_GENERATION, u32::from(generation.0));
+                self.registers
+                    .write(regs::FLOW_GENERATION, u32::from(generation.0));
                 self.registers.write(regs::FLOW_ACTIVATE_LOW, low);
                 self.registers.write(regs::FLOW_ACTIVATE_HIGH, high);
-                self.command(regs::COMMAND_APPLY_FLOW, regs::FLOW_PENDING, regs::FLOW_ERROR, "flow")?;
+                self.command(
+                    regs::COMMAND_APPLY_FLOW,
+                    regs::FLOW_PENDING,
+                    regs::FLOW_ERROR,
+                    "flow",
+                )?;
             }
             self.active.flow = program.flow;
         }
@@ -430,8 +447,10 @@ impl<R: Registers> PlEngine<R> {
         }
         self.registers.write(regs::RX_MAC_LOW, low);
         self.registers.write(regs::RX_MAC_HIGH, high);
-        self.registers.write(regs::RX_IP, u32::from(self.local.address));
-        self.registers.write(regs::RX_PORT, u32::from(self.local.media_port));
+        self.registers
+            .write(regs::RX_IP, u32::from(self.local.address));
+        self.registers
+            .write(regs::RX_PORT, u32::from(self.local.media_port));
         self.registers.write(regs::RX_FLAGS, flags);
         self.registers
             .write(regs::RX_GROUP, rx.group.map_or(0, u32::from));
@@ -448,7 +467,8 @@ impl<R: Registers> PlEngine<R> {
         self.registers.write(regs::TX_SRC_MAC_HIGH, src_high);
         self.registers.write(regs::TX_DST_MAC_LOW, dst_low);
         self.registers.write(regs::TX_DST_MAC_HIGH, dst_high);
-        self.registers.write(regs::TX_SRC_IP, u32::from(self.local.address));
+        self.registers
+            .write(regs::TX_SRC_IP, u32::from(self.local.address));
         self.registers
             .write(regs::TX_DST_IP, u32::from(*tx.destination.ip()));
         self.registers.write(
@@ -461,12 +481,22 @@ impl<R: Registers> PlEngine<R> {
 
     /// Writes an apply command and waits until `pending` clears; then
     /// `error` must be clear.
-    fn command(&mut self, command: u32, pending: u32, error: u32, what: &'static str) -> Result<(), PlError> {
+    fn command(
+        &mut self,
+        command: u32,
+        pending: u32,
+        error: u32,
+        what: &'static str,
+    ) -> Result<(), PlError> {
         self.registers.write(regs::COMMAND, command);
         for _ in 0..MAX_POLLS {
             let status = self.registers.read(regs::STATUS);
             if status & pending == 0 {
-                return if status & error == 0 { Ok(()) } else { Err(PlError::Refused(what)) };
+                return if status & error == 0 {
+                    Ok(())
+                } else {
+                    Err(PlError::Refused(what))
+                };
             }
         }
         Err(PlError::Stuck)

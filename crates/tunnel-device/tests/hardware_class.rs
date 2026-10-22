@@ -15,6 +15,7 @@ use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use tunnel_core::media::test_pattern;
 use tunnel_device::{
     Client, ClientError, DeviceConfig, DeviceIndex, DeviceStatus, SimDeviceSpec, SimHardware,
     SimSystem,
@@ -24,11 +25,11 @@ use tunnel_host::net::Interfaces;
 use tunnel_host::net::sim::{HostClock, Impairment};
 use tunnel_host::pl::PlShape;
 use tunnel_host::pl::model::{PlSink, PlSource};
-use tunnel_core::media::test_pattern;
 use tunnel_routing::master::QueryValue;
 use tunnel_types::{
-    ClockState, EndpointDecl, EndpointId, EndpointKind, ErrorCode, Instant, Interface, LatencyClass,
-    MediaTime, PacketTime, QueryKind, RouteOp, RouteOpKind, RouteRange, SampleRate, TxnReply,
+    ClockState, EndpointDecl, EndpointId, EndpointKind, ErrorCode, Instant, Interface,
+    LatencyClass, MediaTime, PacketTime, QueryKind, RouteOp, RouteOpKind, RouteRange, SampleRate,
+    TxnReply,
 };
 
 const RATE: SampleRate = SampleRate::Hz96000;
@@ -142,7 +143,10 @@ impl Station {
     /// A hardware-class device at 10.0.0.`n` whose PL oscillator is
     /// `oscillator_ppb` off its host's.
     fn hardware(sim: &mut SimSystem, n: u8, first_tag: u16, oscillator_ppb: i64) -> Self {
-        let (source, sink) = (endpoint(n, 1, EndpointKind::Source), endpoint(n, 2, EndpointKind::Sink));
+        let (source, sink) = (
+            endpoint(n, 1, EndpointKind::Source),
+            endpoint(n, 2, EndpointKind::Sink),
+        );
         let log = Log::default();
         let config = DeviceConfig::hardware(
             &format!("qubit {n}"),
@@ -178,7 +182,10 @@ impl Station {
 
     /// A host library device at 10.0.0.`n`.
     fn host(sim: &mut SimSystem, n: u8, first_tag: u16) -> Self {
-        let (source, sink) = (endpoint(n, 1, EndpointKind::Source), endpoint(n, 2, EndpointKind::Sink));
+        let (source, sink) = (
+            endpoint(n, 1, EndpointKind::Source),
+            endpoint(n, 2, EndpointKind::Sink),
+        );
         let log = Log::default();
         let mut spec = SimDeviceSpec::host(&format!("pc {n}"), [10, 0, 0, n]);
         spec.clock = Self::clock(n);
@@ -216,14 +223,22 @@ impl Station {
     fn assert_hears(&self, sender: &Self, first: u64, samples: u64) {
         let log = self.log.lock().unwrap();
         let (&last, _) = log.last_key_value().expect("nothing presented");
-        assert!(last >= first + samples, "presented up to {last}, need {}", first + samples);
+        assert!(
+            last >= first + samples,
+            "presented up to {last}, need {}",
+            first + samples
+        );
         let mut checked = 0;
         for (&time, frame) in log.range(..first + samples) {
             for channel in 0..CHANNELS {
                 let expected = if time < first {
                     0
                 } else {
-                    test_pattern(sender.first_tag + channel, MediaTime(time - u64::from(LATENCY))).get()
+                    test_pattern(
+                        sender.first_tag + channel,
+                        MediaTime(time - u64::from(LATENCY)),
+                    )
+                    .get()
                 };
                 assert_eq!(
                     frame[usize::from(channel)],
@@ -243,10 +258,21 @@ impl Station {
         let tail: Vec<_> = log.iter().rev().take(samples).collect();
         assert_eq!(tail.len(), samples);
         for (n, (&time, frame)) in tail.into_iter().enumerate() {
-            assert_eq!(time + n as u64, *log.last_key_value().unwrap().0, "a gap at {time}");
+            assert_eq!(
+                time + n as u64,
+                *log.last_key_value().unwrap().0,
+                "a gap at {time}"
+            );
             for channel in 0..CHANNELS {
-                let expected = test_pattern(sender.first_tag + channel, MediaTime(time - u64::from(LATENCY)));
-                assert_eq!(frame[usize::from(channel)], expected.get(), "sample at {time} on channel {channel}");
+                let expected = test_pattern(
+                    sender.first_tag + channel,
+                    MediaTime(time - u64::from(LATENCY)),
+                );
+                assert_eq!(
+                    frame[usize::from(channel)],
+                    expected.get(),
+                    "sample at {time} on channel {channel}"
+                );
             }
         }
     }
@@ -261,7 +287,9 @@ fn follows(status: &DeviceStatus) -> bool {
 fn system(sim: &mut SimSystem, master: DeviceIndex, other: DeviceIndex) {
     sim.create_system(master, RATE).unwrap();
     sim.adopt(master, other).unwrap();
-    let settled = sim.run_until(SETTLE, |sim| sim.status(master).master && follows(&sim.status(other)));
+    let settled = sim.run_until(SETTLE, |sim| {
+        sim.status(master).master && follows(&sim.status(other))
+    });
     assert!(settled, "the system did not settle");
 }
 
@@ -299,7 +327,12 @@ fn route(sim: &mut SimSystem, client: &Client, ops: &[RouteOp]) -> Result<TxnRep
 
 /// The largest |PTP time of `device` − PTP time of `master`| over `span`,
 /// sampled every 100 ms at one virtual time.
-fn worst_offset(sim: &mut SimSystem, master: DeviceIndex, device: DeviceIndex, span: Duration) -> i128 {
+fn worst_offset(
+    sim: &mut SimSystem,
+    master: DeviceIndex,
+    device: DeviceIndex,
+    span: Duration,
+) -> i128 {
     let mut worst = 0;
     for _ in 0..span.as_millis() / 100 {
         sim.run_for(Duration::from_millis(100));
@@ -344,7 +377,11 @@ fn hardware_follower_locks_and_its_pl_presents_bit_exact() {
     assert!(worst < BOUND_A_NS, "fabric offset {worst} ns");
     let counts = pl.timestamps.counts();
     assert!(counts.rx_taken >= 40 && counts.tx_taken >= 20, "{counts:?}");
-    assert_eq!((counts.rx_missing, counts.tx_missing, counts.clock_errors), (0, 0, 0), "{counts:?}");
+    assert_eq!(
+        (counts.rx_missing, counts.tx_missing, counts.clock_errors),
+        (0, 0, 0),
+        "{counts:?}"
+    );
 
     let client = sim.device_client(pc.device).unwrap();
     wait_for_endpoints(&mut sim, &client);
@@ -357,11 +394,24 @@ fn hardware_follower_locks_and_its_pl_presents_bit_exact() {
     let engine = pl.engine.counters();
     println!("hardware follower: PL engine {engine:?}");
     assert!(engine.received >= 16_000, "{engine:?}");
-    assert_eq!((engine.late, engine.lost, engine.invalid, engine.duplicate), (0, 0, 0, 0));
-    assert_eq!((pl.engine.refused(), pl.fabric.refused()), (0, 0), "a refused access");
+    assert_eq!(
+        (engine.late, engine.lost, engine.invalid, engine.duplicate),
+        (0, 0, 0, 0)
+    );
+    assert_eq!(
+        (pl.engine.refused(), pl.fabric.refused()),
+        (0, 0),
+        "a refused access"
+    );
     // The status shows the engine's counters for the flow.
     let media = sim.status(qubit.device).media.unwrap();
-    assert!(media.rx.iter().any(|flow| flow.received > 0 && flow.lost == 0), "{media:?}");
+    assert!(
+        media
+            .rx
+            .iter()
+            .any(|flow| flow.received > 0 && flow.lost == 0),
+        "{media:?}"
+    );
 }
 
 /// [ROUTE-14], [PROF-10]: the hardware-class device creates the system and
@@ -388,7 +438,11 @@ fn hardware_master_sends_from_its_pl_bit_exact() {
     let engine = pl.engine.counters();
     println!("hardware master: PL engine {engine:?}");
     assert!(engine.sent >= 16_000 && engine.tx_errors == 0, "{engine:?}");
-    assert_eq!((pl.engine.refused(), pl.fabric.refused()), (0, 0), "a refused access");
+    assert_eq!(
+        (pl.engine.refused(), pl.fabric.refused()),
+        (0, 0),
+        "a refused access"
+    );
     let worst = worst_offset(&mut sim, qubit.device, pc.device, Duration::from_secs(2));
     println!("hardware master: worst host offset over 2 s {worst} ns");
 }
@@ -433,13 +487,17 @@ fn a_ps_restart_restores_the_pl_flow() {
 
     sim.power_off(qubit.device);
     sim.run_for(Duration::from_secs(1));
-    sim.power_on(qubit.device, Box::new(tunnel_host::audio::apps::Silence)).unwrap();
+    sim.power_on(qubit.device, Box::new(tunnel_host::audio::apps::Silence))
+        .unwrap();
     assert!(sim.run_until(SETTLE, |sim| follows(&sim.status(qubit.device))));
     sim.run_for(Duration::from_secs(3));
 
     let table = sim.status(qubit.device).table_version;
     assert_eq!(table.txn, reply.txn, "the restored table");
-    assert!(sim.pl(qubit.device).unwrap().engine.flow().is_some(), "the PL engine is armed again");
+    assert!(
+        sim.pl(qubit.device).unwrap().engine.flow().is_some(),
+        "the PL engine is armed again"
+    );
 
     let add = pc.route_to(&qubit);
     let remove = RouteOp {

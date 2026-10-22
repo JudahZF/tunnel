@@ -28,7 +28,9 @@ pub struct Layout {
 
 /// The endpoints do not cover the engine's channels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("the endpoints declare {sinks} sink and {sources} source channels, the PL engine has {channels} of each")]
+#[error(
+    "the endpoints declare {sinks} sink and {sources} source channels, the PL engine has {channels} of each"
+)]
 pub struct LayoutError {
     /// Sink channels declared.
     pub sinks: usize,
@@ -253,7 +255,7 @@ pub fn plan(
 #[cfg(test)]
 mod tests {
     use tunnel_types::{
-        ClockRole, DeviceId, Destination, EndpointId, Epoch, PacketTime, RoutePolicy, RxMap,
+        ClockRole, Destination, DeviceId, EndpointId, Epoch, PacketTime, RoutePolicy, RxMap,
         SystemConfig, TableVersion, TxnId,
     };
 
@@ -286,7 +288,16 @@ mod tests {
 
     /// Two one-channel sinks (1, 2) and two one-channel sources (3, 4).
     fn layout() -> Layout {
-        let endpoints = [1, 2, 3, 4].map(|n| endpoint(n, if n <= 2 { EndpointKind::Sink } else { EndpointKind::Source }));
+        let endpoints = [1, 2, 3, 4].map(|n| {
+            endpoint(
+                n,
+                if n <= 2 {
+                    EndpointKind::Sink
+                } else {
+                    EndpointKind::Source
+                },
+            )
+        });
         Layout::new(SHAPE, &endpoints).unwrap()
     }
 
@@ -304,8 +315,14 @@ mod tests {
             packet_time: PacketTime::N12,
             channel_count: 2,
             map: vec![
-                RxMap { position: 0, sink: channel(1) },
-                RxMap { position: 1, sink: channel(2) },
+                RxMap {
+                    position: 0,
+                    sink: channel(1),
+                },
+                RxMap {
+                    position: 1,
+                    sink: channel(2),
+                },
             ],
             declared_latency: 144,
             sender: DeviceId([9; 8]),
@@ -357,7 +374,10 @@ mod tests {
     fn plans_what_the_engine_runs() {
         let program = run(&table(vec![], vec![rx(5)])).unwrap();
         assert_eq!(program.flow, Some((FlowId::new(5).unwrap(), Generation(3))));
-        assert_eq!((program.rx, program.tx), (Some(RxProgram { group: None }), None));
+        assert_eq!(
+            (program.rx, program.tx),
+            (Some(RxProgram { group: None }), None)
+        );
         let group = Ipv4Addr::new(239, 10, 1, 2);
         let program = run(&table(vec![tx(5, group)], vec![rx(5)])).unwrap();
         let sent = program.tx.unwrap();
@@ -370,24 +390,51 @@ mod tests {
     fn refuses_what_the_engine_cannot_run() {
         let host = Ipv4Addr::new(10, 0, 0, 2);
         let cases: [(DeviceTable, Unsupported); 6] = [
-            (table(vec![tx(6, host)], vec![rx(5)]), Unsupported::TwoFlowIds { tx: 6, rx: 5 }),
-            (table(vec![], vec![rx(5), rx(6)]), Unsupported::Flows { tx: 0, rx: 2 }),
             (
-                table(vec![], vec![FlowRx { declared_latency: 16, ..rx(5) }]),
+                table(vec![tx(6, host)], vec![rx(5)]),
+                Unsupported::TwoFlowIds { tx: 6, rx: 5 },
+            ),
+            (
+                table(vec![], vec![rx(5), rx(6)]),
+                Unsupported::Flows { tx: 0, rx: 2 },
+            ),
+            (
+                table(
+                    vec![],
+                    vec![FlowRx {
+                        declared_latency: 16,
+                        ..rx(5)
+                    }],
+                ),
                 Unsupported::Latency(16),
             ),
             (
-                table(vec![], vec![FlowRx {
-                    map: vec![
-                        RxMap { position: 0, sink: channel(2) },
-                        RxMap { position: 1, sink: channel(1) },
-                    ],
-                    ..rx(5)
-                }]),
+                table(
+                    vec![],
+                    vec![FlowRx {
+                        map: vec![
+                            RxMap {
+                                position: 0,
+                                sink: channel(2),
+                            },
+                            RxMap {
+                                position: 1,
+                                sink: channel(1),
+                            },
+                        ],
+                        ..rx(5)
+                    }],
+                ),
                 Unsupported::Channels,
             ),
             (
-                table(vec![FlowTx { packet_time: PacketTime::N3, ..tx(5, host) }], vec![]),
+                table(
+                    vec![FlowTx {
+                        packet_time: PacketTime::N3,
+                        ..tx(5, host)
+                    }],
+                    vec![],
+                ),
                 Unsupported::PacketTime(3),
             ),
             (
@@ -399,7 +446,12 @@ mod tests {
             assert_eq!(run(&table), Err(reason));
         }
         assert_eq!(
-            plan(&table(vec![], vec![rx(5)]), SampleRate::Hz48000, &layout(), &mut Known),
+            plan(
+                &table(vec![], vec![rx(5)]),
+                SampleRate::Hz48000,
+                &layout(),
+                &mut Known
+            ),
             Err(Unsupported::Rate(48_000))
         );
         let short = [endpoint(1, EndpointKind::Sink)];

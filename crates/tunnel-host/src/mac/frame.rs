@@ -94,7 +94,12 @@ pub(crate) mod tests {
     }
 
     /// A 44-byte PTP message header and body.
-    pub(crate) fn ptp_message(message_type: u8, version: u8, sequence_id: u16, clock: u64) -> Vec<u8> {
+    pub(crate) fn ptp_message(
+        message_type: u8,
+        version: u8,
+        sequence_id: u16,
+        clock: u64,
+    ) -> Vec<u8> {
         let mut message = vec![message_type, 0x10 | version, 0, 44, 84, 0, 0, 0];
         message.extend_from_slice(&[0; 12]);
         message.extend_from_slice(&clock.to_be_bytes());
@@ -121,9 +126,18 @@ pub(crate) mod tests {
         assert_eq!(EventKey::of_message(&sync), Some(key));
         // Not timestamped: the general port, a general message, versionPTP 1.
         assert_eq!(event_key(&udp_frame(None, 320, &sync)), None);
-        assert_eq!(event_key(&udp_frame(None, 319, &ptp_message(8, 2, 1, 1))), None);
-        assert_eq!(event_key(&udp_frame(None, 319, &ptp_message(11, 2, 1, 1))), None);
-        assert_eq!(event_key(&udp_frame(None, 319, &ptp_message(1, 1, 1, 1))), None);
+        assert_eq!(
+            event_key(&udp_frame(None, 319, &ptp_message(8, 2, 1, 1))),
+            None
+        );
+        assert_eq!(
+            event_key(&udp_frame(None, 319, &ptp_message(11, 2, 1, 1))),
+            None
+        );
+        assert_eq!(
+            event_key(&udp_frame(None, 319, &ptp_message(1, 1, 1, 1))),
+            None
+        );
         // Not IPv4/UDP as the MAC requires: a fragment, IP options, TCP.
         let mut fragment = udp_frame(None, 319, &sync);
         fragment[20] = 0x20;

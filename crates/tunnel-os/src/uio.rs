@@ -62,7 +62,10 @@ impl Device {
             }
         }
         let (sysfs, node) = found.ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, format!("no UIO device named {name}"))
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no UIO device named {name}"),
+            )
         })?;
         let file = OpenOptions::new().read(true).write(true).open(node)?;
         Ok(Self { file, sysfs })
@@ -83,11 +86,17 @@ impl Device {
         };
         let len = read_hex("size")?;
         // Kernels without the offset file map from page offset 0.
-        let offset = if dir.join("offset").exists() { read_hex("offset")? } else { 0 };
+        let offset = if dir.join("offset").exists() {
+            read_hex("offset")?
+        } else {
+            0
+        };
         if len < min_len || offset != 0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("UIO map{index}: {len:#x} bytes at page offset {offset:#x}, need {min_len:#x} at 0"),
+                format!(
+                    "UIO map{index}: {len:#x} bytes at page offset {offset:#x}, need {min_len:#x} at 0"
+                ),
             ));
         }
         let page = page_size()?;
@@ -232,7 +241,11 @@ pub fn wait_readable(fds: &[BorrowedFd<'_>], timeout: Duration) -> io::Result<u3
     let ready = unsafe { libc::poll(polls.as_mut_ptr(), count, millis) };
     if ready < 0 {
         let error = io::Error::last_os_error();
-        return if error.kind() == io::ErrorKind::Interrupted { Ok(0) } else { Err(error) };
+        return if error.kind() == io::ErrorKind::Interrupted {
+            Ok(0)
+        } else {
+            Err(error)
+        };
     }
     Ok(polls
         .iter()
@@ -267,7 +280,8 @@ mod tests {
     }
 
     fn root(test: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("tunnel-os-uio-{test}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("tunnel-os-uio-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         root
     }
@@ -304,7 +318,10 @@ mod tests {
             io::ErrorKind::NotFound
         );
         let device = Device::open(&paths, "tunnel-mac-a").unwrap();
-        assert_eq!(device.map(0, 0x2000).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            device.map(0, 0x2000).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
         fake_device(&root, "uio1", "tunnel-mac-a", &[0x1000]).unwrap();
         assert_eq!(
             Device::open(&paths, "tunnel-mac-a").unwrap_err().kind(),
