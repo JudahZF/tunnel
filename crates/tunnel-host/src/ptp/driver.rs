@@ -6,14 +6,19 @@ use std::num::NonZeroU8;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tunnel_ptp::{Authority, ClockAction, ClockMachine, MessageClass, Output, Received, Transmit};
+use tunnel_ptp::{
+    Authority, ClockAction, ClockMachine, MessageClass, Output, Received, Transmit, TxTimestampKey,
+};
 use tunnel_types::constants::{DSCP_PTP_DEFAULT, PTP_MULTICAST_GROUP, PTP_MULTICAST_TTL_DEFAULT};
 use tunnel_types::{ClockState, Dscp, Instant, Path, PtpTimestamp, SystemConfig};
 
+use super::hardware::{FabricAction, TX_TIMESTAMP_POLL, TX_TIMESTAMP_TIMEOUT, TimeBase};
 use super::messages::{PtpCommand, PtpDriverEnds, PtpEvent, PtpStatus};
 use crate::clock::Clock;
 use crate::config::Ports;
 use crate::driver::Driver;
+use crate::mac::frame::EventKey;
+use crate::mac::timestamps::Miss;
 use crate::net::{BindAt, BindSpec, MAX_DATAGRAM, Net, NetError, SocketId};
 use crate::ptp_clock::PtpClockWriter;
 use crate::records;
@@ -43,10 +48,14 @@ pub struct PtpSetup {
     /// The device's store: the driver persists `StoredClock` and raises
     /// `E_acc` ([`crate::records`]).
     pub store: Arc<dyn Store>,
+    /// Software timestamps (host class) or MAC timestamps and the fabric
+    /// clock (hardware class, [`super::hardware`]).
+    pub time: TimeBase,
 }
 
 /// Runs `tunnel_ptp::ClockMachine` over the PTP event and general sockets
-/// of each path, with software timestamps.
+/// of each path, with software timestamps, or with MAC timestamps on a
+/// hardware-class device ([`TimeBase::Hardware`]).
 ///
 /// It binds the four sockets at construction (port errors are fatal,
 /// [PROF-29]) but sends nothing until [`super::messages::PtpCommand::Start`]
@@ -71,6 +80,14 @@ pub struct PtpDriver {
     machine: Option<Running>,
     dscp: Dscp,
     ttl: NonZeroU8,
+    time: TimeBase,
+    /// Hardware class: the fabric timeline of the last seed or step.
+    timeline: Option<u64>,
+    /// Hardware class: the last STATE given to the fabric clock.
+    fabric_state: Option<(ClockState, bool)>,
+    /// Hardware class: sent event messages and when their TX timestamp is
+    /// late.
+    pending_tx: Vec<(TxTimestampKey, Instant)>,
 }
 
 /// The PTP sockets of one path (one PTP port, [AB-16]).
@@ -99,6 +116,7 @@ impl fmt::Debug for PtpDriver {
             .field("ports", &self.ports)
             .field("paths", &self.paths)
             .field("clock", &self.clock.mapping())
+            .field("time", &self.time)
             .field(
                 "state",
                 &self.machine.as_ref().map(|run| run.machine.state()),
@@ -150,6 +168,10 @@ impl PtpDriver {
             machine: None,
             dscp: DSCP_PTP_DEFAULT,
             ttl: PTP_MULTICAST_TTL_DEFAULT,
+            time: setup.time,
+            timeline: None,
+            fabric_state: None,
+            pending_tx: Vec::new(),
         })
     }
 
@@ -223,6 +245,24 @@ impl PtpDriver {
             utc_offset,
             link_check: now.saturating_add(LINK_CHECK),
         });
+        // Hardware class: the fabric clock must have a time before the MAC
+        // timestamps can be used, also while a follower acquires
+        // (`fpga/clock/README.md`: SEED with system validity false). The
+        // first step of acquisition then moves it to the master's time. The
+        // software mirror takes the fabric clock's time, or the same seed:
+        // steps are computed from the fabric clock, so a mirror with another
+        // time would stay off by the difference.
+        if let TimeBase::Hardware(hardware) = &mut self.time {
+            match hardware.clock.now() {
+                Some(time) => self.clock.set_time(now, time),
+                None => {
+                    if let Some(time) = self.real_time_clock() {
+                        self.clock.set_time(now, time);
+                        self.apply_fabric(FabricAction::Seed(time));
+                    }
+                }
+            }
+        }
     }
 
     /// Row 3, release: drops the machine, leaves the PTP group and makes
@@ -233,6 +273,8 @@ impl PtpDriver {
         }
         self.end_authority();
         self.machine = None;
+        self.pending_tx.clear();
+        self.sync_fabric_state(ClockState::Listening, false);
         for sockets in &self.paths {
             for socket in [sockets.event, sockets.general] {
                 // A failed leave only keeps PTP datagrams coming, which the
@@ -310,6 +352,16 @@ impl PtpDriver {
             } = self.paths[index];
             for socket in [event, general] {
                 while let Ok(Some(received)) = net.recv(socket, &mut buf) {
+                    if self.machine.is_none() {
+                        continue;
+                    }
+                    // The machine drops a Delay_Resp whose Delay_Req has no
+                    // t3 yet: take the TX timestamps that came first.
+                    if !self.pending_tx.is_empty() {
+                        self.collect_tx_timestamps(now, net);
+                    }
+                    let bytes = &buf[..received.len];
+                    let timestamp = self.rx_timestamp(path, socket == event, bytes, received.at);
                     let Some(run) = &mut self.machine else {
                         continue;
                     };
@@ -319,12 +371,93 @@ impl PtpDriver {
                         Received {
                             path,
                             source,
-                            bytes: &buf[..received.len],
-                            timestamp: self.clock.mapping().ptp(received.at),
+                            bytes,
+                            timestamp,
                         },
                     );
                     self.apply_outputs(now, net);
                 }
+            }
+        }
+    }
+
+    /// The receive timestamp of a datagram: the software time on the host
+    /// class; on the hardware class the MAC timestamp of an event message
+    /// of the current fabric timeline, and none for general messages
+    /// (the machine uses receive timestamps only of Sync and `Delay_Req`).
+    fn rx_timestamp(&self, path: Path, event: bool, bytes: &[u8], at: Instant) -> Option<PtpTimestamp> {
+        let TimeBase::Hardware(hardware) = &self.time else {
+            return self.clock.mapping().ptp(at);
+        };
+        let key = EventKey::of_message(bytes).filter(|_| event)?;
+        let Some(matched) = hardware.timestamps.take_rx(path, &key) else {
+            hardware.timestamps.note(Miss::Rx);
+            return None;
+        };
+        if Some(matched.timeline) != self.timeline {
+            hardware.timestamps.note(Miss::Stale);
+            return None;
+        }
+        Some(matched.time)
+    }
+
+    /// Hardware class: gives the machine each TX timestamp that the MAC
+    /// reported, and counts those that are late.
+    fn collect_tx_timestamps(&mut self, now: Instant, net: &mut dyn Net) {
+        let TimeBase::Hardware(hardware) = &self.time else {
+            return;
+        };
+        let timeline = self.timeline;
+        let mut found = Vec::new();
+        self.pending_tx.retain(|&(key, late)| {
+            let matched =
+                hardware
+                    .timestamps
+                    .take_tx(key.path, key.message_type.code(), key.sequence_id);
+            match matched {
+                Some(matched) if Some(matched.timeline) == timeline => {
+                    found.push((key, matched.time));
+                    false
+                }
+                Some(_) => {
+                    hardware.timestamps.note(Miss::Stale);
+                    false
+                }
+                None if now >= late => {
+                    hardware.timestamps.note(Miss::Tx);
+                    false
+                }
+                None => true,
+            }
+        });
+        if found.is_empty() {
+            return;
+        }
+        if let Some(run) = &mut self.machine {
+            for (key, at) in found {
+                run.machine.handle_tx_timestamp(now, key, at);
+            }
+        }
+        self.apply_outputs(now, net);
+    }
+
+    /// Hardware class: STATE to the fabric clock when the machine's state or
+    /// `time_valid` changed.
+    fn sync_fabric_state(&mut self, state: ClockState, valid: bool) {
+        let TimeBase::Hardware(hardware) = &mut self.time else {
+            return;
+        };
+        if self.fabric_state == Some((state, valid)) {
+            return;
+        }
+        match hardware.clock.set_state(state, valid) {
+            Ok(timeline) => {
+                self.fabric_state = Some((state, valid));
+                self.timeline = Some(timeline);
+            }
+            Err(error) => {
+                eprintln!("tunnel-ptp: fabric clock state {state:?}: {error}");
+                hardware.timestamps.note(Miss::ClockError);
             }
         }
     }
@@ -341,7 +474,11 @@ impl PtpDriver {
             match output {
                 Output::Transmit(transmit) => self.transmit(now, net, &transmit),
                 Output::Clock(action) => self.act(now, action),
-                Output::State(state) => self.emit(PtpEvent::State(state)),
+                Output::State(state) => {
+                    let valid = self.machine.as_ref().is_some_and(|run| run.machine.time_valid());
+                    self.sync_fabric_state(state, valid);
+                    self.emit(PtpEvent::State(state));
+                }
                 Output::Authority(authority) => {
                     if let Authority::Start { epoch } | Authority::NewEpoch { epoch } = authority
                         && let Err(error) = records::raise_accepted_epoch(&*self.store, epoch)
@@ -361,7 +498,9 @@ impl PtpDriver {
             }
         }
         if let Some(run) = &self.machine {
-            self.clock.set_valid(run.machine.time_valid());
+            let (state, valid) = (run.machine.state(), run.machine.time_valid());
+            self.clock.set_valid(valid);
+            self.sync_fabric_state(state, valid);
         }
     }
 
@@ -384,6 +523,13 @@ impl PtpDriver {
         let Ok(sent) = net.send(socket, to, &transmit.bytes) else {
             return;
         };
+        if let TimeBase::Hardware(_) = self.time {
+            if let Some(key) = transmit.timestamp {
+                self.pending_tx
+                    .push((key, now.saturating_add(TX_TIMESTAMP_TIMEOUT)));
+            }
+            return;
+        }
         if let (Some(key), Some(at), Some(run)) = (
             transmit.timestamp,
             self.clock.mapping().ptp(sent),
@@ -394,24 +540,54 @@ impl PtpDriver {
     }
 
     /// Maps a clock action to the software PTP clock (section 5 of the
-    /// host architecture; [PROF-34]).
+    /// host architecture; [PROF-34]) and, on the hardware class, to the
+    /// fabric clock.
     fn act(&mut self, now: Instant, action: ClockAction) {
-        match action {
-            ClockAction::Step { delta_ns } => self.clock.step(now, delta_ns),
-            ClockAction::Frequency(adjust) => self.clock.set_frequency(now, adjust),
+        let fabric = match action {
+            ClockAction::Step { delta_ns } => {
+                self.clock.step(now, delta_ns);
+                Some(FabricAction::Step(delta_ns))
+            }
+            ClockAction::Frequency(adjust) => {
+                self.clock.set_frequency(now, adjust);
+                Some(FabricAction::Frequency(adjust))
+            }
             ClockAction::SetFromRealTimeClock => {
-                let offset = self
-                    .machine
-                    .as_ref()
-                    .map_or(TAI_MINUS_UTC, |run| run.utc_offset);
-                let utc = i128::try_from(self.host_clock.utc().as_nanos()).unwrap_or(i128::MAX);
-                let tai = utc + i128::from(offset) * 1_000_000_000;
-                if let Some(ptp) = u128::try_from(tai)
-                    .ok()
-                    .and_then(|nanos| PtpTimestamp::from_nanos(nanos).ok())
-                {
+                let ptp = self.real_time_clock();
+                if let Some(ptp) = ptp {
                     self.clock.set_time(now, ptp);
                 }
+                ptp.map(FabricAction::Seed)
+            }
+        };
+        if let Some(fabric) = fabric {
+            self.apply_fabric(fabric);
+        }
+    }
+
+    /// The real-time clock as TAI.
+    fn real_time_clock(&self) -> Option<PtpTimestamp> {
+        let offset = self
+            .machine
+            .as_ref()
+            .map_or(TAI_MINUS_UTC, |run| run.utc_offset);
+        let utc = i128::try_from(self.host_clock.utc().as_nanos()).unwrap_or(i128::MAX);
+        let tai = utc + i128::from(offset) * 1_000_000_000;
+        u128::try_from(tai)
+            .ok()
+            .and_then(|nanos| PtpTimestamp::from_nanos(nanos).ok())
+    }
+
+    /// Hardware class: one command to the fabric clock.
+    fn apply_fabric(&mut self, action: FabricAction) {
+        let TimeBase::Hardware(hardware) = &mut self.time else {
+            return;
+        };
+        match hardware.clock.apply(action) {
+            Ok(timeline) => self.timeline = Some(timeline),
+            Err(error) => {
+                eprintln!("tunnel-ptp: fabric clock {action:?}: {error}");
+                hardware.timestamps.note(Miss::ClockError);
             }
         }
     }
@@ -428,18 +604,32 @@ impl Driver for PtpDriver {
             self.command(now, net, command);
         }
         self.check_links(now, net);
+        self.collect_tx_timestamps(now, net);
         self.read_sockets(now, net);
-        let run = self.machine.as_mut()?;
-        if run.machine.poll_timeout().is_some_and(|due| due <= now) {
-            let clock = self.clock.mapping().ptp(now).unwrap_or_default();
-            run.machine.handle_timeout(now, clock);
+        self.collect_tx_timestamps(now, net);
+        let due = self.machine.as_ref()?.machine.poll_timeout();
+        if due.is_some_and(|due| due <= now) {
+            let fabric = match &mut self.time {
+                TimeBase::Hardware(hardware) => hardware.clock.now(),
+                TimeBase::Software => None,
+            };
+            let clock = fabric
+                .or_else(|| self.clock.mapping().ptp(now))
+                .unwrap_or_default();
+            if let Some(run) = &mut self.machine {
+                run.machine.handle_timeout(now, clock);
+            }
             self.apply_outputs(now, net);
         }
         let run = self.machine.as_ref()?;
-        Some(
-            run.machine
-                .poll_timeout()
-                .map_or(run.link_check, |due| due.min(run.link_check)),
-        )
+        let wake = run
+            .machine
+            .poll_timeout()
+            .map_or(run.link_check, |due| due.min(run.link_check));
+        Some(if self.pending_tx.is_empty() {
+            wake
+        } else {
+            wake.min(now.saturating_add(TX_TIMESTAMP_POLL))
+        })
     }
 }

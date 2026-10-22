@@ -118,7 +118,7 @@ Client                  Master                              Device (unadopted)
 
 **[DISC-20]** The master MUST wipe `priv_M`, the shared secret and K when adoption ends.
 
-**[DISC-21]** When the adopted device registers, the master MUST set its state to `online` and run a transaction that writes the system config (`[6, system-config]`) to it.
+**[DISC-21]** When the adopted device registers, the master MUST set its state to `online` and run a transaction that writes the system config (`[6, system-config]`) to it. When the system has a route policy, the same transaction writes it too (`[7, route-policy]`, 05 ROUTE-81).
 
 ### 6.3 Device
 
@@ -194,7 +194,7 @@ AdoptKey   = { 0: ciphertext || 16-byte Poly1305 tag }
 
 **[DISC-34]** The master MUST process ReleaseRequest as a long request. It MUST reply `UNKNOWN_DEVICE` if the device is not in the registry, and `BAD_STATE` if the device is the master (hand over first). It MUST then:
 
-1. Remove the device from its working registry and build flows without it (05, section 8). Routes to endpoints with no other host are removed. Endpoints with another host get a new active host (ROUTE-56).
+1. Remove the device from its working registry and build flows without it (05, section 8). Routes to endpoints with no other host are removed. Endpoints with another host get a new active host (ROUTE-56). Routes that the route policy refuses on the new host are removed (ROUTE-80).
 2. Run one transaction with the diff on every other affected device. The transaction does not include the released device.
 3. If the device is online, send Release to it.
 4. Remove the device from the registry.
@@ -225,7 +225,7 @@ A client needs the system key to send master requests.
 Notes:
 
 1. **Trust on first use.** Nothing authenticates the ephemeral keys. An attacker that controls the network path during adoption can sit in the middle and learn the system key. Adopt devices on a network you trust. The operator's check of the device ID (DISC-17) does not stop this attack.
-2. **One key, full trust.** Any holder of the system key can act as any client or, with a valid device ID, forge master commands. v0 has no permissions.
+2. **One key, full trust.** Any holder of the system key can act as any client or, with a valid device ID, forge master commands. The route policy (05 section 8.6) is admission control for honest clients, not a permission check: a holder of the key can change the policy, join any multicast group, or forge a Stage.
 3. **Replay.** The `to` field (CTL-09) binds each master command to one device, so a command cannot be replayed to another device. On the same device, the duplicate cache (10 s), the epoch rule (ROUTE-09) and the transaction ID rule (ROUTE-13, which uses the persistent committed table version) stop replays of Stage and Commit, also after a restart. A captured client request (for example RouteRequest) can be replayed after 10 s in the same epoch. v0 accepts this risk.
 4. **No revocation.** Release wipes the key on the device. If the device is offline, it keeps the key and can register again. v0 has no rekey; to exclude a lost device, create a new system and adopt the devices again.
 5. **Unauthenticated discovery.** mDNS and IdentifyReply can be spoofed. A false master cannot answer a client's request with a valid tag, so a client detects it.

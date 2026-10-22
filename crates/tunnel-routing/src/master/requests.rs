@@ -4,7 +4,7 @@ use alloc::collections::BTreeMap;
 
 use tunnel_types::{
     BackupChange, ChannelRef, ClockRole, ClockState, DeviceId, EndpointDecl, EndpointId, ErrorBody,
-    ErrorCode, RoleChanges, Route, TxnReply,
+    ErrorCode, RoleChanges, Route, RouteOp, RouteOpKind, RoutePolicy, TxnReply,
 };
 
 use super::{
@@ -101,15 +101,17 @@ impl Master {
 
     /// Step 1 of [DISC-34]: the flows without `device`. Each endpoint that
     /// it hosts moves to another device that declares it ([ROUTE-56]);
-    /// routes to an endpoint with no other host go. The changes leave the
-    /// released device out.
+    /// routes to an endpoint with no other host go, and so do routes that
+    /// the route policy refuses on the new host ([ROUTE-80]). The changes
+    /// leave the released device out.
     fn plan_release(&self, device: DeviceId) -> Result<Plan, ErrorBody> {
         let pairing = self.pairing();
         let mut hosts = pairing.hosts.clone();
         hosts.retain(|_, host| *host != device);
         let mut extra = Changes::new();
         self.activate_unhosted(&mut hosts, &mut extra, Some(device));
-        let routes = self.fitting_routes(&hosts);
+        let mut routes = self.fitting_routes(&hosts);
+        routes.retain_allowed(&self.route_policy, &hosts);
         let mut input = self.input(pairing, routes, extra);
         input.hosts = hosts;
         let mut plan = self.plan(input)?;
@@ -144,45 +146,15 @@ impl Master {
     }
 
     /// Checks a client request and plans its transaction: `RouteRequest`
-    /// ([ROUTE-35]), `SetActive` ([ROUTE-58]), `SetRoles` ([ROUTE-17] to
-    /// [ROUTE-19]), `SetSystemConfig` ([ROUTE-67]) and the test flows of a
+    /// ([ROUTE-35], [ROUTE-79]), `SetActive` ([ROUTE-58], [ROUTE-79]),
+    /// `SetRoles` ([ROUTE-17] to [ROUTE-19]), `SetSystemConfig`
+    /// ([ROUTE-67]), `SetRoutePolicy` ([ROUTE-82]) and the test flows of a
     /// preflight run ([ROUTE-71]). Adoption and release have their own
     /// steps.
     pub(super) fn plan_request(&self, request: ClientRequest) -> Result<Plan, ErrorBody> {
         let pairing = self.pairing();
         match request {
-            ClientRequest::Route(ops) => {
-                let active: BTreeMap<EndpointId, EndpointDecl> = pairing
-                    .hosts
-                    .keys()
-                    .filter_map(|e| {
-                        Some((*e, self.active_decl(&pairing.hosts, *e).ok()?.1.clone()))
-                    })
-                    .collect();
-                for op in &ops {
-                    let range = &op.range;
-                    let route = |offset: u16| {
-                        Some(Route {
-                            source: ChannelRef {
-                                endpoint: range.source,
-                                channel: range.source_first.checked_add(offset)?,
-                            },
-                            sink: ChannelRef {
-                                endpoint: range.sink,
-                                channel: range.sink_first.checked_add(offset)?,
-                            },
-                        })
-                    };
-                    check_routes(route(0), &active)?;
-                    let last = route(range.count.get() - 1).ok_or(PlanError::BadReference)?;
-                    check_routes([last], &active)?;
-                }
-                let mut routes = self.routes.clone();
-                for op in &ops {
-                    routes.apply(op);
-                }
-                self.plan(self.input(pairing, routes, Changes::new()))
-            }
+            ClientRequest::Route(ops) => self.plan_route(pairing, &ops),
             ClientRequest::SetActive { endpoint, device } => {
                 self.plan_set_active(pairing, endpoint, device)
             }
@@ -207,6 +179,7 @@ impl Master {
                 input.config = config;
                 self.plan(input)
             }
+            ClientRequest::SetRoutePolicy(policy) => self.plan_route_policy(pairing, policy),
             ClientRequest::RunPreflight(receivers) => {
                 if self.is_preflight_running() || !self.test_flows.is_empty() {
                     return Err(ErrorBody::from(ErrorCode::Busy));
@@ -244,6 +217,53 @@ impl Master {
         }
     }
 
+    /// [ROUTE-35]: `RouteRequest`. Step 1 checks every op, then the route
+    /// policy checks each add op ([ROUTE-79]).
+    fn plan_route(&self, pairing: Pairing, ops: &[RouteOp]) -> Result<Plan, ErrorBody> {
+        let active: BTreeMap<EndpointId, EndpointDecl> = pairing
+            .hosts
+            .keys()
+            .filter_map(|e| Some((*e, self.active_decl(&pairing.hosts, *e).ok()?.1.clone())))
+            .collect();
+        for op in ops {
+            let range = &op.range;
+            let route = |offset: u16| {
+                Some(Route {
+                    source: ChannelRef {
+                        endpoint: range.source,
+                        channel: range.source_first.checked_add(offset)?,
+                    },
+                    sink: ChannelRef {
+                        endpoint: range.sink,
+                        channel: range.sink_first.checked_add(offset)?,
+                    },
+                })
+            };
+            check_routes(route(0), &active)?;
+            let last = route(range.count.get() - 1).ok_or(PlanError::BadReference)?;
+            check_routes([last], &active)?;
+        }
+        // ROUTE-79: the policy is per endpoint, so one check covers
+        // each add op. Step 1 found an active host for each sink.
+        let denied =
+            ops.iter()
+                .filter(|op| op.kind == RouteOpKind::Add)
+                .any(|op| {
+                    let range = &op.range;
+                    pairing.hosts.get(&range.sink).is_some_and(|host| {
+                        !self.route_policy.allows(range.source, range.sink, *host)
+                    })
+                });
+        if denied {
+            return Err(ErrorBody::from(ErrorCode::Denied));
+        }
+        let mut routes = self.routes.clone();
+        for op in ops {
+            routes.apply(op);
+        }
+        self.plan(self.input(pairing, routes, Changes::new()))
+    }
+
     /// [ROUTE-58]: move an endpoint to another host.
     pub(super) fn plan_set_active(
         &self,
@@ -279,6 +299,17 @@ impl Master {
             }
             extra.entry(old).or_default().active.insert(endpoint, false);
         }
+        // ROUTE-79: a sink keeps its routes only where the policy allows
+        // them. Rules use the source endpoint, so a source always may move.
+        let refused = self.routes.iter().any(|route| {
+            route.sink.endpoint == endpoint
+                && !self
+                    .route_policy
+                    .allows(route.source.endpoint, endpoint, device)
+        });
+        if refused {
+            return Err(ErrorBody::from(ErrorCode::Denied));
+        }
         extra
             .entry(device)
             .or_default()
@@ -288,6 +319,31 @@ impl Master {
         hosts.insert(endpoint, device);
         let mut input = self.input(pairing, self.routes.clone(), extra);
         input.hosts = hosts;
+        self.plan(input)
+    }
+
+    /// [ROUTE-82]: `SetRoutePolicy`. One transaction writes the policy to
+    /// every device and removes the flows of the routes that it refuses
+    /// ([ROUTE-80]).
+    fn plan_route_policy(&self, pairing: Pairing, policy: RoutePolicy) -> Result<Plan, ErrorBody> {
+        if let RoutePolicy::Rules(rules) = &policy
+            && !rules.within_limits()
+        {
+            return Err(ErrorBody::from(ErrorCode::TooLarge));
+        }
+        if policy == self.route_policy {
+            return Ok(self.unchanged());
+        }
+        let mut routes = self.routes.clone();
+        routes.retain_allowed(&policy, &pairing.hosts);
+        let mut extra = Changes::new();
+        for (device, entry) in &self.devices {
+            if entry.table.is_some() {
+                extra.entry(*device).or_default().route_policy = Some(policy.clone());
+            }
+        }
+        let mut input = self.input(pairing, routes, extra);
+        input.route_policy = policy;
         self.plan(input)
     }
 
@@ -380,6 +436,7 @@ impl Master {
             changes: Changes::new(),
             routes: self.routes.clone(),
             config: self.config,
+            route_policy: self.route_policy.clone(),
             next_flow_id: self.next_flow_id,
             budget: None,
             test_flows: self.test_flows.clone(),

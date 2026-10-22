@@ -116,6 +116,7 @@ impl Master {
         }
         self.routes = plan.routes.clone();
         self.config = plan.config;
+        self.route_policy.clone_from(&plan.route_policy);
         self.next_flow_id = plan.next_flow_id;
         self.test_flows.clone_from(&plan.test_flows);
         if let Origin::Release { device, .. } = flight.origin {
@@ -141,6 +142,7 @@ impl Master {
             &mut r.endpoints,
             &mut r.routes,
             &mut r.flows,
+            &mut r.route_policy,
         ] {
             *counter = counter.wrapping_add(1);
         }

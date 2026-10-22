@@ -6,7 +6,7 @@
 //!
 //! - the committed table, as the deterministic CBOR `device-table`
 //!   (`tunnel_types::cbor::encode(&table)`). It holds the clock role
-//!   (priority1, priority2) and the system config too. The device writes
+//!   (priority1, priority2), the system config and the route policy too. The device writes
 //!   it within 1 s after each commit ([`crate::device::DeviceOutput::Commit`]),
 //!   and on each clock role change of the clock state machine;
 //! - `E_acc`, as a 32-bit number, before the first response to a master
@@ -23,8 +23,8 @@ use alloc::vec::Vec;
 use tunnel_types::cbor;
 use tunnel_types::{
     Capabilities, Change, ChannelRef, ClockRole, DeviceTable, EndpointDecl, EndpointId,
-    EndpointKind, ErrorCode, FlowId, FlowRx, FlowTx, Generation, SampleRate, StageChanges,
-    SystemConfig, TableVersion,
+    EndpointKind, ErrorCode, FlowId, FlowRx, FlowTx, Generation, RoutePolicy, SampleRate,
+    StageChanges, SystemConfig, TableVersion,
 };
 
 /// The changes of one device in one transaction, keyed so that each flow
@@ -45,6 +45,8 @@ pub struct DeviceChanges {
     pub clock_role: Option<ClockRole>,
     /// `[6, system-config]`.
     pub system_config: Option<SystemConfig>,
+    /// `[7, route-policy / null]`.
+    pub route_policy: Option<RoutePolicy>,
 }
 
 impl DeviceChanges {
@@ -57,6 +59,7 @@ impl DeviceChanges {
             && self.put_rx.is_empty()
             && self.clock_role.is_none()
             && self.system_config.is_none()
+            && self.route_policy.is_none()
     }
 
     /// Adds `other`. A later value for the same key wins.
@@ -68,11 +71,14 @@ impl DeviceChanges {
         self.put_rx.extend(other.put_rx);
         self.clock_role = other.clock_role.or(self.clock_role);
         self.system_config = other.system_config.or(self.system_config);
+        if other.route_policy.is_some() {
+            self.route_policy = other.route_policy;
+        }
     }
 
     /// Returns the changes in the order of [ROUTE-47]: `[4]` endpoint
     /// active changes, `[1]` and `[3]` removes, `[0]` and `[2]` puts, `[5]`
-    /// clock role, `[6]` system config.
+    /// clock role, `[6]` system config, `[7]` route policy.
     ///
     /// Inside a group the order is: by endpoint ID; `[1]` then `[3]`, each
     /// by flow ID; `[0]` then `[2]`, each by flow ID. ROUTE-47 leaves that
@@ -90,6 +96,7 @@ impl DeviceChanges {
             .chain(put_rx)
             .chain(self.clock_role.map(Change::SetClockRole))
             .chain(self.system_config.map(Change::SetSystemConfig))
+            .chain(self.route_policy.clone().map(Change::SetRoutePolicy))
     }
 
     /// Returns the `stage-changes` value of [ROUTE-47], or `None` when there
@@ -128,6 +135,7 @@ pub(crate) fn apply_change(table: &mut DeviceTable, change: Change) -> bool {
         }
         Change::SetClockRole(role) => table.clock_role = role,
         Change::SetSystemConfig(config) => table.system_config = config,
+        Change::SetRoutePolicy(policy) => table.route_policy = policy,
     }
     true
 }
@@ -288,7 +296,11 @@ pub fn validate_stage(
                     first.note(StageError::UnknownEndpoint(*endpoint));
                 }
             }
-            Change::SetActive(_, false) | Change::SetSystemConfig(_) => {}
+            // ROUTE-81: a device stores the route policy and does not check
+            // it; row 8 bounds its size.
+            Change::SetActive(_, false)
+            | Change::SetSystemConfig(_)
+            | Change::SetRoutePolicy(_) => {}
             Change::PutTx(tx) => {
                 if let Ok(at) = table.tx.binary_search_by_key(&tx.id, |t| t.id) {
                     let old = &table.tx[at];
@@ -459,7 +471,8 @@ fn check_limits(
 /// Returns the table of a device with no stored table, or whose stored
 /// table fails its check ([PROF-24]): version `[0, 0]`, no flows, no
 /// active endpoints, priority1 128 (255 when not master-capable), priority2
-/// 128, and the default system config for the rate ([DISC-23]).
+/// 128, the default system config for the rate ([DISC-23]), and no route
+/// policy.
 pub fn empty_table(rate: SampleRate, master_capable: bool) -> DeviceTable {
     DeviceTable {
         version: TableVersion::default(),
@@ -475,6 +488,7 @@ pub fn empty_table(rate: SampleRate, master_capable: bool) -> DeviceTable {
             priority2: ClockRole::PRIORITY2_DEFAULT,
         },
         system_config: SystemConfig::defaults(rate),
+        route_policy: RoutePolicy::Open,
     }
 }
 

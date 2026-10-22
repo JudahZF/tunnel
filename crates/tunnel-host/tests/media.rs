@@ -25,7 +25,7 @@ use tunnel_media::test_pattern;
 use tunnel_types::{
     ChannelRef, ClockRole, Destination, DeviceCounters, DeviceTable, EndpointDecl, EndpointId,
     EndpointKind, FlowId, FlowRx, FlowTx, Generation, Instant, Interface, MediaTime, PacketTime,
-    Path, PtpTimestamp, RxMap, SampleRate, SystemConfig, TableVersion,
+    Path, PtpTimestamp, RoutePolicy, RxMap, SampleRate, SystemConfig, TableVersion,
 };
 
 const RATE: SampleRate = SampleRate::Hz48000;
@@ -61,6 +61,7 @@ fn table(tx: Vec<FlowTx>, rx: Vec<FlowRx>) -> DeviceTable {
             priority2: ClockRole::PRIORITY2_DEFAULT,
         },
         system_config: SystemConfig::defaults(RATE),
+        route_policy: RoutePolicy::Open,
     }
 }
 

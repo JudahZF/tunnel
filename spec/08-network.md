@@ -50,6 +50,8 @@ Related documents:
 | PTP multicast TTL | 1 | 1 to 255 | `system-config` key 6 | [02-timing.md](02-timing.md), section 4; NET-01 |
 | Transparent clocks | false | true when every switch on the system's paths is an E2E transparent clock, or the paths are direct cables | `system-config` key 7. Senders omit the key when it is false, and receivers read an absent key as false. So each config has one encoding. | [02-timing.md](02-timing.md), section 8; section 6 |
 
+The route policy ([05-authority-and-routing.md](05-authority-and-routing.md) section 8.6) is per-system state too, but it is not a network setting and not in `system-config`. It is in `device-table` key 6, and a client changes it with SetRoutePolicy (ROUTE-82). It persists and moves to a new master in the same way as `system-config` (ROUTE-81, ROUTE-26).
+
 **[NET-04]** Every device MUST use the `system-config` values of its committed table. A new value takes effect at the commit time T of its transaction ([05-authority-and-routing.md](05-authority-and-routing.md), ROUTE-53). The PTP domain never changes.
 
 ## 4. Switch and network requirements

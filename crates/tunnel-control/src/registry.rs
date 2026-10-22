@@ -6,7 +6,7 @@ use core::time::Duration;
 /// A control message type: the `type` element of the envelope. The registry
 /// of 04 section 7 and CDDL `message`.
 ///
-/// Types 0, 4 to 15, 29 to 63, 72 to 95 and 105 to 65535 are reserved and
+/// Types 0, 4 to 15, 29 to 63, 72 to 94 and 105 to 65535 are reserved and
 /// have no variant. [`MessageType::from_code`] returns `None` for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u16)]
@@ -59,6 +59,9 @@ pub enum MessageType {
     Cancel = 70,
     /// Chunked read of the device table.
     ReadTable = 71,
+    /// Replace or remove the route policy. Type 95, not 105: a v0 vector
+    /// uses 105 as an unknown type.
+    SetRoutePolicy = 95,
     /// Add or remove route ranges.
     RouteRequest = 96,
     /// Transaction ID and commit time.
@@ -69,8 +72,8 @@ pub enum MessageType {
     SetRoles = 99,
     /// Replace the system configuration.
     SetSystemConfig = 100,
-    /// Chunked read of system, devices, endpoints, routes, flows, telemetry
-    /// or preflight results.
+    /// Chunked read of system, devices, endpoints, routes, flows, telemetry,
+    /// preflight results or the route policy.
     Query = 101,
     /// Find the active host of an endpoint.
     ResolveEndpoint = 102,
@@ -148,7 +151,7 @@ impl DeadlineClass {
 
 impl MessageType {
     /// Every registered type, in code order.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::Ack,
         Self::Error,
         Self::Chunk,
@@ -173,6 +176,7 @@ impl MessageType {
         Self::CommitAck,
         Self::Cancel,
         Self::ReadTable,
+        Self::SetRoutePolicy,
         Self::RouteRequest,
         Self::TxnReply,
         Self::SetActive,
@@ -217,6 +221,7 @@ impl MessageType {
             69 => Self::CommitAck,
             70 => Self::Cancel,
             71 => Self::ReadTable,
+            95 => Self::SetRoutePolicy,
             96 => Self::RouteRequest,
             97 => Self::TxnReply,
             98 => Self::SetActive,
@@ -263,6 +268,7 @@ impl MessageType {
             | Self::SetActive
             | Self::SetRoles
             | Self::SetSystemConfig
+            | Self::SetRoutePolicy
             | Self::Query
             | Self::ResolveEndpoint
             | Self::RunPreflight => Kind::Request,
@@ -301,6 +307,7 @@ impl MessageType {
             | Self::SetActive
             | Self::SetRoles
             | Self::SetSystemConfig
+            | Self::SetRoutePolicy
             | Self::Query
             | Self::ResolveEndpoint
             | Self::RunPreflight => Auth::MasterRequest,
@@ -329,7 +336,8 @@ impl MessageType {
             | Self::RouteRequest
             | Self::SetActive
             | Self::SetRoles
-            | Self::SetSystemConfig => Some(DeadlineClass::Long),
+            | Self::SetSystemConfig
+            | Self::SetRoutePolicy => Some(DeadlineClass::Long),
             Self::Status => Some(DeadlineClass::NoRetry),
             _ => None,
         }
@@ -355,6 +363,7 @@ impl MessageType {
                 | Self::SetActive
                 | Self::SetRoles
                 | Self::SetSystemConfig
+                | Self::SetRoutePolicy
                 | Self::RunPreflight
         )
     }
@@ -377,9 +386,11 @@ impl MessageType {
             Self::Status => &[Self::StatusAck, Self::Error],
             Self::Stage => &[Self::StageAck, Self::Error],
             Self::Commit => &[Self::CommitAck, Self::Error],
-            Self::RouteRequest | Self::SetActive | Self::SetRoles | Self::SetSystemConfig => {
-                &[Self::TxnReply, Self::Error]
-            }
+            Self::RouteRequest
+            | Self::SetActive
+            | Self::SetRoles
+            | Self::SetSystemConfig
+            | Self::SetRoutePolicy => &[Self::TxnReply, Self::Error],
             Self::ResolveEndpoint => &[Self::ResolveReply, Self::Error],
             _ => &[],
         }
@@ -443,7 +454,7 @@ mod tests {
                 }
             }
         }
-        for reserved in [0, 4, 15, 29, 63, 72, 95, 105, u16::MAX] {
+        for reserved in [0, 4, 15, 29, 63, 72, 94, 105, u16::MAX] {
             assert_eq!(MessageType::from_code(reserved), None);
         }
     }

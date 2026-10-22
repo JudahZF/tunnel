@@ -23,6 +23,8 @@
 //!   they are: [`ErrorBody`], [`Stage`], [`TxnReply`], [`ResolveReply`],
 //!   [`Registration`], [`Status`] and [`RoleChanges`]. The envelope and the
 //!   other bodies stay in `tunnel-control`.
+//! - [`RoutePolicy`]: the optional route policy of 05 section 8.6, which
+//!   the master checks and every device stores with its table.
 //! - [`constants`]: README "Constants" and "Versions".
 //! - [`SystemKey`] and [`Tag`]: HMAC-SHA256 truncated to 16 bytes, with a
 //!   constant-time check.
@@ -60,6 +62,7 @@ mod error_code;
 mod grandmaster;
 mod id;
 mod instant;
+mod policy;
 mod registry;
 mod request;
 mod status;
@@ -78,6 +81,7 @@ pub use id::{
     ClientId, DeviceId, EndpointId, Epoch, FlowId, Generation, RequestId, SenderId, SystemId, TxnId,
 };
 pub use instant::Instant;
+pub use policy::{PolicyRules, RoutePolicy, RuleGrants, SinkGrant};
 pub use registry::{
     DeviceAddresses, DeviceInfo, DeviceRecord, DeviceState, EndpointRecord, FlowRecord, Interface,
     PreflightRecord, PreflightResult, PreflightState, PreflightVerdict, QueryKind, Registration,

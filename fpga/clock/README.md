@@ -18,7 +18,8 @@ reference frequency or establish PTP accuracy.
 
 ## Command contract
 
-There is no physical PS address assignment. A PS bridge must stage all command
+The PS reaches these ports through the register bridge in "PS register
+interface" below. A PS bridge must stage all command
 fields, then issue one `cmd_valid && cmd_ready` transfer. It must hold the fields
 while stalled. One registered response is produced and held until
 `cmd_rsp_valid && cmd_rsp_ready`; a new command can replace a consumed response
@@ -73,6 +74,110 @@ Apply Rust outputs in order; in particular seed the RTC before entering master.
 A SEED is a system initialization or time discontinuity; it can change the
 rate. Ordinary system-rate changes are forbidden by TIME-05: PS may use a new
 rate only for a newly created/adopted system, with the media engine flushed.
+
+## PS register interface
+
+`ps/tunnel_clock_axi.sv` is the hardware-class PS bridge: this module
+(`EVENT_DEPTH=1`, event inputs tied off, because each MAC keeps its own
+timestamp queues), `rtl/tunnel_clock_pps.sv` and one AXI4-Lite slave
+(`../board/test-shell/rtl/tunnel_test_axil.sv`) on the same `clk`. It
+exports the live time, `media_time`, `sample_edge`, `clock_step`,
+`timestamp_flush`, validity and state for the MACs and the media path, and
+the `pps` pin. Its command and snapshot words are those of the clockbench
+ABI 1.0 (`../board/test-shell`), so one PS driver serves both.
+
+4 KiB aperture, 32-bit little-endian words, aligned accesses. A refused
+access returns SLVERR (2) and changes nothing; a refused read returns 0.
+Every write needs `WSTRB=0xf` except staging words, which honor byte
+strobes. On the board UIO cannot see SLVERR: the PS driver
+(`crates/tunnel-host/src/ptp/fabric`) only writes what the bridge accepts
+in its state and checks the status after each action.
+
+| Offset | Access | Field |
+| --- | --- | --- |
+| 0x000 | R | Signature `0x54434b31` ("TCK1") |
+| 0x004 | R | ABI `0x00010000` (1.0) |
+| 0x008 | R | Capabilities `0xb`: bit 0 commands, 1 snapshots, 3 PPS (bit 2, PS event queues, is the test bench's only) |
+| 0x00c | R | `REF_HZ` |
+| 0x010 | R | Status: 0 command pending, 1 response held, 2 snapshot held, 5 initialized, 6 `time_valid`, 7 `media_valid`, 8 time overflow, 9 media overflow, 12 rate 96 kHz, 15:13 state code |
+| 0x014 | R | Held response error `[3:0]` (table above) |
+| 0x018 / 0x01c | R | Commands accepted / timeline flushes since reset |
+| 0x040 | W | Action: 1 issue the staged command, 2 pop the response, 3 request a snapshot, 4 pop the snapshot |
+| 0x080..0x0ac | RW | Staging words 0..11, below |
+| 0x100..0x138 | R | Held snapshot words 0..14, below; SLVERR when none is held |
+| 0x140 | RW | PPS control: bit 0 enable; other bits must be 0. Reset 0 |
+| 0x144 | RW | PPS width in ns, 1..999,999,999. Reset 100,000,000 |
+| 0x148 | R | PPS rising edges since reset (wraps) |
+| 0x14c / 0x150 | R | Last rising edge: seconds `[31:0]` / `[47:32]` |
+| 0x154 / 0x158 | R | Last rising edge: nanoseconds / fraction (2^-32 ns) |
+
+Staging words: 0 `cmd_op` (0..3), 1/2 seconds low/high, 3 nanoseconds,
+4..7 `delta_ns` (128-bit two's complement, low word first), 8/9
+`frequency_ppt` (64-bit two's complement), 10 epoch, 11 `[2:0]` state,
+`[3]` `time_valid`, `[4]` rate 96 kHz, `[31:5]` zero. Staging writes never
+change an issued command: issue copies all twelve words.
+
+Action rules (else SLVERR): issue needs no pending command, no held
+response, op ≤ 3 and word 11 `[31:5]` zero; pop response needs a held
+response; request snapshot needs no held or pending snapshot and no
+pending command; pop snapshot needs a held snapshot. Every action is
+refused in the one cycle of a `timestamp_flush` pulse, which also drops a
+pending or held snapshot. A held response stays until popped, so a second
+command waits for the pop.
+
+Snapshot words: 0/1 seconds `[31:0]` / `[47:32]`, 2 nanoseconds,
+3 fraction, 4/5 `media_time`, 6/7 timeline, 8 epoch, 9 `[2:0]` state,
+`[3]` `time_valid`, `[4]` `media_valid`, 10/11 `frequency_ppt`, 12..14 the
+80-bit `now_ns` at the snapshot edge.
+
+The PS driver issues one command at a time: stage twelve words, issue,
+poll status bit 1, read the response, pop, then snapshot for the new
+timeline. SEED takes the rate of the device's PL build and keeps the
+state and validity that STATE last gave; STATE keeps the clock's rate.
+The PS keeps the epoch 0: Tunnel epochs are not copied into the clock.
+
+### 1 PPS
+
+`rtl/tunnel_clock_pps.sv` gives one pulse per PTP second for latency
+calibration (`../mac/CALIBRATION.md`). For reference cycle k with reading
+T_k, cycle k is a second boundary when T_k's seconds differ from T_(k−1)'s
+and `clock_step` is low in cycle k. The `pps` register becomes 0 when the
+enable or `time_valid` is low or `clock_step` is high in cycle k; else 1 at
+a boundary; else 0 when T_k's nanoseconds reach the width; else it holds.
+So:
+
+- The pin rises at the edge that starts cycle k + 1. That edge's own
+  reading T_(k+1) is 1 to 2 increments after the second (8 to 16 ns at
+  125 MHz nominal); the bridge latches it as the edge record and counts
+  the edge one cycle later. Calibration subtracts the recorded
+  nanoseconds and fraction from each measured edge; the output buffer,
+  pin and trace delays remain calibration terms.
+- It falls 1 to 2 increments after second + width (one cycle for a width
+  below 2 increments).
+- A seed or step never makes a pulse, also when it crosses a second, and
+  it ends a pulse at the next edge. No pulse while the PPS is off or time
+  is not valid.
+
+The co-simulation (`tests/cosim/run.py`, also run by `tests/run.py`)
+drives this bridge from the Rust driver at 125 MHz: SEED, FREQUENCY (time
+advances by exactly the contract's increment), STEP (moves time by
+exactly its delta; the accept edge has no increment of its own), STATE
+and five refusals with their codes, every AXI access OKAY; and the PPS at
+101 s (nominal) and 102 s and 106 s (+123.456789 ppm, a fractional
+increment), with no pulse across a step, while off or while not valid.
+The server checks the pin against the rule above on every cycle (286,546
+cycles) and each rise against the 1 to 2 increment bound; the driver's
+edge record must equal the pin-edge reading. A mutation that reports
+each rise one cycle late is rejected.
+
+Vivado 2025.2, `tests/synth_ooc.tcl PART 125000000 OUT tunnel_clock_axi`
+(bridge, clock and PPS routed alone, 2 ns abstract AXI input delay, on
+13 October 2026): `xc7z020clg400-2` WNS +0.731 ns, WHS +0.132 ns
+(2,881 LUTs, 3,869 registers); `xc7z020clg400-1` WNS +0.060 ns, WHS
++0.118 ns. The clock alone on −2 is unchanged: WNS +0.284 ns, WHS
++0.052 ns. In the bridge the clock's command inputs are registers, so the
+−1 input-port paths of the block-alone run are gone. The two-port MAC
+harness (`../mac/vivado`) does not include the bridge or the PPS yet.
 
 ## Exact time, sample phase and limits
 
@@ -195,6 +300,9 @@ not the SFD. Such an adapter must supply a calibrated capture interface or
 extend this block with a bounded earlier-capture/later-key join. This module's
 current event ports require the identity and boundary timestamp transfer to
 be coherent; they do not implement that later join or PHY latency correction.
+`fpga/mac` implements that adapter for RGMII at 1000 Mb/s: it captures this
+module's time at the SFD, joins the later PTP identity, and keeps its own
+bounded queues with this record layout (`fpga/mac/README.md`).
 
 The Zybo Z7-10's onboard PHY is on PS MIO. It is not connected to a PL MAC by
 these files. A measured supported PS timestamp mechanism, or a separately
@@ -241,11 +349,44 @@ actions. See `VERIFICATION.json` for per-reference counts and source hashes.
 Vivado 2025.2 routed this block alone on `xc7z010clg400-1` at **25 MHz**:
 3,035 LUTs, 2,853 registers, 0 BRAM, 0 DSP; WNS +23.441 ns and WHS +0.069 ns,
 with no failing setup/hold endpoints. The latest 100 MHz reference route
-missed setup by 1.107 ns. The 100/122.88/125 MHz simulation results establish
-arithmetic behavior; they do not qualify those frequencies on this part.
-Use `REF_HZ=25000000` in the parent's Zybo hardware test shell. Integrated
-timing, physical clock measurement, MAC/PHY capture and latency calibration
-remain separate qualification gates.
+missed setup by 1.107 ns. Use `REF_HZ=25000000` in the parent's Zybo hardware
+test shell. Integrated timing, physical clock measurement, MAC/PHY capture
+and latency calibration remain separate qualification gates.
+
+**125 MHz (13 October 2026).** For one clock domain with `fpga/mac`, three
+exact restructurings shorten the per-cycle paths. Every output is unchanged:
+- The second carry compares the current nanoseconds with a registered
+  `1 s − increment` (updated with the increment), so the sum, the wrapped
+  sum and the carry are parallel carry chains.
+- `timeline == 2^64−1` is a register that changes only with the timeline.
+  The ±500 ppm range check uses 30-bit signed arithmetic.
+- In `tunnel_clock_initialize`, constant addends (seed nanoseconds, the +1
+  sample and the +2 rounding term) start the product register instead of
+  following a multiply or divide step. The 16-bit distance subtraction moves
+  to the result wait state, long before the result is accepted (edge 513).
+
+The strict suite gives results identical to the previous RTL on the same
+fixtures (all four references). Routed alone at 125 MHz with this script's
+abstract 2 ns input delay: `xc7z020clg400-2` WNS +0.284 ns, WHS +0.052 ns
+(3,018 LUTs, 2,899 registers); `xc7z020clg400-1` WNS −0.039 ns, WHS
++0.065 ns. On −1 the failing paths start at command input ports (2 ns input
+delay) and end in time loads or this module's own queue flushes. Integrated
+with the MAC (`fpga/mac/vivado`: registered command sources, the MAC keeps
+its own queues): with one MAC port, the clock met 125 MHz on both grades
+(clock-register setup +0.284 ns on −1, +0.890 ns on −2; evidence in commit
+3bb95fd). On the two-port Qubit 2 harness, −2 meets (clock-register setup
++0.607 ns, whole harness WNS +0.129 ns) and −1 misses by 0.159 ns on three
+endpoints: the second carry compare to the `now_ns` clock enable. The Qubit 2
+plan requires −2. Before 13 October the block alone
+missed 125 MHz on `xc7z020clg400-2` by 0.831 ns.
+
+The 13 October strict run used fixtures that the current Rust servo
+produces (`tunnel-ptp` changed on 10–13 October): 4,531,208 checked cycles,
+5,108 sample edges, 4,920 timestamp captures, 13,704 queue-head comparisons,
+1,436 command results including 180 rejections and 228 timeline flushes. Each
+reference compared 28 seed fixtures, 4 step actions, 215 frequency fixtures
+and 10 state actions. The previous RTL gives identical per-reference results
+on these fixtures.
 
 The successful target command, from `fpga/clock/.build`, was:
 

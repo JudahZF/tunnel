@@ -1,7 +1,7 @@
 //! Multi-device behaviour on the simulated network: system creation and
 //! adoption, the staged commit, restore after a power cycle, handover,
-//! master loss with and without a backup, a stray master, release and
-//! preflight.
+//! master loss with and without a backup, a stray master, release,
+//! preflight and the route policy.
 
 use std::num::NonZeroU16;
 use std::time::Duration;
@@ -17,8 +17,9 @@ use tunnel_routing::master::QueryValue;
 use tunnel_types::constants::CONTROL_PORT;
 use tunnel_types::{
     BackupChange, ClockState, DeviceId, DeviceTable, EndpointDecl, EndpointId, EndpointKind, Epoch,
-    ErrorCode, PreflightState, PreflightVerdict, QueryKind, RoleChanges, Route, RouteOp,
-    RouteOpKind, RouteRange, SampleRate, SystemKey, TableVersion, TxnReply,
+    ErrorCode, PolicyRules, PreflightState, PreflightVerdict, QueryKind, RoleChanges, Route,
+    RouteOp, RouteOpKind, RoutePolicy, RouteRange, SampleRate, SinkGrant, SystemKey, TableVersion,
+    TxnReply,
 };
 
 /// Long enough for any single request, including adoption.
@@ -386,6 +387,69 @@ fn handover_to_a_named_backup() {
     assert_eq!(old.accepted_epoch, Epoch(2));
     // ROUTE-19: the old master is the backup now.
     assert_eq!(table(sim.store(a)).clock_role.priority1, 2);
+}
+
+/// [ROUTE-79], [ROUTE-81], [ROUTE-82] through the control layer
+/// (CT-ROUTE-17 b, c, f): `SetRoutePolicy` commits on both devices, which
+/// store the policy with their tables; a refused route gets `DENIED` on the
+/// wire. After a handover the new master has the same policy, from its
+/// rebuild, and refuses the same route.
+#[test]
+fn route_policy_holds_after_a_handover() {
+    let source = endpoint(1, EndpointKind::Source);
+    let far = endpoint(2, EndpointKind::Sink);
+    let near = endpoint(3, EndpointKind::Sink);
+    let mut sim = SimSystem::new(11);
+    let a = device(&mut sim, 1, vec![source.clone(), near.clone()]);
+    let b = device(&mut sim, 2, vec![far.clone()]);
+    system(&mut sim, &[a, b]);
+    let b_id = id(&sim, b);
+    let client = sim.device_client(a).unwrap();
+    wait_for_endpoints(&mut sim, &client, 3);
+    route(&mut sim, &client, &add_routes(&source, &far));
+
+    let policy = RoutePolicy::Rules(PolicyRules::from_iter([(
+        source.id,
+        SinkGrant::Device(b_id),
+    )]));
+    let pending = client.set_route_policy(policy.clone());
+    let reply = sim.wait(pending, REQUEST).unwrap();
+    committed(&mut sim, &[a, b], a, reply);
+    for device in [a, b] {
+        assert_eq!(table(sim.store(device)).route_policy, policy);
+    }
+    let denied = |sim: &mut SimSystem, client: &Client| {
+        let pending = client.route(add_routes(&source, &near));
+        match sim.wait(pending, REQUEST) {
+            Err(ClientError::Rejected(error)) => error.code.effective() == ErrorCode::Denied,
+            other => panic!("not DENIED: {other:?}"),
+        }
+    };
+    assert!(denied(&mut sim, &client));
+
+    // A host-class device locks once its delay floor settles (02
+    // TIME-54); the master hands its role only to a locked device.
+    assert!(sim.run_until(Duration::from_mins(1), |sim| {
+        sim.status(b).clock == Some(ClockState::Locked)
+    }));
+    sim.run_for(Duration::from_secs(2));
+    let handover = client.set_roles(RoleChanges {
+        master: Some(b_id),
+        ..RoleChanges::default()
+    });
+    sim.wait(handover, REQUEST).unwrap();
+    assert!(sim.run_until(SETTLE, |sim| {
+        sim.status(b).master && follows(&sim.status(a))
+    }));
+    sim.run_for(Duration::from_secs(5));
+
+    let client = sim.device_client(b).unwrap();
+    assert_eq!(
+        query(&mut sim, &client, QueryKind::RoutePolicy),
+        QueryValue::RoutePolicy(policy)
+    );
+    assert_eq!(routes(&mut sim, &client).len(), 2);
+    assert!(denied(&mut sim, &client));
 }
 
 /// Three adopted devices; the third one is a sink of the second.

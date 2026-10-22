@@ -102,6 +102,9 @@ pub enum ErrorCode {
     /// Any other failure.
     #[n(27)]
     Internal = 27,
+    /// The route policy refuses a route ([ROUTE-79]).
+    #[n(28)]
+    Denied = 28,
 }
 
 impl ErrorCode {
@@ -141,6 +144,7 @@ impl ErrorCode {
             25 => Self::NotLocal,
             26 => Self::Timeout,
             27 => Self::Internal,
+            28 => Self::Denied,
             _ => return None,
         })
     }
@@ -301,11 +305,11 @@ mod tests {
 
     #[test]
     fn codes_match_the_table() {
-        for code in 0..=28 {
+        for code in 0..=29 {
             let error = ErrorCode::from_code(code);
             assert_eq!(
                 error.map(ErrorCode::code),
-                (1..=27).contains(&code).then_some(code)
+                (1..=28).contains(&code).then_some(code)
             );
             if let Some(error) = error {
                 assert_eq!(cbor::decode(&cbor::encode(&error)), Ok(error));
@@ -313,7 +317,7 @@ mod tests {
         }
         assert_eq!(cbor::encode(&ErrorCode::Internal), [0x18, 0x1b]);
         assert_eq!(
-            cbor::decode::<ErrorCode>(&[0x18, 0x1c]),
+            cbor::decode::<ErrorCode>(&[0x18, 0x1d]),
             Err(CborError::UnknownValue)
         );
     }

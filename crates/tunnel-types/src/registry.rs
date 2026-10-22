@@ -171,6 +171,9 @@ pub enum QueryKind {
     /// [`PreflightRecord`].
     #[n(6)]
     Preflight,
+    /// [`crate::RoutePolicy`] (`query-result-route-policy`).
+    #[n(7)]
+    RoutePolicy,
 }
 
 /// The system. CDDL `system-record` (`query-result-system`).

@@ -21,9 +21,9 @@ use tunnel_types::{
     BackupChange, Capabilities, ClockRole, ClockState, Destination, DeviceAddresses, DeviceId,
     DeviceState, DeviceTable, EndpointDecl, EndpointId, EndpointKind, Epoch, ErrorBody, ErrorCode,
     FlowId, FlowRx, FlowTx, Generation, Instant, LatencyClass, LinkState, MediaTime,
-    MulticastRange, PacketTime, PreflightRecord, PreflightState, PreflightVerdict, QueryKind,
-    RoleChanges, RouteOp, RouteOpKind, RouteRange, RxMap, RxMore, RxStats, SampleRate, Stage,
-    Status, SystemId, TableVersion, TxnId, TxnReply,
+    MulticastRange, PacketTime, PolicyRules, PreflightRecord, PreflightState, PreflightVerdict,
+    QueryKind, RoleChanges, RouteOp, RouteOpKind, RoutePolicy, RouteRange, RxMap, RxMore, RxStats,
+    SampleRate, SinkGrant, Stage, Status, SystemId, TableVersion, TxnId, TxnReply,
 };
 
 const M: u8 = 1;
@@ -1475,4 +1475,193 @@ fn release_rebuilds_without_the_device() {
         panic!("not devices");
     };
     assert!(records.iter().all(|r| r.device != dev(D)));
+}
+
+/// A policy with one rule: `source` may reach the sinks of `grants`.
+fn policy(source: EndpointId, grants: &[SinkGrant]) -> RoutePolicy {
+    RoutePolicy::Rules(grants.iter().map(|grant| (source, *grant)).collect())
+}
+
+fn query_policy(sim: &Sim) -> RoutePolicy {
+    match sim.master.query(sim.now, QueryKind::RoutePolicy, None) {
+        Ok(QueryValue::RoutePolicy(policy)) => policy,
+        other => panic!("not a route policy: {other:?}"),
+    }
+}
+
+/// [ROUTE-75] to [ROUTE-80], [ROUTE-82] (CT-ROUTE-17 a to c, e, g): with
+/// no policy every route is allowed. `SetRoutePolicy` writes the policy to
+/// every table in one transaction, which also removes the flows of the
+/// routes that it refuses. Then the master answers `DENIED` to a refused
+/// add, and null allows every route again.
+#[test]
+fn route_policy_admits_and_removes_routes() {
+    let mut sim = running();
+    assert_eq!(query_policy(&sim), RoutePolicy::Open);
+    for request in [
+        route(ep(0x11), 0, ep(0x21), 0, 4),
+        route(ep(0x11), 8, ep(0x12), 0, 4),
+    ] {
+        let ticket = sim.submit(request).unwrap();
+        assert!(sim.reply(ticket).unwrap().is_ok());
+        sim.advance(200);
+    }
+    assert_eq!(sim.master.routes().len(), 8);
+    assert_eq!(sim.table(M).rx.len(), 1);
+
+    // 0x11 may reach the sinks of D only: the route to M's sink 0x12 goes.
+    let grant_d = policy(ep(0x11), &[SinkGrant::Device(dev(D))]);
+    let stages = sim.stages.len();
+    let ticket = sim
+        .submit(ClientRequest::SetRoutePolicy(grant_d.clone()))
+        .unwrap();
+    let txn = sim.reply(ticket).unwrap().unwrap().txn;
+    assert_eq!(sim.stages[stages..], [(dev(M), txn), (dev(D), txn)]);
+    sim.advance(200);
+    for n in [M, D] {
+        assert_eq!(sim.table(n).route_policy, grant_d);
+    }
+    assert!(sim.table(M).rx.is_empty());
+    assert_eq!(sim.table(D).rx.len(), 1);
+    assert_eq!(sim.master.routes().len(), 4);
+    assert!(
+        sim.master
+            .routes()
+            .iter()
+            .all(|r| r.sink.endpoint == ep(0x21))
+    );
+    assert_eq!(query_policy(&sim), grant_d);
+
+    let ticket = sim.submit(route(ep(0x11), 8, ep(0x12), 0, 1)).unwrap();
+    assert_eq!(
+        sim.reply(ticket),
+        Some(Err(ErrorBody::from(ErrorCode::Denied)))
+    );
+    assert_eq!(sim.master.routes().len(), 4);
+    let ticket = sim.submit(route(ep(0x11), 4, ep(0x21), 4, 4)).unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+
+    // The same policy changes nothing; 1025 grants are too many.
+    let ticket = sim
+        .submit(ClientRequest::SetRoutePolicy(grant_d.clone()))
+        .unwrap();
+    assert_eq!(sim.reply(ticket), Some(Ok(TxnReply::NO_CHANGE)));
+    let too_many: PolicyRules = (0..=255)
+        .flat_map(|n| (1..=4).map(move |d| (ep(n), SinkGrant::Device(dev(d)))))
+        .chain([(ep(0), SinkGrant::Device(dev(5)))])
+        .collect();
+    let ticket = sim
+        .submit(ClientRequest::SetRoutePolicy(RoutePolicy::Rules(too_many)))
+        .unwrap();
+    assert_eq!(
+        sim.reply(ticket),
+        Some(Err(ErrorBody::from(ErrorCode::TooLarge)))
+    );
+
+    let ticket = sim
+        .submit(ClientRequest::SetRoutePolicy(RoutePolicy::Open))
+        .unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+    assert_eq!(sim.table(D).route_policy, RoutePolicy::Open);
+    let ticket = sim.submit(route(ep(0x11), 8, ep(0x12), 0, 4)).unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+}
+
+/// [ROUTE-79] (CT-ROUTE-17 d): a device grant holds only on that device,
+/// so `SetActive` may not move a routed sink to a device that the policy
+/// does not grant. An endpoint grant follows the sink to every host.
+#[test]
+fn set_active_keeps_a_routed_sink_where_the_policy_allows_it() {
+    let mut sim = running();
+    let shared = decl(ep(0x41), EndpointKind::Sink, 8);
+    let d = sim.nodes.get_mut(&dev(D)).unwrap();
+    d.endpoints.push(shared.clone());
+    d.config_version = 2;
+    sim.add(
+        E,
+        node(
+            hardware(),
+            [10, 0, 0, 3],
+            vec![shared],
+            empty_table(SampleRate::Hz96000, true),
+        ),
+    );
+    sim.register(D);
+    sim.register(E);
+    sim.advance(1_000);
+    assert_eq!(sim.master.resolve(ep(0x41)).unwrap().host, dev(D));
+    let ticket = sim.submit(route(ep(0x11), 0, ep(0x41), 0, 2)).unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+
+    let move_to_e = ClientRequest::SetActive {
+        endpoint: ep(0x41),
+        device: dev(E),
+    };
+    let grant_d = policy(ep(0x11), &[SinkGrant::Device(dev(D))]);
+    let ticket = sim.submit(ClientRequest::SetRoutePolicy(grant_d)).unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+    let ticket = sim.submit(move_to_e.clone()).unwrap();
+    assert_eq!(
+        sim.reply(ticket),
+        Some(Err(ErrorBody::from(ErrorCode::Denied)))
+    );
+    assert_eq!(sim.master.resolve(ep(0x41)).unwrap().host, dev(D));
+
+    let grant_sink = policy(ep(0x11), &[SinkGrant::Endpoint(ep(0x41))]);
+    let ticket = sim
+        .submit(ClientRequest::SetRoutePolicy(grant_sink))
+        .unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+    let ticket = sim.submit(move_to_e).unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+    assert_eq!(sim.master.resolve(ep(0x41)).unwrap().host, dev(E));
+    assert_eq!(sim.master.routes().len(), 2);
+}
+
+/// [ROUTE-81], [ROUTE-26], [DISC-21]: the policy is in every committed
+/// table, so a master that starts again takes it from the tables in its
+/// rebuild, and a device that registers later gets it too.
+#[test]
+fn route_policy_survives_a_master_restart() {
+    let mut sim = running();
+    let ticket = sim.submit(route(ep(0x11), 0, ep(0x21), 0, 4)).unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+    let grant_d = policy(ep(0x11), &[SinkGrant::Device(dev(D))]);
+    let ticket = sim
+        .submit(ClientRequest::SetRoutePolicy(grant_d.clone()))
+        .unwrap();
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    sim.advance(200);
+
+    sim.restart_master(Epoch(2));
+    sim.register(D);
+    sim.advance(2_500);
+    assert!(!sim.master.is_rebuilding());
+    assert_eq!(query_policy(&sim), grant_d);
+    assert_eq!(sim.master.routes().len(), 4);
+    let ticket = sim.submit(route(ep(0x11), 8, ep(0x12), 0, 1)).unwrap();
+    assert_eq!(
+        sim.reply(ticket),
+        Some(Err(ErrorBody::from(ErrorCode::Denied)))
+    );
+
+    sim.add(
+        E,
+        node(
+            hardware(),
+            [10, 0, 0, 3],
+            Vec::new(),
+            empty_table(SampleRate::Hz96000, true),
+        ),
+    );
+    sim.register(E);
+    sim.advance(1_000);
+    assert_eq!(sim.table(E).route_policy, grant_d);
 }

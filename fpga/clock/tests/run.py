@@ -89,6 +89,13 @@ def main() -> None:
                 raise RuntimeError(f"incomplete comparison {key}: {result[key]} != {manifest[key]}")
         reports.append(result)
         print(json.dumps(result, sort_keys=True), flush=True)
+    # The PS bridge and PPS (../ps, ../rtl/tunnel_clock_pps.sv) with the Rust
+    # board driver; that runner freezes its own sources.
+    run([sys.executable, str(ROOT / "fpga/clock/tests/cosim/run.py"), "--output", str(output / "cosim"),
+         "--jobs", str(args.jobs)], output / "cosim.log")
+    bridge = json.loads((output / "cosim/results.json").read_text())
+    if not bridge["pass"]:
+        raise RuntimeError("clock bridge co-simulation did not pass")
     for source, expected_sha in source_hashes.items():
         if hashlib.sha256((ROOT / source).read_bytes()).hexdigest() != expected_sha:
             raise RuntimeError(f"source changed during verification; rerun: {source}")
@@ -100,6 +107,7 @@ def main() -> None:
         "source_sha256": source_hashes,
         "fixtures_sha256": fixture_hashes,
         "simulations": reports,
+        "bridge_cosim": bridge,
         "phy_accuracy_qualified": False,
         "target_timing_qualified": False,
     }

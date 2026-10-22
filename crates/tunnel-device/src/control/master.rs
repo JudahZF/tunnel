@@ -40,8 +40,8 @@ const MAX_READ_RESTARTS: u8 = 4;
 /// ([ROUTE-03]).
 #[derive(Debug)]
 enum Waiting {
-    /// `RouteRequest`, `SetActive`, `SetRoles` or `SetSystemConfig`:
-    /// answered with `TxnReply` ([ROUTE-35]).
+    /// `RouteRequest`, `SetActive`, `SetRoles`, `SetSystemConfig` or
+    /// `SetRoutePolicy`: answered with `TxnReply` ([ROUTE-35]).
     Txn(InboundRequest),
     /// `AdoptRequest`, `ReleaseRequest` or `RunPreflight`: answered with Ack
     /// ([DISC-18], [DISC-34], [ROUTE-71]).
@@ -330,6 +330,9 @@ impl ControlDriver {
             Message::SetRoles(roles) => (ClientRequest::SetRoles(roles.clone()), txn),
             Message::SetSystemConfig(config) => {
                 (ClientRequest::SetSystemConfig(config.config), txn)
+            }
+            Message::SetRoutePolicy(set) => {
+                (ClientRequest::SetRoutePolicy(set.policy.clone()), txn)
             }
             Message::AdoptRequest(AdoptRequest { device, address }) => (
                 ClientRequest::Adopt {

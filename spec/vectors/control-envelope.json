@@ -1390,6 +1390,110 @@
       "expected": {
         "error": "unknown-type"
       }
+    },
+    {
+      "name": "roundtrip-set-route-policy",
+      "description": "SetRoutePolicy with two rules in source order: the source may reach the sink endpoint and the sinks of device 2; the second endpoint may reach the sinks of device 1 (ROUTE-76).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 95,
+        "body_hex": "a10082a300500192d4e07b1a7c3e8f000000000000010181500192d4e07b1a7c3e8f00000000000002028148020000fffe000002a200500192d4e07b1a7c3e8f00000000000002028148020000fffe000001",
+        "body_edn": "{0: [{0: h'0192d4e07b1a7c3e8f00000000000001', 1: [h'0192d4e07b1a7c3e8f00000000000002'], 2: [h'020000fffe000002']}, {0: h'0192d4e07b1a7c3e8f00000000000002', 2: [h'020000fffe000001']}]}"
+      },
+      "expected": {
+        "body_hex": "a10082a300500192d4e07b1a7c3e8f000000000000010181500192d4e07b1a7c3e8f00000000000002028148020000fffe000002a200500192d4e07b1a7c3e8f00000000000002028148020000fffe000001"
+      }
+    },
+    {
+      "name": "roundtrip-set-route-policy-no-rules",
+      "description": "SetRoutePolicy with an empty policy: every route is refused (ROUTE-76).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 95,
+        "body_hex": "a10080",
+        "body_edn": "{0: []}"
+      },
+      "expected": {
+        "body_hex": "a10080"
+      }
+    },
+    {
+      "name": "roundtrip-set-route-policy-null",
+      "description": "SetRoutePolicy with null: the system has no route policy, and every route is allowed (ROUTE-75).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 95,
+        "body_hex": "a100f6",
+        "body_edn": "{0: null}"
+      },
+      "expected": {
+        "body_hex": "a100f6"
+      }
+    },
+    {
+      "name": "roundtrip-route-policy-rules-out-of-order",
+      "description": "SetRoutePolicy whose rules are not in ascending source order: the body breaks the schema (ROUTE-77).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 95,
+        "body_hex": "a10082a200500192d4e07b1a7c3e8f00000000000002028148020000fffe000002a200500192d4e07b1a7c3e8f00000000000001028148020000fffe000002",
+        "body_edn": "{0: [{0: h'0192d4e07b1a7c3e8f00000000000002', 2: [h'020000fffe000002']}, {0: h'0192d4e07b1a7c3e8f00000000000001', 2: [h'020000fffe000002']}]}"
+      },
+      "expected": {
+        "error": "cbor"
+      }
+    },
+    {
+      "name": "roundtrip-route-policy-duplicate-grant",
+      "description": "SetRoutePolicy whose rule lists one sink endpoint twice (ROUTE-77).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 95,
+        "body_hex": "a10081a200500192d4e07b1a7c3e8f000000000000010182500192d4e07b1a7c3e8f00000000000002500192d4e07b1a7c3e8f00000000000002",
+        "body_edn": "{0: [{0: h'0192d4e07b1a7c3e8f00000000000001', 1: [h'0192d4e07b1a7c3e8f00000000000002', h'0192d4e07b1a7c3e8f00000000000002']}]}"
+      },
+      "expected": {
+        "error": "cbor"
+      }
+    },
+    {
+      "name": "roundtrip-route-policy-rule-without-grant",
+      "description": "SetRoutePolicy with a rule that has neither key 1 nor key 2 (ROUTE-77).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 95,
+        "body_hex": "a10081a100500192d4e07b1a7c3e8f00000000000001",
+        "body_edn": "{0: [{0: h'0192d4e07b1a7c3e8f00000000000001'}]}"
+      },
+      "expected": {
+        "error": "cbor"
+      }
+    },
+    {
+      "name": "roundtrip-query-route-policy",
+      "description": "Query of the route policy, kind 7 (ROUTE-69).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 101,
+        "body_hex": "a200000207",
+        "body_edn": "{0: 0, 2: 7}"
+      },
+      "expected": {
+        "body_hex": "a200000207"
+      }
+    },
+    {
+      "name": "roundtrip-error-denied",
+      "description": "Error DENIED, code 28: the route policy refuses a route (ROUTE-79).",
+      "op": "roundtrip",
+      "inputs": {
+        "message_type": 2,
+        "body_hex": "a100181c",
+        "body_edn": "{0: 28}"
+      },
+      "expected": {
+        "body_hex": "a100181c"
+      }
     }
   ]
 }
