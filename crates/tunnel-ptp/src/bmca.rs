@@ -1,15 +1,17 @@
 //! Foreign master records and the choice of the best foreign master
-//! (IEEE 1588 clauses 9.3.2.5 and 9.3.3), over valid Tunnel Announce
-//! messages only ([TIME-23]).
+//! (IEEE 1588 clauses 9.3.2.5 and 9.3.3), over the Announce messages that
+//! the profile counts: valid Tunnel Announce messages only ([TIME-23]), or
+//! in the open profile any Announce of the domain.
 
 use alloc::vec::Vec;
+use core::time::Duration;
 
-use tunnel_types::{ControlAddresses, DeviceId, Epoch, Instant, Path};
+use tunnel_types::{DeviceId, Instant, Path};
 
 use crate::dataset::ClockDataSet;
-use crate::message::PortIdentity;
-use crate::timing::{FOREIGN_MASTER_TIME_WINDOW, T_ANNOUNCE_RX};
-use crate::tlv::VerifiedAnnounce;
+use crate::message::{Header, PortIdentity};
+use crate::timing::{ANNOUNCE_RECEIPT_TIMEOUT, FOREIGN_MASTER_WINDOW_INTERVALS};
+use crate::tlv::TunnelTlv;
 
 /// Returns the port index of a path: 0 for path A, 1 for path B.
 pub(crate) const fn index(path: Path) -> usize {
@@ -28,6 +30,9 @@ struct PortRecord {
     /// the foreign master time window.
     previous: Option<Instant>,
     sequence_id: u16,
+    /// The sender's Announce interval: it scales `T_announce_rx` and the
+    /// foreign master time window.
+    interval: Duration,
 }
 
 impl PortRecord {
@@ -37,19 +42,31 @@ impl PortRecord {
     fn qualified(&self) -> bool {
         self.previous.is_some()
     }
+
+    /// Returns when the record ends: `T_announce_rx` after the last
+    /// Announce.
+    fn expiry(&self) -> Instant {
+        self.last
+            .saturating_add(self.interval.saturating_mul(ANNOUNCE_RECEIPT_TIMEOUT))
+    }
+
+    /// Returns when the qualifying Announce leaves the window.
+    fn previous_expiry(&self) -> Option<Instant> {
+        let window = self
+            .interval
+            .saturating_mul(FOREIGN_MASTER_WINDOW_INTERVALS);
+        self.previous
+            .map(|previous| previous.saturating_add(window))
+    }
 }
 
 /// One foreign master: one candidate, however many ports see it ([AB-18]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ForeignMaster {
-    /// The data set of its last valid Announce.
+    /// The data set of its last Announce.
     pub(crate) data: ClockDataSet,
-    /// The TLV epoch of its last valid Announce.
-    pub(crate) epoch: Epoch,
-    /// The established flag of its last valid Announce.
-    pub(crate) established: bool,
-    /// The control addresses of its last valid Announce.
-    pub(crate) control: ControlAddresses,
+    /// The Tunnel TLV of its last Announce; `None` in the open profile.
+    pub(crate) tlv: Option<TunnelTlv>,
     ports: [Option<PortRecord>; 2],
 }
 
@@ -82,33 +99,38 @@ impl ForeignMaster {
 pub(crate) struct ForeignMasters(Vec<ForeignMaster>);
 
 impl ForeignMasters {
-    /// Records a valid Tunnel Announce that arrived on `path` at `now`.
-    pub(crate) fn record(&mut self, now: Instant, path: Path, valid: &VerifiedAnnounce) {
-        let identity = valid.announce.grandmaster.identity;
+    /// Records an Announce that arrived on `path` at `now`, with the data
+    /// set `data` and the sender's Announce interval. A valid Tunnel
+    /// Announce brings its TLV.
+    pub(crate) fn record(
+        &mut self,
+        now: Instant,
+        path: Path,
+        header: &Header,
+        data: ClockDataSet,
+        tlv: Option<TunnelTlv>,
+        interval: Duration,
+    ) {
         let position = self
             .0
             .iter()
-            .position(|master| master.data.identity == identity);
+            .position(|master| master.data.identity == data.identity);
         let master = if let Some(position) = position {
             &mut self.0[position]
         } else {
             self.0.push(ForeignMaster {
-                data: valid.announce.grandmaster,
-                epoch: valid.tlv.epoch,
-                established: valid.tlv.established,
-                control: valid.tlv.control,
+                data,
+                tlv,
                 ports: [None; 2],
             });
             let last = self.0.len() - 1;
             &mut self.0[last]
         };
-        master.data = valid.announce.grandmaster;
-        master.epoch = valid.tlv.epoch;
-        master.established = valid.tlv.established;
-        master.control = valid.tlv.control;
+        master.data = data;
+        master.tlv = tlv;
 
-        let source = valid.header.source;
-        let sequence_id = valid.header.sequence_id;
+        let source = header.source;
+        let sequence_id = header.sequence_id;
         let port = &mut master.ports[index(path)];
         match port {
             // A copy of the last Announce is not a distinct message.
@@ -119,6 +141,7 @@ impl ForeignMasters {
                     last: now,
                     previous: Some(record.last),
                     sequence_id,
+                    interval,
                 };
             }
             _ => {
@@ -127,6 +150,7 @@ impl ForeignMasters {
                     last: now,
                     previous: None,
                     sequence_id,
+                    interval,
                 });
             }
         }
@@ -138,13 +162,11 @@ impl ForeignMasters {
     pub(crate) fn prune(&mut self, now: Instant) {
         for master in &mut self.0 {
             for port in &mut master.ports {
-                if port.is_some_and(|record| now >= record.last.saturating_add(T_ANNOUNCE_RX)) {
+                if port.is_some_and(|record| now >= record.expiry()) {
                     *port = None;
                 }
                 if let Some(record) = port
-                    && record.previous.is_some_and(|previous| {
-                        now >= previous.saturating_add(FOREIGN_MASTER_TIME_WINDOW)
-                    })
+                    && record.previous_expiry().is_some_and(|expiry| now >= expiry)
                 {
                     record.previous = None;
                 }
@@ -187,14 +209,7 @@ impl ForeignMasters {
         self.0
             .iter()
             .flat_map(|master| master.ports.iter().flatten())
-            .flat_map(|record| {
-                [
-                    Some(record.last.saturating_add(T_ANNOUNCE_RX)),
-                    record
-                        .previous
-                        .map(|previous| previous.saturating_add(FOREIGN_MASTER_TIME_WINDOW)),
-                ]
-            })
+            .flat_map(|record| [Some(record.expiry()), record.previous_expiry()])
             .flatten()
             .min()
     }

@@ -1,12 +1,13 @@
 # Tunnel
 
-Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system.
+Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system. The spec also defines DMX flows (for Photon), ST 2110-22 video streams (for Wavefront) and 256×256 host profiles under the same control plane; the library does not implement them yet ([plan](plans/2026-10-19-tunnel-v0-dmx-video-256.html)).
 
 Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests. A [one-flow FPGA media test target](fpga/README.md) now implements payload RX, scheduled samples and TX, with injected time and a PS-controlled AXI test interface; board and Ethernet/PTP qualification remain open. The PC path has run only on Linux. The Linux sound card (a PipeWire driver) passes isolated release checks up to 128 channels at 48/96 kHz, with WirePlumber policy, plus a five-minute bit-exact stream. Later soak and short-matrix reruns exposed intermittent capture gaps and graph discontinuities. The host was also running unrelated builds during the later matrix reruns; the cause is not isolated. Repeatable qualification under load remains open. A full desktop/DAW session, an eight-hour recording and physical-network timing remain unverified.
 
 | Document | Contents |
 | --- | --- |
 | [Plan](plans/2026-10-02-tunnel-v0-protocol-plan.html) | Targets, the design review of 2 October 2026, phases |
+| [DMX, video and 256×256 plan](plans/2026-10-19-tunnel-v0-dmx-video-256.html) | Decisions of 19 October 2026: DMX and video under the Tunnel control plane, per-system queues, link admission, 256×256 mode. Research in [docs/research](docs/research/) |
 | [Specification](spec/README.md) | Normative v0 spec: wire format, timing, A/B, control, routing, discovery, product channel, network, device profiles, conformance, CDDL, test vectors |
 | [Architecture](docs/architecture.md) | Design of the Rust library and host runtime |
 

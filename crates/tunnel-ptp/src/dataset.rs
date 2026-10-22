@@ -63,7 +63,8 @@ impl ClockQuality {
 /// sender and receiver port) never decide in the Tunnel profile: every valid
 /// Tunnel Announce has stepsRemoved 0 and comes from the grandmaster itself
 /// ([TIME-22] check 6), and one grandmaster seen on two ports is one
-/// candidate ([AB-18]).
+/// candidate ([AB-18]). The open profile also keeps one candidate per
+/// grandmaster: on a working network one port relays it to a segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClockDataSet {
     /// grandmasterPriority1: the role (02 section 5).
