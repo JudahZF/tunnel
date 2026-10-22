@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 use serde_json::json;
 use tunnel_ptp::{
-    ClockAction, ClockConfig, ClockMachine, FrequencyAdjust, Output, Received, StoredClock,
-    Transmit,
+    ClockAction, ClockConfig, ClockMachine, FrequencyAdjust, Output, Profile, Received,
+    StoredClock, Transmit,
 };
 use tunnel_types::{
     ClockRole, ClockState, ControlAddresses, DeviceId, Epoch, Instant, LatencyClass, Path,
@@ -24,15 +24,17 @@ const BASE: i128 = 1_790_000_000 * SECOND as i128;
 fn config(id: u8, master_capable: bool) -> ClockConfig {
     ClockConfig {
         device_id: DeviceId([2, 0, 0, 255, 254, 0, 0, id]),
-        system_id: SystemId([0x3b; 16]),
-        key: SystemKey::from_bytes([0x42; 32]),
+        profile: Profile::Tunnel {
+            system_id: SystemId([0x3b; 16]),
+            key: SystemKey::from_bytes([0x42; 32]),
+            master_capable,
+            control: ControlAddresses {
+                a: SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, id), 5141),
+                b: None,
+            },
+        },
         domain: 84,
         latency_class: LatencyClass::Hardware,
-        master_capable,
-        control: ControlAddresses {
-            a: SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, id), 5141),
-            b: None,
-        },
         transparent_clocks: true,
         utc_offset: Some(37),
         seed: u64::from(id),

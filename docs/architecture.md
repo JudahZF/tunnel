@@ -42,7 +42,7 @@ on.
 | tunnel-os | lib, std | The OS calls that std and socket2 do not wrap: Don't Fragment ([WIRE-01]), and on Windows the high-resolution waitable timer and MMCSS "Pro Audio" ([PROF-35]). One of two crates outside `unsafe_code = forbid`; each `unsafe` block states why it is sound. |
 | tunnel-device | lib, std | The control driver (device agent and master runtime), device assembly, `Device`, `Client`, `SimSystem`, mDNS discovery. |
 | tunnel-pipewire | lib, std, Linux only | The Linux sound card (09 section 5.5): two PipeWire nodes that a pacing thread drives on Tunnel media time (section 14). The other crate outside `unsafe_code = forbid`, for the PipeWire driver calls that the safe bindings lack. |
-| tunnel-cli | bin `tunnel` | Run a host device; create a system; identify, discover, adopt, release, route, set-active, handover, backup, list, telemetry, system-config, preflight. |
+| tunnel-cli | bin `tunnel` | Run a host device; create a system; identify, discover, adopt, release, route, set-active, handover, backup, list, telemetry, system-config, route-policy, preflight. |
 | tunnel-conformance | lib + bin `tunnel-vectors` | The test vector generator (`spec/vectors/README.md`) and its tests. |
 
 The core crates are sans-IO: each state machine takes events with the
@@ -510,6 +510,21 @@ requests, and responses that match a `CreateSystem` of this node.
   `mapping.mono_at(m, rate)`. The control driver wakes at least every
   50 ms while it waits for a media time, because the mapping can change
   before it.
+- Hardware class (`PtpSetup::time = TimeBase::Hardware`, `ptp::hardware`):
+  the machine's event timestamps come only from the PL MAC, through the
+  table that `mac::bridge` fills (RX by path and PTP fields, TX polled for
+  each sent Sync and `Delay_Req`); general messages get no timestamp. Each
+  clock action also goes to the fabric clock (`FabricClock`: SEED, STEP,
+  FREQUENCY, STATE; on the board `ptp::fabric::BridgeClock` through the
+  register bridge `fpga/clock/ps/tunnel_clock_axi.sv`); the fabric clock
+  and the software mirror are seeded from the RTC with validity false when
+  a machine starts, so that a follower can acquire. Holdover without
+  validity goes to the fabric clock as acquiring (the RTL requires
+  validity in holdover).
+  Timestamps of another fabric timeline, missing and late ones are counted
+  in `mac::timestamps::TableCounts`, never replaced by software times.
+  The `PtpClockWriter` still gets every action and gives the other drivers
+  `valid` and an approximate PTP time on the CPU oscillator.
 
 ---
 
@@ -517,8 +532,10 @@ requests, and responses that match a `CreateSystem` of this node.
 
 ### 6.1 Assembly (`assembly.rs`)
 
-`assemble<R: Runtime>(rt, config, store, discovery, app)` builds one device
-for `Device::start` and `SimSystem`:
+`assemble<R: Runtime>(rt, config, store, discovery, app, class)` builds
+one device for `Device::start`, `Device::start_hardware` and `SimSystem`.
+`class` is `Class::Host(Option<PacketBackend>)` or
+`Class::Hardware(HardwareParts)` (`hardware.rs`):
 
 1. The device ID: `config.device_id`, else the stored `DeviceId`, else a
    random one that is stored once ([DISC-08]).
@@ -533,6 +550,32 @@ for `Device::start` and `SimSystem`:
    cell.
 
 Every bind error (`NetError::Bind`) stops the start ([PROF-29]).
+
+The hardware class (09 section 5.1) changes three things:
+
+- The PTP driver gets `TimeBase::Hardware`: the MAC timestamp table and
+  the board clock driver.
+- The media driver's packet backend is the PL engine
+  (`tunnel_host::pl::backend`): it owns every RX and TX flow
+  (`keeps_ownership`, `sends_tx`), Stage refuses (`BUSY`) a table that the
+  engine cannot run (`pl::plan`), and Commit programs the engine through
+  the media control block with T as the activation. The CPU media driver
+  still runs the transactions, the swap at T and the multicast joins, and
+  presents and sends nothing.
+- On the board, `Device::start_hardware` opens the PL blocks by UIO name
+  (`tunnel_host::board`, contract in `fpga/board/README.md`) and runs
+  `board::MacService` (TAP bridge, timestamp matching, DP83867 bring-up of
+  both ports) in its own thread. In `SimSystem::add_hardware_device` the
+  same drivers run on models: `ptp::fabric::model` (the clock bridge's
+  registers on a linear clock), `mac::model` (MAC timestamps at the PTP
+  driver's net) and `pl::model` (the engine's registers, and its media
+  lane, presentation and sends at the media driver's net on the fabric
+  clock).
+
+`DeviceConfig::hardware(name, interfaces, shape, endpoints)` declares only
+what the PL build runs: its rate and packet time, one TX and one RX flow,
+no A/B, one destination; the endpoints' sink and source channels are the
+engine's channels in order.
 
 ### 6.2 The control driver (`control/`)
 
@@ -600,6 +643,7 @@ The master is sans-IO. The control driver calls its methods with
 ```rust
 pub enum ClientRequest {
     Route(Vec<RouteOp>), SetActive { endpoint, device }, SetRoles(RoleChanges), SetSystemConfig(SystemConfig),
+    SetRoutePolicy(RoutePolicy),
     Adopt { device: DeviceId, address: SocketAddrV4 }, Release(DeviceId), RunPreflight(Option<Vec<DeviceId>>),
 }
 pub enum MasterAction {
@@ -627,7 +671,11 @@ cleanup, the end of the preflight test flows, endpoint maintenance, then
 the next queued request.
 
 - `Route`, `SetActive`, `SetRoles`, `SetSystemConfig`: one transaction;
-  `Reply` with `TxnReply` at commit.
+  `Reply` with `TxnReply` at commit. `Route` and `SetActive` are checked
+  against the route policy first (`DENIED`, [ROUTE-75] to [ROUTE-78]).
+- `SetRoutePolicy` ([ROUTE-82]): one transaction writes the policy to
+  every device (`device-table` key 6) and removes the routes that the new
+  policy refuses, at one commit time.
 - `Adopt`: the master gives `MasterAction::Adopt` and holds the queue. The
   control driver runs `tunnel_control::MasterAdoption` (Identify,
   `AdoptOffer`, `AdoptKey`, `AdoptDone`) and reports the end with
@@ -788,7 +836,10 @@ Per device, `ThreadRuntime` runs:
   (`park_timeout` there rounds up to the 15.6 ms system tick) and spins
   the last 500 µs; without that timer (before Windows 10 1803) it spins.
 - `Device::shutdown` and `ThreadRuntime` drop set stop flags, wake every
-  thread and join.
+  thread and join. UDP socket readers are the exception: they are detached,
+  so each socket stays bound until its reader sees the stop, up to the
+  200 ms read timeout (a batched reader: its next grid tick). A device that
+  restarts on the same ports must retry the bind.
 
 ---
 
@@ -899,7 +950,8 @@ encrypted in place in a buffer that never grows.
 `create-system`, `identify`, `discover` (mDNS), `adopt`, `release`,
 `route add|remove`, `set-active`, `handover`, `backup <device>|--clear`,
 `list system|devices|endpoints|routes|flows`, `telemetry`,
-`system-config get|set` (read, change, write), `preflight run|show`.
+`system-config get|set` (read, change, write), `route-policy show|set|clear`,
+`preflight run|show`.
 `master.rs` holds the client sessions, `run.rs` the host device,
 `report.rs` the text tables and the `--json` output (one JSON object per
 line), `parse.rs` the value parsers. Master requests take `--state-dir`
@@ -1083,6 +1135,19 @@ use Simplified Technical English.
   symmetric jitter the host follower stays within about −93 to +28 µs of
   the master (`host_follower_holds_bound_a_under_heavy_jitter`). The
   example filter of 02 section 7.2 does not say how to filter the delay.
+- Hardware class: the board path (`Device::start_hardware`,
+  `tunnel_host::board`) has not run on hardware; the media control block
+  is a register contract with a model, not RTL. The first PL engine has
+  one flow ID for receive and send and compile-time packet time, channels
+  and latency, so a hardware-class device runs one RX or one TX flow (or
+  both of one flow ID) of exactly that shape, and refuses other tables at
+  Stage. A Qubit 2 build with packet time 3 therefore does not yet meet
+  [PROF-03] (packet time 12) or [PROF-04] (any channel count), and cannot
+  run a host-class flow (packet time 12, 144 samples). The CPU media
+  driver still runs its cycle (one wake per 32 cycles) and builds no
+  packets. The software mirror drifts from the fabric clock by the CPU/PL
+  oscillator difference; drivers that need exact time on Qubit 2 must read
+  the fabric clock.
 - Receive DSCP (PF-6) and kernel timestamps need `recvmsg` control
   messages: `UdpNet` gives `dscp: None` and reader-thread timestamps.
   `SimNet` gives the DSCP.

@@ -6,12 +6,12 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Device, clock_config, host_clock, stored};
+use common::{Device, clock_config, host_clock, stored, tunnel_profile};
 use tunnel_host::net::sim::Impairment;
 use tunnel_host::ptp::messages::{PtpCommand, PtpEvent};
 use tunnel_host::records::{self, AcceptedEpoch};
 use tunnel_host::runtime::sim::Scheduler;
-use tunnel_ptp::Authority;
+use tunnel_ptp::{Authority, ClockConfig};
 use tunnel_types::{ClockRole, ClockState, Epoch, Path};
 
 /// Host-class bound A ([TIME-32]).
@@ -113,8 +113,10 @@ fn master_change_keeps_the_timescale() {
         config: clock_config(2),
         stored: stored(ClockRole::PRIORITY1_BACKUP),
     });
-    let mut not_capable = clock_config(3);
-    not_capable.master_capable = false;
+    let not_capable = ClockConfig {
+        profile: tunnel_profile(3, false),
+        ..clock_config(3)
+    };
     follower.command(PtpCommand::Start {
         config: not_capable,
         stored: stored(ClockRole::PRIORITY1_NOT_MASTER_CAPABLE),

@@ -12,6 +12,7 @@ use crate::common::{FlowRx, FlowTx};
 use crate::config::SystemConfig;
 use crate::constants::MAX_CHUNK_DATA;
 use crate::id::{EndpointId, Epoch, FlowId, TxnId};
+use crate::policy::RoutePolicy;
 
 /// The (epoch, txn) of the last commit applied to a device table. CDDL
 /// `table-version`: `[epoch, txn]`.
@@ -78,6 +79,10 @@ pub struct DeviceTable {
     /// Key 5: per-system settings.
     #[n(5)]
     pub system_config: SystemConfig,
+    /// Key 6: the route policy. Absent for [`RoutePolicy::Open`]
+    /// ([ROUTE-81]).
+    #[cbor(n(6), default, skip_if = "RoutePolicy::is_open")]
+    pub route_policy: RoutePolicy,
 }
 
 /// One staged change. CDDL `change`: an array whose first element is the
@@ -111,11 +116,14 @@ pub enum Change {
     /// `[6, system-config]`: replace the system configuration.
     #[n(6)]
     SetSystemConfig(#[n(0)] SystemConfig),
+    /// `[7, route-policy / null]`: replace the route policy ([ROUTE-81]).
+    #[n(7)]
+    SetRoutePolicy(#[n(0)] RoutePolicy),
 }
 
 impl Change {
     /// The change kinds of the CDDL `change` choices.
-    const KINDS: core::ops::RangeInclusive<u64> = 0..=6;
+    const KINDS: core::ops::RangeInclusive<u64> = 0..=7;
 }
 
 /// One element of `stage-changes`: a [`Change`] whose kind is checked
@@ -139,7 +147,7 @@ impl<'b, C> Decode<'b, C> for KnownChange {
 /// `[+ change]`.
 ///
 /// [ROUTE-47] gives the order: endpoint active changes, removes, puts, clock
-/// role, system config. Decoding rejects an empty list.
+/// role, system config, route policy. Decoding rejects an empty list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StageChanges(pub Vec<Change>);
 
@@ -221,11 +229,11 @@ mod tests {
         );
         assert_eq!(cbor::encode(&changes), expected);
         assert_eq!(cbor::decode(&expected), Ok(changes));
-        // Change kind 7 has no `change` choice: it breaks the schema. A
+        // Change kind 8 has no `change` choice: it breaks the schema. A
         // known kind with an unknown packet time inside is an unknown enum
         // value. An empty list breaks `[+ change]`.
         assert_eq!(
-            cbor::decode::<StageChanges>(&bytes("81 82 07 00")),
+            cbor::decode::<StageChanges>(&bytes("81 82 08 00")),
             Err(CborError::Malformed)
         );
         let mut rx = cbor::encode(&StageChanges(vec![Change::PutRx(FlowRx {
@@ -264,12 +272,26 @@ mod tests {
                 priority2: 128,
             },
             system_config: SystemConfig::defaults(SampleRate::Hz48000),
+            route_policy: RoutePolicy::Open,
         };
         let expected = bytes(
             "a6 00 82 00 00 01 80 02 80 03 80 04 82 18 80 18 80 \
              05 a7 0008 011848 0282 44ef540000 10 03182e 041822 0500 0601",
         );
         assert_eq!(cbor::encode(&table), expected);
-        assert_eq!(cbor::decode(&expected), Ok(table));
+        assert_eq!(cbor::decode(&expected), Ok(table.clone()));
+
+        // ROUTE-81: a policy is key 6, and `[7, null]` removes it.
+        let with_policy = DeviceTable {
+            route_policy: RoutePolicy::Rules(crate::PolicyRules::new()),
+            ..table
+        };
+        let mut encoded = expected.clone();
+        encoded[0] = 0xa7;
+        encoded.extend([0x06, 0x80]);
+        assert_eq!(cbor::encode(&with_policy), encoded);
+        assert_eq!(cbor::decode(&encoded), Ok(with_policy));
+        let clear = StageChanges(vec![Change::SetRoutePolicy(RoutePolicy::Open)]);
+        assert_eq!(cbor::encode(&clear), bytes("81 82 07 f6"));
     }
 }

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use tunnel_control::{
     AdoptRequest, CreateSystem, IdentifyReply, Message, ReleaseRequest, ResolveEndpoint,
-    RouteRequest, RunPreflight, SetActive, SetSystemConfig,
+    RouteRequest, RunPreflight, SetActive, SetRoutePolicy, SetSystemConfig,
 };
 use tunnel_host::driver::DriverClass;
 use tunnel_host::net::NetError;
@@ -21,8 +21,8 @@ use tunnel_host::store::{FileStore, Store, StoreError, StoreKey};
 use tunnel_routing::master::QueryValue;
 use tunnel_types::cbor::{self, CborError};
 use tunnel_types::{
-    DeviceId, EndpointId, ErrorBody, QueryKind, ResolveReply, RoleChanges, RouteOp, SampleRate,
-    SystemConfig, SystemId, SystemKey, TxnReply,
+    DeviceId, EndpointId, ErrorBody, QueryKind, ResolveReply, RoleChanges, RouteOp, RoutePolicy,
+    SampleRate, SystemConfig, SystemId, SystemKey, TxnReply,
 };
 
 use self::driver::{Answer, Call, ClientDriver, Request, Target};
@@ -336,8 +336,16 @@ impl Client {
         self.ask_txn(Message::SetSystemConfig(SetSystemConfig { config }))
     }
 
+    /// `SetRoutePolicy`: replace the route policy, or remove it with
+    /// [`RoutePolicy::Open`] ([ROUTE-82]). Routes that the new policy
+    /// refuses go in the same transaction.
+    pub fn set_route_policy(&self, policy: RoutePolicy) -> Pending<TxnReply> {
+        self.ask_txn(Message::SetRoutePolicy(SetRoutePolicy { policy }))
+    }
+
     /// `Query`, as a whole chunked read ([ROUTE-69], [ROUTE-70]). Kind
-    /// telemetry gives every device's last Status.
+    /// telemetry gives every device's last Status; kind route policy gives
+    /// [`QueryValue::RoutePolicy`].
     pub fn query(&self, kind: QueryKind, device: Option<DeviceId>) -> Pending<QueryValue> {
         self.ask(
             Target::Master,
@@ -378,6 +386,7 @@ fn decode_query(kind: QueryKind, value: &[u8]) -> Result<QueryValue, CborError> 
         QueryKind::Flows => QueryValue::Flows(cbor::decode(value)?),
         QueryKind::Telemetry => QueryValue::Telemetry(cbor::decode(value)?),
         QueryKind::Preflight => QueryValue::Preflight(cbor::decode(value)?),
+        QueryKind::RoutePolicy => QueryValue::RoutePolicy(cbor::decode(value)?),
     })
 }
 
@@ -424,6 +433,10 @@ mod tests {
                     state: PreflightState::Done,
                     results: Vec::new(),
                 }),
+            ),
+            (
+                QueryKind::RoutePolicy,
+                QueryValue::RoutePolicy(RoutePolicy::Open),
             ),
         ];
         for (kind, value) in values {

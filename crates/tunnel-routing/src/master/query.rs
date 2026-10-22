@@ -9,7 +9,7 @@ use tunnel_types::constants::{MEDIA_PORT, PRODUCT_PORT};
 use tunnel_types::{
     Capabilities, ClockRole, DeviceAddresses, DeviceId, DeviceRecord, DeviceState, EndpointId,
     EndpointRecord, ErrorBody, ErrorCode, FlowRecord, Interface, LatencyClass, PreflightRecord,
-    QueryKind, ResolveReply, Route, SystemRecord, TableVersion, TelemetryRecord,
+    QueryKind, ResolveReply, Route, RoutePolicy, SystemRecord, TableVersion, TelemetryRecord,
 };
 
 use super::{AdoptedDevice, Master};
@@ -32,6 +32,8 @@ pub enum QueryValue {
     Telemetry(Vec<TelemetryRecord>),
     /// `query-result-preflight`.
     Preflight(PreflightRecord),
+    /// `query-result-route-policy`: null for [`RoutePolicy::Open`].
+    RoutePolicy(RoutePolicy),
 }
 
 impl QueryValue {
@@ -46,6 +48,7 @@ impl QueryValue {
             Self::Flows(value) => cbor::encode(value),
             Self::Telemetry(value) => cbor::encode(value),
             Self::Preflight(value) => cbor::encode(value),
+            Self::RoutePolicy(value) => cbor::encode(value),
         }
     }
 }
@@ -155,6 +158,7 @@ impl Master {
                     .collect(),
             ),
             QueryKind::Preflight => QueryValue::Preflight(self.preflight.record()),
+            QueryKind::RoutePolicy => QueryValue::RoutePolicy(self.route_policy.clone()),
         })
     }
 
@@ -200,6 +204,7 @@ impl Master {
             QueryKind::Flows => r.flows,
             QueryKind::Telemetry => r.telemetry,
             QueryKind::Preflight => r.preflight,
+            QueryKind::RoutePolicy => r.route_policy,
         }
     }
 

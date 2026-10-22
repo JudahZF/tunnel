@@ -50,10 +50,12 @@ pub mod config;
 pub mod control;
 pub mod device;
 pub mod discovery;
+pub mod hardware;
 pub mod sim;
 
 pub use client::{Client, ClientConfig, ClientError, ClientIdentity, Credentials, Pending};
 pub use config::DeviceConfig;
+pub use hardware::{SimHardware, SimPl};
 pub use device::{Adoption, Device, DeviceError, DeviceStatus};
 pub use discovery::{
     Discovery, DiscoveryError, DiscoveryEvent, MdnsDiscovery, ServiceInstance, SimDiscovery,

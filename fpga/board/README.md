@@ -185,3 +185,82 @@ UIO resource and names, bitstream/build/deployment method, and timing budget.
 Then run routed implementation, timing checks and physical UIO tests. MAC/PHY,
 PTP/time discipline, production control, DMA and real-time throughput remain
 separate targets. Passing this logic test does not qualify an Ethernet endpoint.
+
+## Hardware-class PS contract (Qubit 2)
+
+The hardware-class device (`crates/tunnel-device/src/hardware.rs`,
+`Device::start_hardware`) opens the PL by UIO name
+(`crates/tunnel-host/src/board.rs`). Each name is a `generic-uio`
+device-tree node; each map is page-aligned (sysfs offset 0) and at least
+4 KiB. The driver checks every block's signature and ABI major before its
+first write, never uses `/dev/mem`, and only writes what the block accepts
+in its state (UIO cannot report SLVERR). All blocks are AXI4-Lite on the
+125 MHz `clk` of the MACs and the clock.
+
+| UIO name | map0 | map1 | Interrupt | Contract |
+| --- | --- | --- | --- | --- |
+| `tunnel-mac-a` | `tunnel_mac` | `tunnel_mac_frame_port` | the frame port's `irq` (level) | `../mac/INTERFACE.md`, `../mac/README.md` "PS side" |
+| `tunnel-mac-b` | `tunnel_mac` | `tunnel_mac_frame_port` | the frame port's `irq` | same; optional (path B TAP not configured) |
+| `tunnel-mdio` | `tunnel_mdio` | — | none | `../mdio/README.md` |
+| `tunnel-clock` | `tunnel_clock_axi` ("TCK1", caps `0xb`) | — | none | `../clock/README.md` "PS register interface" |
+| `tunnel-media` | media control ("TMC1", below) | — | none | this section |
+
+The process maps `tunnel-media` map0 twice: the control thread programs it
+and the network thread reads its counters. TAP interfaces `tunnel-a` and
+`tunnel-b` are created by the system for the service user; the system sets
+their MAC and IPv4 address, and the media control block gets path A's.
+
+### Media control block ABI 1.0 ("TMC1")
+
+The PS control of the PL media path of one flow: the MAC media lane,
+`tunnel_net_rx`, `tunnel_media_engine` and `tunnel_net_tx`
+(`../INTERFACE.md`, `../net/README.md`, `../net_tx/README.md`). The fields
+are those modules' configuration ports; an apply command transfers them
+with one `cfg_valid`/`cfg_ready` handshake, and the status bit stays set
+until it completes. 32-bit little-endian words, aligned, `WSTRB=0xf`.
+Undefined offsets, writes to read-only offsets, an apply while that block
+is pending and a settings write while its apply is pending return SLVERR.
+
+| Offset | Access | Field |
+| --- | --- | --- |
+| 0x000 / 0x004 | R | Signature `0x544d4331` ("TMC1") / ABI `0x00010000` |
+| 0x008 | R | Shape: `[15:0]` channels C, `[23:16]` packet samples N |
+| 0x00c / 0x010 / 0x014 | R | Latency samples L / rate Hz / fixed internal time D in ns (PROF-12) |
+| 0x018 | R | Status: 0/1/2 RX/TX/flow apply pending, 3/4/5 RX/TX/flow apply refused (sticky until the next apply of that block), 6 a flow is armed, 7 PTP time valid |
+| 0x01c | RW | Control: bit 0 RX enable (media lane, presentation at the sample edges), bit 1 TX enable (source frames, `tunnel_net_tx`). Reset 0 |
+| 0x020 | W | Command: 1 reset the engine (flow, buffers, counters; applied settings stay), 2 apply RX, 3 apply TX, 4 apply flow |
+| 0x040 / 0x044 | RW | RX local MAC `[31:0]` / `[47:32]` |
+| 0x048 / 0x04c | RW | RX local IPv4 / media UDP port (also the MAC's `media_port`) |
+| 0x050 | RW | RX flags: 0 unicast, 1 multicast, 2 untagged, 3 tagged; `[27:16]` VLAN ID |
+| 0x054 | RW | RX multicast group |
+| 0x060 / 0x064 | RW | TX source MAC `[31:0]` / `[47:32]` |
+| 0x068 / 0x06c | RW | TX destination MAC `[31:0]` / `[47:32]` |
+| 0x070 / 0x074 | RW | TX source / destination IPv4 |
+| 0x078 | RW | TX ports: `[31:16]` destination, `[15:0]` source |
+| 0x07c | RW | TX flags: `[5:0]` DSCP, 8 multicast, 9 resolved, 10 UDP checksum zero, 11 tagged; `[31:16]` VLAN TCI |
+| 0x080 | RW | TX epoch (opaque, `cfg_epoch`) |
+| 0x090 / 0x094 | RW | Flow ID (nonzero) / generation `[15:0]` |
+| 0x098 / 0x09c | RW | Activation media time `[31:0]` / `[63:32]`, a multiple of 24 |
+| 0x100..0x12c | R | Counters (32-bit, wrap): received, duplicate, late, lost, invalid, unknown flow, wrong generation, path mismatch, TX sent, TX errors, frames presented with missing samples, source frames |
+
+Apply flow follows the engine: the first flow arms at its activation; the
+same flow ID with a new generation switches at its activation; another
+flow ID is refused until a reset. The PS sequence for a committed table
+(`crates/tunnel-host/src/pl`): apply changed RX and TX settings, then
+reset (only for a new flow ID) and apply the flow with T as its
+activation, then set the control bits. The PS refuses at Stage every table
+that the engine cannot run: more than one TX or RX half, a TX and an RX
+half with different flow IDs (the engine has one), another rate, packet
+time, latency or channel count, channels not in the engine's order, more
+than one destination or a path B copy, and an unresolved unicast
+destination MAC.
+
+Clock wiring that the PS contract assumes: the media path's `now_ns`,
+`time_valid`, `clock_step` and sample edges come from `tunnel-clock`'s
+live outputs; `timestamp_flush` goes to both MACs' `ptp_flush`; the
+`pps` output goes to a test pin for `../mac/CALIBRATION.md`.
+
+Status: the clock bridge is RTL in `../clock/ps` with a co-simulation; the
+media control block is a register contract with a Rust driver and a
+model (`crates/tunnel-host/src/pl/model.rs`), not RTL in this repository.
+Nothing here has run on a board.

@@ -54,6 +54,8 @@ Related documents:
 | Video DSCP | 26 (AF31) | 0 to 63, not the PTP DSCP. It MAY equal the media DSCP (section 4.1). | `system-config` key 9. Senders omit the key when it equals the default. | [01-wire-format.md](01-wire-format.md) (video packets); section 4.1 |
 | Declared latency, video | 3200 samples at 96 kHz, 1600 at 48 kHz (33.3 ms) | 1 sample to 100 ms (9600 samples at 96 kHz, 4800 at 48 kHz), the range that every video receiver buffers ([09-device-profiles.md](09-device-profiles.md) section 2.2) | `system-config` key 10. Senders omit the key when it equals the default for the system rate. | [02-timing.md](02-timing.md) (video presentation); [05-authority-and-routing.md](05-authority-and-routing.md), flow building |
 
+The route policy ([05-authority-and-routing.md](05-authority-and-routing.md) section 8.6) is per-system state too, but it is not a network setting and not in `system-config`. It is in `device-table` key 6, and a client changes it with SetRoutePolicy (ROUTE-82). It persists and moves to a new master in the same way as `system-config` (ROUTE-81, ROUTE-26).
+
 **[NET-04]** Every device MUST use the `system-config` values of its committed table. A new value takes effect at the commit time T of its transaction ([05-authority-and-routing.md](05-authority-and-routing.md), ROUTE-53). The PTP domain never changes.
 
 ## 4. Switch and network requirements

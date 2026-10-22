@@ -1,6 +1,6 @@
 # 05 Authority and routing
 
-This document defines the master role, the epoch, election, handover, master loss, rebuild, flow building for every essence (audio, DMX and video), link admission, the staged commit, endpoint relocation, persistence, Status telemetry and client requests. Message layouts are in [04-control-protocol.md](04-control-protocol.md) and [cddl/control.cddl](cddl/control.cddl). PTP details (BMCA, Announce, the Tunnel TLV, listen before claim, lock, and the clock state machine that decides when a device takes the master role) are in [02-timing.md](02-timing.md). Terms are as defined in [README.md](README.md).
+This document defines the master role, the epoch, election, handover, master loss, rebuild, flow building for every essence (audio, DMX and video), the route policy, link admission, the staged commit, endpoint relocation, persistence, Status telemetry and client requests. Message layouts are in [04-control-protocol.md](04-control-protocol.md) and [cddl/control.cddl](cddl/control.cddl). PTP details (BMCA, Announce, the Tunnel TLV, listen before claim, lock, and the clock state machine that decides when a device takes the master role) are in [02-timing.md](02-timing.md). Terms are as defined in [README.md](README.md).
 
 ## 1. Roles
 
@@ -15,7 +15,7 @@ This document defines the master role, the epoch, election, handover, master los
 
 **[ROUTE-02]** Only a device whose capabilities declare master-capable (`capabilities` key 1) MAY become master or backup master.
 
-**[ROUTE-03]** The master MUST process client requests that change state (RouteRequest, SetActive, SetRoles, SetSystemConfig, AdoptRequest, ReleaseRequest, RunPreflight) one at a time, in arrival order. It MUST queue at least 16 such requests. When the queue is full, it MUST reply `BUSY`.
+**[ROUTE-03]** The master MUST process client requests that change state (RouteRequest, SetActive, SetRoles, SetSystemConfig, SetRoutePolicy, AdoptRequest, ReleaseRequest, RunPreflight) one at a time, in arrival order. It MUST queue at least 16 such requests. When the queue is full, it MUST reply `BUSY`.
 
 **[ROUTE-04]** A device MUST change its committed table only by a Commit from the current master (section 9), by Release ([06-discovery-and-adoption.md](06-discovery-and-adoption.md)), or by restore after a power cycle (section 7). Exception: the clock state machine also changes priority1 in the clock role ([02-timing.md](02-timing.md) TIME-18). This does not change the table version.
 
@@ -144,9 +144,9 @@ A rebuild makes the master's full table from the devices' committed tables. The 
 1. **Collect.** For a rebuild window of 2 s, accept Register from devices. For each registered device, read its endpoint list (ReadEndpoints) and its table (ReadTable). Reads to different devices MAY run in parallel.
 2. **Pair.** Pair flow halves (ROUTE-25). A half whose other side would be on a device that has not registered is pending (ROUTE-23). Other halves that do not pair are orphans.
 3. **Resolve conflicts** (rules below).
-4. **Derive routes.** For each paired RX half `r` on device D, with TX half `t`: for each `[pos, sink]` in `r.map`, add route `t.channels[pos] → sink`.
+4. **Derive routes.** For each paired RX half `r` on device D, with TX half `t`: for each `[pos, sink]` in `r.map`, add route `t.channels[pos] → sink`. Then remove each route that the kept route policy refuses (ROUTE-26, ROUTE-79).
 5. **Build.** Run flow building (section 8) on the route set. The paired, kept flows are the current flows for the diff.
-6. **Commit.** Run one transaction with the diff, plus every orphan removal and every clock-role and system-config correction. Pending halves and pending destinations stay unchanged (ROUTE-23). If the diff is empty, do not run a transaction.
+6. **Commit.** Run one transaction with the diff, plus every orphan removal and every clock-role, system-config and route-policy correction. Pending halves and pending destinations stay unchanged (ROUTE-23). If the diff is empty, do not run a transaction.
 
 **[ROUTE-23]** The master MUST keep pending halves and pending destinations (ROUTE-25), and MUST treat their flow IDs and multicast groups as in use. When the device on the other side registers, the reconcile (ROUTE-28) pairs them, and their routes return. A put of a TX half that has pending destinations MUST keep them, after the planned destinations, in their old order. The master MUST remove the pending halves and pending destinations that remain 60 s after the rebuild window ends, in one transaction: a remove for a pending half, and a TX put without them for a TX half with pending destinations. In the same way, 60 s after a reconcile that makes a half or a destination pending (ROUTE-28 step 1), the master MUST remove those that are still pending. When a client request routes a sink channel that the map of a pending RX half uses, the master MUST remove that sink's entries from the pending half in the same transaction (a put with the same generation).
 
@@ -171,7 +171,7 @@ A TX unicast destination that no RX half pairs with is an orphan destination. A 
 | An endpoint active on more than one device | The device with the lowest device ID | Set standby (`[4, endpoint, false]`). Treat flow halves that reference the endpoint on those devices as orphans. |
 | Two devices with priority1 = 2 | The one with the lowest device ID | Set `[128, p2]`. |
 | A device other than the master with priority1 = 1 | none | Set `[128, p2]`. |
-| System configs that differ | The one from the table with the highest table version `(epoch, txn)`. With equal versions, the one from the table of the lowest device ID. | Write the kept config to every device that differs (`[6, system-config]`). |
+| System configs or route policies that differ | The system config and the route policy of one table: the table with the highest table version `(epoch, txn)`. With equal versions, the table of the lowest device ID. | Write the kept config to every device whose config differs (`[6, system-config]`), and the kept policy to every device whose policy differs (`[7, route-policy / null]`). |
 
 Byte strings compare as unsigned big-endian numbers. Orphan halves are removed in the rebuild transaction. Routes that orphans carried are lost; the flow builder makes new flows only from routes derived in step 4. Pending halves are not orphans.
 
@@ -180,7 +180,7 @@ Byte strings compare as unsigned big-endian numbers. Orphan halves are removed i
 **[ROUTE-28]** Per-device reconcile. The master MUST reconcile a device when it registers after the rebuild window, when the table version in its Register or Status differs from the master's record (ROUTE-66), or when the master marked it unsynced (ROUTE-48). The master reads the device's endpoints and table, then:
 
 1. If the master has no copy of the device's table, or the version of the table it read is higher than the master's record (compare epoch, then txn), the device's table is the truth. The master replaces its copy and runs steps 2 to 6 of ROUTE-22 over all copies. Pending halves on other devices then pair.
-2. Otherwise the master's copy is the truth: the device missed or lost a commit. The master runs one transaction that makes the device's flow halves, active endpoints and system config equal to its copy. It takes the device's clock role from the table it read. If they are already equal, it only records the device's table version.
+2. Otherwise the master's copy is the truth: the device missed or lost a commit. The master runs one transaction that makes the device's flow halves, active endpoints, system config and route policy equal to its copy. It takes the device's clock role from the table it read. If they are already equal, it only records the device's table version.
 
 The master MUST NOT run a reconcile while a transaction is in progress; it runs it after. After a reconcile, the master MUST raise its next flow ID above the highest flow ID in the table it read, if it is not above it already (ROUTE-27).
 
@@ -196,7 +196,7 @@ The master MUST NOT run a reconcile while a transaction is in progress; it runs 
 | `E_acc` | Before the first response to a master command of a new epoch (ROUTE-09), and when it takes the master role (ROUTE-11). |
 | `E_s` ([02-timing.md](02-timing.md)) | When it increases (TIME-24), and when it takes the master role. |
 | Clock role (priority1, priority2) | Commit, and each change by the clock state machine (02 TIME-18). At boot, a stored priority1 of 1 becomes 128 (02 TIME-19). |
-| Committed table (`device-table`) | Within 1 s after each Commit is applied. |
+| Committed table (`device-table`), with the system config and the route policy | Within 1 s after each Commit is applied. |
 | Last master control address | When it accepts a master. |
 | Configured master addresses | By the operator ([06-discovery-and-adoption.md](06-discovery-and-adoption.md)). |
 | Device ID, if generated | Once. |
@@ -224,7 +224,7 @@ The master then reconciles the device if its table version differs from the mast
 
 **[ROUTE-35]** The master MUST process RouteRequest as follows:
 
-1. Check every route-op. Both endpoints MUST have an active host that still declares them (`UNKNOWN_ENDPOINT`, ROUTE-56, ROUTE-57). The source MUST be a source endpoint and the sink a sink endpoint, and `first + count` MUST NOT exceed either channel count (`BAD_REFERENCE`). Both endpoints MUST have the same essence (`endpoint-decl` key 5, absent means audio) (`BAD_REFERENCE`). For video, each source stream `source-first + i` and its sink stream `sink-first + i` MUST have equal `video-format` values (`endpoint-decl` key 6; equal as [cddl/common.cddl](cddl/common.cddl) says) (`BAD_REFERENCE`). The active host of each endpoint MUST list the essence in capabilities key 8 (absent means audio only) (`CAPABILITY`, key 2 = that device). For video, the frame period of the format plus 2 ms MUST NOT exceed the video latency (`system-config` key 10), because a sender spreads the packets of a frame over one frame period ([02-timing.md](02-timing.md) TIME-63) (`LIMIT`). On any error, reply with it and change nothing.
+1. Check every route-op. Both endpoints MUST have an active host that still declares them (`UNKNOWN_ENDPOINT`, ROUTE-56, ROUTE-57). The source MUST be a source endpoint and the sink a sink endpoint, and `first + count` MUST NOT exceed either channel count (`BAD_REFERENCE`). Both endpoints MUST have the same essence (`endpoint-decl` key 5, absent means audio) (`BAD_REFERENCE`). For video, each source stream `source-first + i` and its sink stream `sink-first + i` MUST have equal `video-format` values (`endpoint-decl` key 6; equal as [cddl/common.cddl](cddl/common.cddl) says) (`BAD_REFERENCE`). The active host of each endpoint MUST list the essence in capabilities key 8 (absent means audio only) (`CAPABILITY`, key 2 = that device). For video, the frame period of the format plus 2 ms MUST NOT exceed the video latency (`system-config` key 10), because a sender spreads the packets of a frame over one frame period ([02-timing.md](02-timing.md) TIME-63) (`LIMIT`). The route policy MUST allow each add op (`DENIED`, ROUTE-79). On any error, reply with it and change nothing.
 2. Copy the route set. Apply the ops in list order. For `i` in `0 .. count - 1`:
    - add: set the route to sink channel `sink-first + i` to source channel `source-first + i`. This replaces any route to that sink.
    - remove: delete the route to sink channel `sink-first + i` if its source is `source-first + i`. Otherwise do nothing.
@@ -369,6 +369,39 @@ A planned flow with no match is new: new flow ID, generation 0, and a new group 
 
 **[ROUTE-46]** After the diff, the master MUST check each affected device: TX halves ≤ capabilities key 4, RX halves ≤ key 5. Halves of every essence count. If a check fails, it MUST reply `LIMIT` with that device in key 2, and change nothing.
 
+### 8.6 Route policy
+
+The route policy is optional admission control for routes. It says which sinks may receive each source endpoint. A system manager (for example Qubit System Manager) writes it as a client with SetRoutePolicy (ROUTE-82). The master checks routes against it. Tunnel defines the check. The system manager decides the content.
+
+The route policy is not security. Every holder of the system key has full trust ([06-discovery-and-adoption.md](06-discovery-and-adoption.md) section 10, note 2). A device can join any multicast group of the system, and a holder of the key can send any client request or forge a master command. The policy stops routes that an honest client asks for and the system manager did not allow. Enforcement that resists attack needs a key for each device. That is out of scope for v0.
+
+**[ROUTE-75]** A system has no route policy or one route policy (`route-policy` in [cddl/control.cddl](cddl/control.cddl)). With no route policy, the master MUST allow every route. This is the v0 behaviour, so a system that never sets a policy works as before. With a route policy, the master MUST allow only the routes that the policy allows (ROUTE-76).
+
+**[ROUTE-76]** A route policy is a list of rules. Each rule has a source endpoint ID (`policy-rule` key 0) and grants: sink endpoint IDs (key 1), device IDs (key 2), or both. A route from source channel `src` to sink channel `snk` is allowed when the policy has a rule for `src.endpoint`, and that rule grants `snk.endpoint` (key 1) or `host(snk.endpoint)` (key 2). The policy refuses every other route. So the default is deny: a source with no rule has no allowed sink, and an empty list refuses every route.
+
+The policy is per endpoint, not per channel: a grant allows every channel of the source to every channel of the sink. A rule MAY name endpoints and devices that are not declared or registered, so a system manager can write the policy before a device joins. A device grant follows the host: when a sink endpoint moves to another device (ROUTE-58), its device grants change. An endpoint grant follows the endpoint to every host.
+
+**[ROUTE-77]** The rules MUST be in ascending source endpoint ID order, with no two rules for one source. The IDs of each grant list MUST be in ascending order with no duplicates. A rule MUST have key 1, key 2 or both. A policy that breaks one of these rules breaks the schema (`MALFORMED`, [04-control-protocol.md](04-control-protocol.md) CTL-20 step 10). So each policy has one encoding, and two policies are equal when their encodings are equal. Byte strings compare as unsigned big-endian numbers.
+
+**[ROUTE-78]** A route policy MUST have at most 256 rules and at most 1024 grants in total (every ID in key 1 and key 2 of every rule). The master MUST reply `TOO_LARGE` to a SetRoutePolicy whose policy has more. The encoding of a policy at these limits is at most 24 323 bytes. A device MUST be able to store a committed table with such a policy, in addition to the table of CTL-47.
+
+**[ROUTE-79]** When the system has a route policy, the master MUST check these requests against it, after their other checks:
+
+| Request | Check | On failure |
+| --- | --- | --- |
+| RouteRequest (ROUTE-35 step 1) | Each route of each add op, with the current active host of its sink. A remove op is never refused. | Reply `DENIED`. Change nothing. |
+| SetActive (ROUTE-58) | When the endpoint is a sink: each route to it, with the target device as its host. A move of a source endpoint changes no check, because rules use the source endpoint ID. | Reply `DENIED`. Change nothing. |
+
+**[ROUTE-80]** After each transaction, the route policy MUST allow every route of the master's route set. The checks of ROUTE-79 keep this true for RouteRequest and SetActive. In these cases the master MUST remove the routes that the policy refuses, in the same transaction:
+
+- SetRoutePolicy: ROUTE-82.
+- The rebuild and the reconcile: step 4 of ROUTE-22, with the policy that ROUTE-26 keeps. So a policy and routes from different parts of a split network agree after the rejoin.
+- A release: an endpoint that moves to another host ([06-discovery-and-adoption.md](06-discovery-and-adoption.md) DISC-34 step 1) can lose its device grants.
+
+**[ROUTE-81]** The route policy is system state, like the system config. The master MUST write it to the table of every device: `device-table` key 6, with the change `[7, route-policy / null]` (null: no route policy). An absent key 6 means no route policy. A sender MUST omit key 6 when there is no policy, so each table has one encoding. A device stores the policy with its committed table (ROUTE-30) and changes it at T (ROUTE-53). A device does not check routes against the policy, and stage validation has no check for it (ROUTE-52). A new master takes the policy from the device tables in its rebuild (ROUTE-26). So the policy stays through a power cycle, a handover and the loss of the master, as the system config does.
+
+The route policy is not a key of `system-config`. SetSystemConfig replaces the whole `system-config` (ROUTE-67), so a client that does not know the policy would remove it. Every device also reads `system-config` in its media and PTP code, but only the master uses the policy.
+
 ### 8.7 Link admission
 
 **[ROUTE-83]** After the flow-limit check (ROUTE-46), the master MUST check the link load of each affected device. It uses its copy of the device's table after the transaction: every TX and RX half, of every essence, also pending halves and preflight test flows. For each interface of the device (path A, and path B if the device has one), it sums the rate of every copy that the device sends or receives on that interface. The sum MUST NOT exceed 90 % of the interface's link rate (capabilities key 9; 1000 Mbit/s when key 9, or its path B entry, is absent). An interface whose sum the transaction does not raise passes, so a transaction that only removes or keeps load (for example a route removal on a device whose link rate went down) is never refused. If a check fails, the master MUST reply `LIMIT` with that device in key 2, and change nothing. A transaction that the master starts by itself (a rebuild, a reconcile, or the route removal of ROUTE-57) has no client to refuse: the master MUST skip this check for it and commit, as NET-21 does for latency. A rebuild can raise the load, for example when a new master of another class changes the packet time of flows. Telemetry and preflight PF-7 then show the overload.
@@ -399,7 +432,7 @@ Admission covers device interfaces only. A sum is exact at a device port or on a
 
 A transaction changes several devices at one media time T.
 
-**[ROUTE-47]** For each affected device, the master MUST encode the device's changes as one `stage-changes` value in this order: `[4]` endpoint active changes in endpoint ID order, `[1]` removes then `[3]` removes, `[0]` puts then `[2]` puts, each group in flow ID order, then `[5]` clock role, then `[6]` system config. Each group holds at most one change per endpoint ID or flow ID. A device applies the changes in list order to a copy of its committed table, then validates the result (9.3).
+**[ROUTE-47]** For each affected device, the master MUST encode the device's changes as one `stage-changes` value in this order: `[4]` endpoint active changes in endpoint ID order, `[1]` removes then `[3]` removes, `[0]` puts then `[2]` puts, each group in flow ID order, then `[5]` clock role, then `[6]` system config, then `[7]` route policy. Each group holds at most one change per endpoint ID or flow ID. A device applies the changes in list order to a copy of its committed table, then validates the result (9.3).
 
 ### 9.1 Master states
 
@@ -465,7 +498,7 @@ A device holds at most one staged transaction. Commit is a long request, so the 
 
 - TX: packets with media timestamp ≥ T use the new table. New flows start, removed flows stop, changed flows use the new channel list and generation. Packets with timestamp < T use the old table. A DMX packet's timestamp is its tick start, so a DMX change applies to the first tick at or after T. A video frame uses the new table when its frame start (02 §2.5) is at or after T, else the old table, and every packet of the frame uses the same table. So a video change applies at the first frame start at or after T.
 - RX: packets with timestamp ≥ T use the new table. Packets with timestamp < T use the old one. For video, the frame start of the packet's frame takes the place of the timestamp (02 §2.5). The device installs the new RX maps when it accepts the Commit, with activation time T, and selects the map of each packet by its timestamp ([01-wire-format.md](01-wire-format.md) section 7.1). So a packet with a timestamp ≥ T that arrives before instant(T) is not dropped.
-- Endpoint active flags, the clock role and the system config change at T.
+- Endpoint active flags, the clock role, the system config and the route policy change at T.
 
 No packet and no video frame may use a mix of old and new.
 
@@ -479,7 +512,7 @@ No packet and no video frame may use a mix of old and new.
 
 **[ROUTE-57]** When the active host of an endpoint stops declaring it, lowers its channel count, changes its essence or a stream format, or stops listing its essence in capabilities key 8, the master MUST remove the routes that no longer fit ROUTE-35 step 1, in a transaction. It MUST NOT move the endpoint to another host by itself. So an endpoint that its host withdraws stays active on that host, and ROUTE-56 does not apply to it. RouteRequest and ResolveEndpoint that name it get `UNKNOWN_ENDPOINT` until the host declares it again or a client moves it (ROUTE-58).
 
-**[ROUTE-58]** SetActive moves an endpoint to another host. The master MUST check that the target device declares the endpoint (`UNKNOWN_ENDPOINT`), is registered and online (`BAD_STATE`), declares the same kind, essence, channel count and stream formats (`endpoint-decl` key 6) as the active host (`ENDPOINT_MISMATCH`; this check applies only when the active host still declares the endpoint), and lists the endpoint's essence in capabilities key 8 (`CAPABILITY`). It MUST then run one transaction with `[4, e, false]` on the old host (also when the old host no longer declares `e`), `[4, e, true]` on the target, and the flow diff built with `host(e) = target`. Routes stay bound to the endpoint ID. The old host MAY be lost: its changes then wait for its reconcile (ROUTE-48).
+**[ROUTE-58]** SetActive moves an endpoint to another host. The master MUST check that the target device declares the endpoint (`UNKNOWN_ENDPOINT`), is registered and online (`BAD_STATE`), declares the same kind, essence, channel count and stream formats (`endpoint-decl` key 6) as the active host (`ENDPOINT_MISMATCH`; this check applies only when the active host still declares the endpoint), and lists the endpoint's essence in capabilities key 8 (`CAPABILITY`). The route policy MUST allow each route to the endpoint on the target (`DENIED`, ROUTE-79). It MUST then run one transaction with `[4, e, false]` on the old host (also when the old host no longer declares `e`), `[4, e, true]` on the target, and the flow diff built with `host(e) = target`. Routes stay bound to the endpoint ID. The old host MAY be lost: its changes then wait for its reconcile (ROUTE-48).
 
 **[ROUTE-59]** The master MUST NOT relocate an endpoint when its host is lost. A client decides (for example, a product's active and standby logic).
 
@@ -513,7 +546,16 @@ For a DMX flow, a slot is one DMX tick. For a video flow, the counters count fra
 
 ## 12. Client requests and queries
 
-**[ROUTE-67]** SetSystemConfig replaces the system config ([08-network.md](08-network.md) section 3). The master MUST reject latencies below 6 samples (hardware) or 24 samples (host), a multicast range whose base address is not inside 239.0.0.0/8, a DMX or video DSCP (key 8 or 9) equal to the PTP DSCP (key 3), and a video latency (key 10) below 1 sample or above 100 ms (9600 samples at 96 kHz, 4800 at 48 kHz; the largest value that every video receiver accepts, [09-device-profiles.md](09-device-profiles.md) PROF-56), with `BAD_REFERENCE`. It MUST reject a video latency that is smaller than the frame period plus 2 ms of a format that a current video route uses (ROUTE-35), with `LIMIT`. A DMX or video DSCP equal to the media DSCP (key 4) is valid; preflight reports a warning that the hardware-class audio target is not covered ([08-network.md](08-network.md)). A prefix length outside 8 to 30 breaks the schema of `system-config` key 2, so it gets `MALFORMED` (CTL-20 step 10) before this check. It MUST run one transaction with `[6, config]` on every device and the flow diff for the new latencies.
+**[ROUTE-67]** SetSystemConfig replaces the system config ([08-network.md](08-network.md) section 3). The master MUST reject latencies below 6 samples (hardware) or 24 samples (host), a multicast range whose base address is not inside 239.0.0.0/8, a DMX or video DSCP (key 8 or 9) equal to the PTP DSCP (key 3), and a video latency (key 10) below 1 sample or above 100 ms (9600 samples at 96 kHz, 4800 at 48 kHz; the largest value that every video receiver accepts, [09-device-profiles.md](09-device-profiles.md) PROF-56), with `BAD_REFERENCE`. It MUST reject a video latency that is smaller than the frame period plus 2 ms of a format that a current video route uses (ROUTE-35), with `LIMIT`. A DMX or video DSCP equal to the media DSCP (key 4) is valid; preflight reports a warning that the hardware-class audio target is not covered ([08-network.md](08-network.md)). A prefix length outside 8 to 30 breaks the schema of `system-config` key 2, so it gets `MALFORMED` (CTL-20 step 10) before this check. It MUST run one transaction with `[6, config]` on every device and the flow diff for the new latencies. SetSystemConfig does not change the route policy (ROUTE-81).
+
+**[ROUTE-82]** SetRoutePolicy replaces the route policy (section 8.6). Key 0 is the new policy, or null for no policy. The master MUST process it as follows:
+
+1. If the policy is above the limits of ROUTE-78, reply `TOO_LARGE` and change nothing.
+2. If the new policy equals the current one (ROUTE-77), or both are null, reply TxnReply `{0: 0, 1: 0}`.
+3. Copy the route set. Remove each route that the new policy refuses, with the current active hosts (ROUTE-76). Build flows from the result (8.2) and diff them with the current flows (8.5).
+4. Run one transaction with `[7, route-policy / null]` on every device and the flow diff, and reply as in section 9.1. If flow building or a limit check fails, reply with that error and change nothing: the old policy and the old routes stay.
+
+So a refused route stops at the same T at which the new policy takes effect, and no client can add a refused route between the two. The master does not reply `DENIED` to SetRoutePolicy. So a system manager withdraws a grant and its routes with one request.
 
 **[ROUTE-68]** ResolveEndpoint returns the active host of the endpoint and its product channel addresses: path A `[A address, product port]`, and path B `[B address, product port]` if the host has path B. If the endpoint has no active host, or its active host no longer declares it (ROUTE-57), the master MUST reply `UNKNOWN_ENDPOINT`.
 
@@ -528,6 +570,7 @@ For a DMX flow, a slot is one DMX tick. For a video flow, the counters count fra
 | flows | `query-result-flows` | Every flow, in (sender, flow ID) order. |
 | telemetry | `query-result-telemetry` | The last Status of each device, in device order. |
 | preflight | `query-result-preflight` | The current or last preflight run, and the current results of PF-2 and PF-4 ([08-network.md](08-network.md) section 10). |
+| route-policy | `query-result-route-policy` | The route policy, or null when the system has none (section 8.6). |
 
 **[ROUTE-70]** If the query has a device filter (key 3), the master MUST return only records for that device: devices and telemetry for the device, and flows where it is the sender or a receiver. The filter does not apply to the other kinds.
 
@@ -550,3 +593,4 @@ For a DMX flow, a slot is one DMX tick. For a video flow, the counters count fra
 | Table persistence | Within 1 s after a Commit is applied |
 | Client request queue | At least 16 |
 | Link load limit | 90 % of the declared link rate per interface (section 8.7) |
+| Route policy limits | 256 rules, 1024 grants (ROUTE-78) |

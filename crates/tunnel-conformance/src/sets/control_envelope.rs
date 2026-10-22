@@ -1,6 +1,10 @@
 //! Set `control-envelope` (vectors/README.md section 3.5): the control
 //! envelope, its tag and the message bodies (04 sections 2 to 4 and 7,
-//! [CTL-04] to [CTL-21], [CTL-48]; cddl/control.cddl).
+//! [CTL-04] to [CTL-21], [CTL-48]; cddl/control.cddl), and the route policy
+//! (05 section 8.6, [ROUTE-77]).
+//!
+//! The route policy vectors come last, after the vectors of the first
+//! draft, so that adding them moved no earlier vector.
 
 use core::net::{Ipv4Addr, SocketAddrV4};
 use core::num::NonZeroU16;
@@ -10,15 +14,16 @@ use tunnel_core::control::{
     AdoptAccept, AdoptKey, AdoptOffer, AdoptRequest, AdoptionState, BodyError, Cancel, Chunk,
     Commit, CommitAck, CreateSystem, CreateSystemReply, Header, IdentifyReply, Membership, Message,
     MessageType, OpenError, Query, ReadRequest, ReleaseRequest, ResolveEndpoint, RouteRequest,
-    RunPreflight, SetActive, SetSystemConfig, StageAck, StatusAck, X25519Public, open, seal,
+    RunPreflight, SetActive, SetRoutePolicy, SetSystemConfig, StageAck, StatusAck, X25519Public,
+    open, seal,
 };
 use tunnel_core::types::{
     BackupChange, Capabilities, Change, ClientId, ClockRole, ClockState, DeviceAddresses,
     DeviceCounters, DeviceId, DeviceInfo, Dscp, EndpointId, Epoch, ErrorBody, ErrorCode, FlowId,
-    Interface, LatencyClass, LinkState, MediaTime, PacketTime, QueryKind, Registration, RequestId,
-    ResolveReply, RoleChanges, RouteOp, RouteOpKind, RouteRange, RxMore, RxStats, SampleRate,
-    SenderId, Stage, StageChanges, Status, SystemConfig, SystemId, SystemKey, TableVersion, TxnId,
-    TxnReply, cbor,
+    Interface, LatencyClass, LinkState, MediaTime, PacketTime, PolicyRules, QueryKind,
+    Registration, RequestId, ResolveReply, RoleChanges, RouteOp, RouteOpKind, RoutePolicy,
+    RouteRange, RxMore, RxStats, SampleRate, SenderId, SinkGrant, Stage, StageChanges, Status,
+    SystemConfig, SystemId, SystemKey, TableVersion, TxnId, TxnReply, cbor,
 };
 
 use super::{DEVICE, MASTER, SYSTEM, Seeded, system_key};
@@ -1272,8 +1277,94 @@ pub(crate) fn generate() -> Rendered {
             Roundtrip::new(code, bytes("a0")),
         ))
     }));
+    vectors.extend(route_policy_bodies().into_iter().map(
+        |(name, description, message_type, body)| {
+            Case::Roundtrip(Vector::new(
+                format!("roundtrip-{name}"),
+                description,
+                Roundtrip::new(message_type.code(), body),
+            ))
+        },
+    ));
 
     VectorFile::new(SET, vectors).render()
+}
+
+/// The route policy bodies (05 section 8.6): `SetRoutePolicy` with a policy,
+/// with no rules and with null, the bodies that break [ROUTE-77], Query
+/// kind route-policy and Error `DENIED`.
+fn route_policy_bodies() -> Vec<(&'static str, &'static str, MessageType, Vec<u8>)> {
+    let set = |policy| Message::SetRoutePolicy(SetRoutePolicy { policy }).encode_body();
+    let rules = PolicyRules::from_iter([
+        (SOURCE, SinkGrant::Endpoint(SINK)),
+        (SOURCE, SinkGrant::Device(DEVICE)),
+        (SINK, SinkGrant::Device(MASTER)),
+    ]);
+    let source = format!("50 {}", hex::encode(SOURCE.0));
+    let sink = format!("50 {}", hex::encode(SINK.0));
+    let device = format!("48 {}", hex::encode(DEVICE.0));
+    let query = Message::Query(Query {
+        offset: 0,
+        snapshot: None,
+        kind: QueryKind::RoutePolicy,
+        device: None,
+    });
+    vec![
+        (
+            "set-route-policy",
+            "SetRoutePolicy with two rules in source order: the source may reach the sink \
+             endpoint and the sinks of device 2; the second endpoint may reach the sinks of \
+             device 1 (ROUTE-76).",
+            MessageType::SetRoutePolicy,
+            set(RoutePolicy::Rules(rules)),
+        ),
+        (
+            "set-route-policy-no-rules",
+            "SetRoutePolicy with an empty policy: every route is refused (ROUTE-76).",
+            MessageType::SetRoutePolicy,
+            set(RoutePolicy::Rules(PolicyRules::new())),
+        ),
+        (
+            "set-route-policy-null",
+            "SetRoutePolicy with null: the system has no route policy, and every route is \
+             allowed (ROUTE-75).",
+            MessageType::SetRoutePolicy,
+            set(RoutePolicy::Open),
+        ),
+        (
+            "route-policy-rules-out-of-order",
+            "SetRoutePolicy whose rules are not in ascending source order: the body breaks the \
+             schema (ROUTE-77).",
+            MessageType::SetRoutePolicy,
+            bytes(&format!(
+                "a1 00 82 a2 00 {sink} 02 81 {device} a2 00 {source} 02 81 {device}"
+            )),
+        ),
+        (
+            "route-policy-duplicate-grant",
+            "SetRoutePolicy whose rule lists one sink endpoint twice (ROUTE-77).",
+            MessageType::SetRoutePolicy,
+            bytes(&format!("a1 00 81 a2 00 {source} 01 82 {sink} {sink}")),
+        ),
+        (
+            "route-policy-rule-without-grant",
+            "SetRoutePolicy with a rule that has neither key 1 nor key 2 (ROUTE-77).",
+            MessageType::SetRoutePolicy,
+            bytes(&format!("a1 00 81 a1 00 {source}")),
+        ),
+        (
+            "query-route-policy",
+            "Query of the route policy, kind 7 (ROUTE-69).",
+            MessageType::Query,
+            query.encode_body(),
+        ),
+        (
+            "error-denied",
+            "Error DENIED, code 28: the route policy refuses a route (ROUTE-79).",
+            MessageType::Error,
+            Message::Error(ErrorBody::from(ErrorCode::Denied)).encode_body(),
+        ),
+    ]
 }
 
 /// A CBOR byte string of `len` zero bytes, for padding.

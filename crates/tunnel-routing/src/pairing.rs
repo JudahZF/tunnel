@@ -9,7 +9,7 @@ use core::net::{Ipv4Addr, SocketAddrV4};
 
 use tunnel_types::{
     ClockRole, Destination, DeviceId, DeviceTable, EndpointId, FlowId, FlowRx, FlowTx, Route,
-    SystemConfig,
+    RoutePolicy, SystemConfig,
 };
 
 use crate::build::DeviceProfile;
@@ -48,12 +48,14 @@ pub struct Pairing {
     /// `host(e)` after the conflict rules: the one device on which each
     /// endpoint stays active.
     pub hosts: BTreeMap<EndpointId, DeviceId>,
-    /// Endpoint standby, clock role and system config corrections of
-    /// [ROUTE-26].
+    /// Endpoint standby, clock role, system config and route policy
+    /// corrections of [ROUTE-26].
     pub corrections: Changes,
     /// The system config that the conflict rule keeps, or `None` when
     /// there are no tables.
     pub system_config: Option<SystemConfig>,
+    /// The route policy of the same table as [`Pairing::system_config`].
+    pub route_policy: Option<RoutePolicy>,
     /// The highest flow ID in any table ([ROUTE-27]).
     pub highest_flow_id: Option<FlowId>,
 }
@@ -346,26 +348,29 @@ fn clock_roles(
     }
 }
 
-/// Rule 6 of [ROUTE-26]: the config of the table with the highest version
-/// goes to every device that differs. With equal versions the lowest
-/// device ID wins. Returns the kept config.
-fn system_config(
+/// Rule 6 of [ROUTE-26]: the config and the route policy of the table with
+/// the highest version go to every device whose config or policy differs.
+/// With equal versions the lowest device ID wins. Returns the kept config
+/// and policy.
+fn system_state(
     tables: &BTreeMap<DeviceId, &DeviceTable>,
     corrections: &mut Changes,
-) -> Option<SystemConfig> {
+) -> Option<(SystemConfig, RoutePolicy)> {
     let kept = tables
         .values()
         .fold(None, |best: Option<&DeviceTable>, t| match best {
             Some(b) if b.version >= t.version => Some(b),
             _ => Some(t),
-        })
-        .map(|t| t.system_config)?;
+        })?;
     for (&d, table) in tables {
-        if table.system_config != kept {
-            corrections.entry(d).or_default().system_config = Some(kept);
+        if table.system_config != kept.system_config {
+            corrections.entry(d).or_default().system_config = Some(kept.system_config);
+        }
+        if table.route_policy != kept.route_policy {
+            corrections.entry(d).or_default().route_policy = Some(kept.route_policy.clone());
         }
     }
-    Some(kept)
+    Some((kept.system_config, kept.route_policy.clone()))
 }
 
 /// Pairs flow halves and applies the conflict rules.
@@ -380,8 +385,7 @@ fn system_config(
 /// - [ROUTE-26]: the conflict rules in order: duplicate flow IDs, duplicate
 ///   multicast groups, endpoints active on several devices, two backups, a
 ///   priority1 of 1 on a device other than the master, and differing
-///   system configs. Configs with the same highest version: the lowest
-///   device ID wins (ROUTE-26 does not say).
+///   system configs or route policies.
 /// - [ROUTE-27]: the highest flow ID read.
 pub fn pair(
     tables: &BTreeMap<DeviceId, DeviceTable>,
@@ -409,7 +413,7 @@ pub fn pair(
     duplicate_groups(tables, &first.orphan_tx, &mut excluded);
     let hosts = duplicate_endpoints(tables, &mut excluded, &mut corrections);
     clock_roles(tables, master, &mut corrections);
-    let kept = system_config(tables, &mut corrections);
+    let kept = system_state(tables, &mut corrections);
 
     let highest_flow_id = tables
         .values()
@@ -425,7 +429,8 @@ pub fn pair(
         orphan_rx: last.orphan_rx,
         hosts,
         corrections,
-        system_config: kept,
+        system_config: kept.as_ref().map(|(config, _)| *config),
+        route_policy: kept.map(|(_, policy)| policy),
         highest_flow_id,
     }
 }

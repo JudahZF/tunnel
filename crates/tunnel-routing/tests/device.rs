@@ -15,8 +15,8 @@ use tunnel_routing::{DeviceChanges, Now};
 use tunnel_types::cbor;
 use tunnel_types::{
     Change, ClockRole, Destination, DeviceTable, EndpointDecl, EndpointKind, Epoch, ErrorBody,
-    ErrorCode, FlowId, FlowRx, FlowTx, Generation, Instant, MediaTime, PacketTime, Path, RxMap,
-    SampleRate, Stage, StageChanges, SystemConfig, TableVersion, TxnId,
+    ErrorCode, FlowId, FlowRx, FlowTx, Generation, Instant, MediaTime, PacketTime, Path,
+    RoutePolicy, RxMap, SampleRate, Stage, StageChanges, SystemConfig, TableVersion, TxnId,
 };
 
 const SOURCE: u8 = 0x21;
@@ -242,10 +242,12 @@ fn replacing_rx_half_needs_both_layouts() {
     assert!(validate_stage(&table, &[Change::PutRx(replacement)], &ctx).is_ok());
 }
 
-/// [ROUTE-47]: active changes, removes, puts, clock role, system config.
+/// [ROUTE-47]: active changes, removes, puts, clock role, system config,
+/// route policy.
 #[test]
 fn stage_order() {
     let mut changes = DeviceChanges {
+        route_policy: Some(RoutePolicy::Open),
         system_config: Some(SystemConfig::defaults(SampleRate::Hz96000)),
         clock_role: Some(ClockRole {
             priority1: 2,
@@ -271,9 +273,10 @@ fn stage_order() {
             Change::SetActive(..) => 4,
             Change::SetClockRole(_) => 5,
             Change::SetSystemConfig(_) => 6,
+            Change::SetRoutePolicy(_) => 7,
         })
         .collect();
-    assert_eq!(kinds, [4, 1, 3, 0, 2, 5, 6]);
+    assert_eq!(kinds, [4, 1, 3, 0, 2, 5, 6, 7]);
     assert_eq!(DeviceChanges::default().to_stage_changes(), None);
 }
 

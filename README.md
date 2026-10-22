@@ -11,7 +11,7 @@ Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and 
 | [Specification](spec/README.md) | Normative v0 spec: wire format, timing, A/B, control, routing, discovery, product channel, network, device profiles, conformance, CDDL, test vectors |
 | [Architecture](docs/architecture.md) | Design of the Rust library and host runtime |
 
-Tunnel replaces RTP/AES67-style audio between Quanta devices and does not interoperate with other protocols. AES67 and ST 2110-30 connect through the Qubit IO role. Qubit System Manager owns stream permissions (deferred in v0). See the [product split](../plans/2026-10-02-quanta-product-split.html), sections 04 and 05.
+Tunnel replaces RTP/AES67-style audio between Quanta devices and does not interoperate with other protocols. AES67 and ST 2110-30 connect through the Qubit IO role. Qubit System Manager owns stream permissions: it writes an optional route policy, and the Tunnel master refuses routes that the policy does not allow (spec 05 section 8.6). With no policy, every route is allowed. The policy is admission control, not security. See the [product split](../plans/2026-10-02-quanta-product-split.html), sections 04 and 05.
 
 ## Crates
 
@@ -25,7 +25,7 @@ Tunnel replaces RTP/AES67-style audio between Quanta devices and does not intero
 | `tunnel-product` | yes | Product control channel |
 | `tunnel-core` | yes | One facade over the six crates above |
 | `tunnel-os` | no | The few OS calls that std and socket2 do not wrap (`unsafe`, like the PipeWire driver calls of `tunnel-pipewire`) |
-| `tunnel-host` | no | Data plane runtime: UDP and simulated networks, software PTP clock, media cycle, threads and simulation scheduler |
+| `tunnel-host` | no | Data plane runtime: UDP and simulated networks, software PTP clock, media cycle, threads and simulation scheduler; for the hardware class the PS driver of the PL MAC (`mac`) and the MAC-timestamp time base of the PTP driver |
 | `tunnel-device` | no | Control plane, `Device` and `Client` API, `SimSystem` for multi-device tests |
 | `tunnel-pipewire` | no | The Linux sound card: two PipeWire nodes that Tunnel media time drives (Linux only) |
 | `tunnel-cli` | no | The `tunnel` command |
@@ -123,5 +123,5 @@ tunnel run --name studio-pc --interface 192.168.10.20/24 --state-dir ~/.local/st
 ## Open items
 
 - Where the IO role runs in a Lambda system with a single Qubit 2 (split plan question 5; Qubit owns it).
-- Stream permissions: deferred in v0 (plan section 13, question 7).
+- Stream permissions: the route policy is specified and implemented (spec 05 section 8.6). Qubit System Manager does not use it yet. Product channel permissions remain deferred.
 - Spec decisions waiting for sign-off: listed at the end of `docs/architecture.md`.

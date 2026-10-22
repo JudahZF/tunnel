@@ -14,7 +14,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 | [02-timing.md](02-timing.md) | Tunnel PTP profile, timescale, presentation time, clock classes, master changes from the clock view |
 | [03-redundancy.md](03-redundancy.md) | A/B paths, sending, merging, skew |
 | [04-control-protocol.md](04-control-protocol.md) | Control datagrams, envelope, authentication, retries, message catalogue |
-| [05-authority-and-routing.md](05-authority-and-routing.md) | Master role, epoch, election, handover, flow building, staged commit, telemetry |
+| [05-authority-and-routing.md](05-authority-and-routing.md) | Master role, epoch, election, handover, flow building, route policy, staged commit, telemetry |
 | [06-discovery-and-adoption.md](06-discovery-and-adoption.md) | mDNS/DNS-SD, registry, system creation, adoption key exchange |
 | [07-product-channel.md](07-product-channel.md) | Reliable product messages between endpoints |
 | [08-network.md](08-network.md) | Network requirements, QoS, switch settings, latency budget, preflight |
@@ -42,6 +42,7 @@ These terms are normative. Every document uses them with these meanings only.
 | **Universe** | A DMX channel: 512 slots of 8 bits, the data of one DMX512 start-code-0 packet. |
 | **Stream** | A video channel: one sequence of compressed video frames in one format. |
 | **Route** | A connection from one source channel to one sink channel of the same essence. Clients ask for routes. |
+| **Route policy** | Optional rules that say which sinks may receive each source endpoint. The master refuses routes that the policy does not allow ([05](05-authority-and-routing.md) section 8.6). It is admission control, not security. |
 | **Flow** | An ordered list of source channels of one essence from one sending device, carried in packets to one receiver (unicast) or many (multicast). The master builds flows from routes. |
 | **Packet time** | Samples per channel in one audio media packet: 3, 6, 12 or 24. |
 | **DMX tick** | The period of a DMX flow: 2208 samples at 96 kHz, 1104 at 48 kHz (23 ms). One DMX packet per flow per tick. |
@@ -142,7 +143,7 @@ The plan (section 13) left these open. This spec adopts the plan's recommendatio
 5. Device limits are declared in capabilities. Qubit 2 targets 32 TX and 32 RX flows. The host library defaults to 64 TX and 64 RX flows. Flows of every essence count against these limits.
 6. Endpoint IDs are 128-bit UUIDv7. Flow IDs are 32-bit and local to the system.
 
-Permissions remain deferred. v0 has no permission hook.
+Stream permissions: v0 has an optional route policy ([05](05-authority-and-routing.md) section 8.6). A system manager, for example Qubit System Manager, writes it with SetRoutePolicy, and the master refuses routes that it does not allow (`DENIED`). With no policy, every route is allowed, as before. The policy is admission control for honest clients, not security: every holder of the system key has full trust ([06](06-discovery-and-adoption.md) section 10). Permissions for the product channel remain deferred.
 
 ## Versions
 

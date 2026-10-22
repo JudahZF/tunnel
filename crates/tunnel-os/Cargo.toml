@@ -1,6 +1,6 @@
 [package]
 name = "tunnel-os"
-description = "The few operating system calls of the Tunnel host runtime that std and socket2 do not wrap: Don't Fragment, and on Windows a high-resolution timer and MMCSS."
+description = "The few operating system calls of the Tunnel host runtime that std and socket2 do not wrap: Don't Fragment, on Linux UIO and TAP for the PL MAC, and on Windows a high-resolution timer and MMCSS."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

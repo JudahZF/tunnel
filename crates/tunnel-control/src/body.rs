@@ -20,8 +20,8 @@ use tunnel_types::cbor::{self, CborError};
 use tunnel_types::constants::MAX_CHUNK_DATA;
 use tunnel_types::{
     Capabilities, DeviceId, DeviceInfo, EndpointId, ErrorBody, ErrorCode, MediaTime, QueryKind,
-    Registration, ResolveReply, RoleChanges, RouteOp, SampleRate, Stage, Status, SystemConfig,
-    SystemId, TxnId, TxnReply,
+    Registration, ResolveReply, RoleChanges, RouteOp, RoutePolicy, SampleRate, Stage, Status,
+    SystemConfig, SystemId, TxnId, TxnReply,
 };
 
 use crate::adoption::X25519Public;
@@ -279,6 +279,16 @@ pub struct SetSystemConfig {
     pub config: SystemConfig,
 }
 
+/// The body of `SetRoutePolicy`. CDDL `set-route-policy` ([ROUTE-82]).
+#[derive(Clone, Debug, PartialEq, Eq, Encode, Decode)]
+#[cbor(map)]
+pub struct SetRoutePolicy {
+    /// Key 0: the new route policy. [`RoutePolicy::Open`] (null) removes
+    /// the policy.
+    #[n(0)]
+    pub policy: RoutePolicy,
+}
+
 /// The body of Query: a chunked read of one query kind. CDDL `query`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
@@ -379,6 +389,8 @@ pub enum Message {
     Cancel(Cancel),
     /// Type 71, `read-table`. The encoded value is `device-table`.
     ReadTable(ReadRequest),
+    /// Type 95, `set-route-policy`.
+    SetRoutePolicy(SetRoutePolicy),
     /// Type 96, `route-request`.
     RouteRequest(RouteRequest),
     /// Type 97, `txn-reply`.
@@ -474,6 +486,7 @@ impl Message {
             Self::CommitAck(_) => MessageType::CommitAck,
             Self::Cancel(_) => MessageType::Cancel,
             Self::ReadTable(_) => MessageType::ReadTable,
+            Self::SetRoutePolicy(_) => MessageType::SetRoutePolicy,
             Self::RouteRequest(_) => MessageType::RouteRequest,
             Self::TxnReply(_) => MessageType::TxnReply,
             Self::SetActive(_) => MessageType::SetActive,
@@ -514,6 +527,7 @@ impl Message {
             Self::SetActive(body) => cbor::encode(body),
             Self::SetRoles(body) => cbor::encode(body),
             Self::SetSystemConfig(body) => cbor::encode(body),
+            Self::SetRoutePolicy(body) => cbor::encode(body),
             Self::Query(body) => cbor::encode(body),
             Self::ResolveEndpoint(body) => cbor::encode(body),
             Self::ResolveReply(body) => cbor::encode(body),
@@ -562,6 +576,7 @@ impl Message {
             MessageType::CommitAck => cbor::decode(body).map(Self::CommitAck),
             MessageType::Cancel => cbor::decode(body).map(Self::Cancel),
             MessageType::ReadTable => cbor::decode(body).map(Self::ReadTable),
+            MessageType::SetRoutePolicy => cbor::decode(body).map(Self::SetRoutePolicy),
             MessageType::RouteRequest => cbor::decode(body).map(Self::RouteRequest),
             MessageType::TxnReply => cbor::decode(body).map(Self::TxnReply),
             MessageType::SetActive => cbor::decode(body).map(Self::SetActive),
@@ -585,7 +600,8 @@ mod tests {
     use core::num::NonZeroU16;
 
     use tunnel_types::{
-        BackupChange, ClockState, Epoch, LinkState, RouteOpKind, RouteRange, TableVersion,
+        BackupChange, ClockState, Epoch, LinkState, PolicyRules, RouteOpKind, RouteRange,
+        SinkGrant, TableVersion,
     };
 
     use super::*;
@@ -798,6 +814,18 @@ mod tests {
                 "a1 00 a7 00 10 01 18 90 02 82 44 ef540000 10 03 18 2e 04 18 22 05 00 06 01".into(),
             ),
             (
+                Message::SetRoutePolicy(SetRoutePolicy {
+                    policy: RoutePolicy::Rules(PolicyRules::from_iter([
+                        (ENDPOINT, SinkGrant::Endpoint(EndpointId([0x22; 16]))),
+                        (ENDPOINT, SinkGrant::Device(MASTER)),
+                    ])),
+                }),
+                format!(
+                    "a1 00 81 a3 00 {ep} 01 81 50 {} 02 81 {dev}",
+                    "22".repeat(16)
+                ),
+            ),
+            (
                 Message::Query(Query {
                     offset: 0,
                     snapshot: None,
@@ -874,6 +902,13 @@ mod tests {
             (65, "80", BodyError::Malformed),
             (66, "a4 00 03 01 02 02 00 03 40", BodyError::Malformed),
             (96, "a1 00 80", BodyError::Malformed),
+            // ROUTE-77: a policy rule with no grant; key 0 missing.
+            (
+                95,
+                &format!("a1 00 81 a1 00 50 {}", "11".repeat(16)),
+                BodyError::Malformed,
+            ),
+            (95, "a0", BodyError::Malformed),
             // A Commit time T that is not a multiple of 24 (TIME-04).
             (68, "a2 00 03 01 18 19", BodyError::Malformed),
             (18, "a2 00 19 bb80 01 18 80", BodyError::Malformed),

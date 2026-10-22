@@ -45,6 +45,7 @@ message = (
   ( 69,  commit-ack ) //
   ( 70,  cancel ) //
   ( 71,  read-table ) //
+  ( 95,  set-route-policy ) //
   ( 96,  route-request ) //
   ( 97,  txn-reply ) //
   ( 98,  set-active ) //
@@ -223,6 +224,7 @@ change =
   / [4, endpoint-id, bool]           ; set endpoint active (true) or standby (false)
   / [5, clock-role]                  ; set PTP priorities
   / [6, system-config]               ; replace system configuration
+  / [7, route-policy / null]         ; replace the route policy; null: no route policy
 
 clock-role = [priority1: u8, priority2: u8]
 
@@ -252,6 +254,8 @@ device-table = {
   3 => [* endpoint-id],              ; endpoints active on this device, ascending endpoint ID
   4 => clock-role,
   5 => system-config,
+  ? 6 => route-policy,                ; absent: no route policy. Senders omit the key when
+                                     ; there is no policy (05 ROUTE-81).
 }
 
 ; Per-system settings (08-network.md section 3). Defaults are in README.
@@ -290,7 +294,7 @@ route-range = [
   count:        1..65535,
 ]
 
-; Response to RouteRequest, SetActive, SetRoles and SetSystemConfig.
+; Response to RouteRequest, SetActive, SetRoles, SetSystemConfig and SetRoutePolicy.
 ; txn 0 and time 0 mean the request needed no change.
 txn-reply = {
   0 => txn-id,
@@ -312,12 +316,29 @@ set-roles = {
 
 set-system-config = { 0 => system-config }
 
+set-route-policy = { 0 => route-policy / null } ; null: remove the policy (05 ROUTE-82)
+
+; Admission control for routes (05 section 8.6). Default deny: a route is
+; allowed only when the rule of its source endpoint grants its sink endpoint
+; (key 1) or the sink's active host (key 2) (ROUTE-76). Rules are in
+; ascending source order, one per source; each list is in ascending order
+; with no duplicates; a rule has key 1, key 2 or both. Another value breaks
+; the schema (MALFORMED, ROUTE-77). At most 256 rules and 1024 grants
+; (TOO_LARGE, ROUTE-78).
+route-policy = [* policy-rule]
+policy-rule = {
+  0 => endpoint-id,                  ; source endpoint
+  ? 1 => [+ endpoint-id],            ; sink endpoints it may route to
+  ? 2 => [+ device-id],              ; devices whose sink endpoints it may route to
+}
+
 query = {
   read-request,
   2 => query-kind,
   ? 3 => device-id,                  ; filter for devices, flows and telemetry
 }
-query-kind = &( system: 0, devices: 1, endpoints: 2, routes: 3, flows: 4, telemetry: 5, preflight: 6 )
+query-kind = &( system: 0, devices: 1, endpoints: 2, routes: 3, flows: 4, telemetry: 5, preflight: 6,
+                route-policy: 7 )
 
 ; Encoded values returned by Query, per kind.
 query-result-system    = system-record
@@ -327,6 +348,7 @@ query-result-routes    = [* route]
 query-result-flows     = [* flow-record]
 query-result-telemetry = [* telemetry-record]
 query-result-preflight = preflight-record
+query-result-route-policy = route-policy / null ; null: no route policy
 
 system-record = {
   0 => system-id,
