@@ -182,13 +182,19 @@ AdoptKey   = { 0: ciphertext || 16-byte Poly1305 tag }
 - StatusAck has key 0 = false (ROUTE-64);
 - its config version changes.
 
-**[DISC-30]** Register MUST carry the device info, capabilities, addresses (path A interface, path B interface if present, control, media and product ports), config version, number of declared endpoints, and table version.
+**[DISC-30]** Register MUST carry the device info, capabilities, addresses (path A interface, path B interface if present, control, media and product ports, and the video port when capabilities key 8 lists video), config version, number of declared endpoints, and table version. Capabilities key 8 lists the essences that the device supports, and always lists audio. Key 9 gives the link rate of each interface, for link admission ([05-authority-and-routing.md](05-authority-and-routing.md) section 8.7).
 
 **[DISC-31]** The device MUST set its config version to a random value at boot. It MUST add 1 (mod 2^32) each time its device info, capabilities, addresses or endpoint declarations change.
 
 **[DISC-32]** If Register fails (no response), the device MUST send a new Register 1 s later, and repeat until it succeeds or its accepted master changes.
 
-**[DISC-33]** The master MUST reply Ack to a valid Register, then read the endpoint list (ROUTE-55) and reconcile when needed (ROUTE-28). The master MUST reply `CAPABILITY` if the capabilities do not list the system rate.
+**[DISC-33]** The master MUST reply Ack to a valid Register, then read the endpoint list (ROUTE-55) and reconcile when needed (ROUTE-28). The master MUST reply `CAPABILITY` if the capabilities do not list the system rate, if capabilities key 8 does not list audio, or if key 8 lists video and the addresses have no video port (`device-addresses` key 5).
+
+**[DISC-37]** A device MUST declare `endpoint-decl` key 5 for each endpoint that is not audio, and key 6 for each video endpoint, with one format per stream. When the master reads an endpoint list (ReadEndpoints), it MUST:
+
+- treat a video endpoint as not declared when key 6 is absent or its length differs from the channel count;
+- ignore key 6 on an endpoint that is not video;
+- keep in the registry an endpoint whose essence the device does not list in capabilities key 8. Query endpoints shows it. Routes to and from it get `CAPABILITY` (ROUTE-35), and SetActive to that device gets `CAPABILITY` (ROUTE-58).
 
 ## 8. Release
 

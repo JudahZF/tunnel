@@ -1,6 +1,6 @@
 # Test vectors
 
-Status: **draft 0.1**, 2 October 2026.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026.
 
 Tunnel core generates the test vectors. Rust implementations check them through Tunnel core's own tests. Other implementations, such as the Qubit 2 RTL, read the files. [10-conformance.md](../10-conformance.md) says which implementations must pass which sets (CT-VEC-01).
 
@@ -82,7 +82,7 @@ Each vector set is one JSON file in this directory, named `<set>.json`. Section 
 
 ## 3. Vector sets
 
-**[VEC-12]** The generator MUST make the sets in this section, with at least the cases in the "Must include" column.
+**[VEC-12]** The generator MUST make the sets in this section, with at least the cases in the "Must include" column. The sets and changes of section 4 are pending, and VEC-12 does not apply to them yet.
 
 | Set | Source | Used by RTL |
 | --- | --- | --- |
@@ -204,3 +204,73 @@ The receiver of a `merge` vector has one RX flow with the identity map (position
 4. Lost counting starts at the first accepted copy (TIME-47). So slots before it, lost on both paths, are not counted lost.
 
 The deadline in these vectors is instant(*timestamp* + *declared_latency*): the deadline of TIME-43 (02-timing.md section 9.3) with a fixed internal time D of 0. A receiver with a non-zero fixed internal time (09-device-profiles.md, [PROF-12] and [PROF-15]) subtracts it in its own tests.
+
+## 4. Pending sets and changes
+
+The DMX, video and link admission rules of 19 October 2026 need new vectors. This section describes them. The generator does not make them yet: each comes with the code of its implementation phase in the plan ([2026-10-19 plan](../../plans/2026-10-19-tunnel-v0-dmx-video-256.html), section 9). So the VEC-01 check passes on the files that the generator makes today.
+
+**[VEC-13]** A set or change in this section is pending until the generator makes it. When it does, the set or change MUST move to section 3, in the same change as the generator code, and `spec_version` changes (VEC-10). Until then, VEC-12, [CONF-03] and CT-VEC-01 do not require it.
+
+| Set or change | Source | Used by RTL | Phase |
+| --- | --- | --- | --- |
+| `flow-building`: essences and link admission (section 4.1) | 05-authority-and-routing.md sections 8.1 to 8.5 and 8.7 | No | 1 (inputs, admission); 3 (DMX); 4 (video) |
+| `control-envelope`: `system-config` keys 8 and 9 (section 4.2) | cddl/control.cddl | No | 1 |
+| `media-header`: type 1 (section 4.3) | 01-wire-format.md WIRE-07, WIRE-28 | No (Qubit 2 lists audio only) | 3 |
+| `dmx-payload` (section 4.4) | 01-wire-format.md section 3.2; 10-conformance.md section 2.4 (DMX test pattern) | No | 3 |
+| `dmx-receive` (section 4.5) | 02-timing.md section 9.5; 03-redundancy.md section 8 | No | 3 |
+| `video-time` (section 4.6) | 02-timing.md section 2.5 | No | 4 |
+
+### 4.1 `flow-building`: essences and link admission
+
+New optional inputs. Each absent key has the meaning that it has in the CDDL, so every vector of section 3.8 keeps its inputs and its expected output.
+
+| Where | Key | Meaning |
+| --- | --- | --- |
+| `system_config` | `latency_video` | `system-config` key 10. Absent: the README default for `rate`. |
+| `devices[]` | `video_port` | `device-addresses` key 5. Present when `capabilities.essences` lists video. |
+| `capabilities` | `essences` | Capabilities key 8: an array of `"audio"`, `"dmx"`, `"video"`. Absent: `["audio"]`. |
+| `capabilities` | `link_rate` | Capabilities key 9: an array of one integer (path A) or two (path A, path B), in Mbit/s. Absent: 1000 on each interface. |
+| `endpoints[]` | `essence` | `endpoint-decl` key 5: `"audio"`, `"dmx"` or `"video"`. Absent: audio. |
+| `endpoints[]` | `formats` | `endpoint-decl` key 6, video only: one object per stream with `codec` (`"jpeg-xs"`), `width`, `height`, `frame_rate` (`[num, den]`), `peak_kbps` (key 4) and `fmtp` (key 5, a string). |
+
+`expected` is unchanged: `tx_hex` and `rx_hex` now also hold the essence keys (`flow-tx` key 6, `flow-rx` key 9) of DMX and video halves. Errors: `capacity` also covers link admission (ROUTE-83). `capability` also covers an essence that a host does not list (ROUTE-35 step 1). `bad-reference` also covers a route across essences and video streams of unequal formats (ROUTE-35 step 1).
+
+Must include: 5 universes from one DMX source to one receiver (flows of 2, 2 and 1 universes; flow period 2208; declared latency `latency_host` between hardware-class devices); the same at 48 kHz (flow period 1104); a unicast video route (destination port = the receiver's `video_port`; declared latency `latency_video`); video to two receivers with the sender's video port (multicast) and a third with another video port (unicast); A/B devices with audio and video routes (the video flow is not A/B); audio, DMX and video routes from one sender (flow order by essence, ROUTE-36); a route across essences (`bad-reference`); two video formats that differ in one byte of `fmtp` (`bad-reference`); a DMX route to a host whose `essences` is `["audio"]` (`capability`); a receiver at exactly 90 % of its `link_rate` (accepted) and one route more (`capacity`); a path B interface over its limit while path A fits (`capacity`); a unicast sender whose copies per destination exceed its limit (`capacity`); 256 channels from one hardware-class sender at 96 kHz (two flows, 633.9 Mbit/s, accepted).
+
+### 4.2 `control-envelope`: `system-config` keys 8 and 9
+
+New `roundtrip` cases: a `system-config` with key 8 = 26 and key 9 = 26 (expected: the same body without keys 8 and 9); a `system-config` with keys 8, 9 and 10 at other values (expected: the same body). The default of key 10 depends on the system rate, which a body alone does not give, so `roundtrip` keeps key 10 as it is.
+
+### 4.3 `media-header`: type 1
+
+The `decode` op gets an optional input `dmx` (boolean): whether the receiver lists dmx in capabilities key 8 (WIRE-28 step 3). Absent means false, so the vector `decode-type-1` keeps its expected error `type`: a receiver without DMX rejects type 1. New cases: `encode` with type 1; `decode` with `dmx` true of a type 1 header (expected: the fields, type 1); `decode` with `dmx` true of a type 2 header (error `type`).
+
+### 4.4 `dmx-payload`
+
+| Op | Inputs | Expected | Must include |
+| --- | --- | --- | --- |
+| `pack` | `universes_hex`: an array of 1 or 2 byte strings of 512 bytes each (slots 1 to 512, in flow position order) | `payload_hex` | 1 and 2 universes; slot 1 and slot 512 set; all slots 0 and all 255. |
+| `unpack` | `payload_hex` | `universes_hex`, or an error | Each `pack` case; 0, 511, 513 and 1 536 bytes (error `length`). |
+| `pattern` | `rate`, `source_universes` (the source universe index at each flow position), `timestamp` | `payload_hex` filled with the DMX test pattern *d*(*u*, *k*, *s*) of 10-conformance.md section 2.4, or an error | Tick indices that wrap 8 and 16 bits; universe indices above 255; both rates; a timestamp that is not a multiple of the DMX tick (error `alignment`). |
+| `first-tick` | `rate`, `commit_time` (*T*, a multiple of 24) | `tick_start`: the first tick start at or after *T* (WIRE-23) | *T* on a tick start; *T* = a tick start + 24; *T* = a tick start − 24; both rates. |
+
+Errors: `length` (the payload is not 512 × *U* bytes with *U* 1 or 2, WIRE-14 and WIRE-15), `alignment` (TIME-03).
+
+### 4.5 `dmx-receive`
+
+| Op | Inputs | Expected | Must include |
+| --- | --- | --- | --- |
+| `receive` | `rate`, `universes`, `declared_latency`, `start` and `end` (tick starts), `arrivals` (each: `path`, `timestamp`, `arrival_ns`, `payload_hex`) | `presented`: an array of `[timestamp, at_ns]`, the tick whose data the sink universes take and when, in order; and `counters` (`received`, `late`, `lost`, `duplicate`) | All ticks in time on path A; a lost tick (no entry: the sink holds); a late copy with no newer tick accepted (presented at its `arrival_ns`); a late copy after a newer tick was accepted (dropped); a late path B copy of a tick accepted on path A (dropped, counted late); both copies in time (duplicate); losses on both paths of the first ticks (not counted lost, TIME-47); a copy that arrives at its deadline (in time). |
+
+The run follows the four steps of section 3.9, with a slot one tick and the drop and presentation rules of 02 section 9.5 (TIME-58, TIME-60, TIME-61). An in-time tick *t* has `at_ns` = instant(*t* + `declared_latency`), the `to-ptp` of the `media-time` set as nanoseconds. The fixed internal time D is 0, as in section 3.9.
+
+### 4.6 `video-time`
+
+| Op | Inputs | Expected | Must include |
+| --- | --- | --- | --- |
+| `frame` | `rate`, `frame_rate` (`[num, den]`), `k` | `t_f`, `rtp_v` (TIME-55) | 50/1, 60000/1001 and 60/1 at 48 000 and 96 000; k = 0; the four examples of 02 section 2.5; a k whose products need more than 64 bits; a k where `rtp_v` wraps 2^32. |
+| `rtp` | `rate`, `media_time` | `rtp` (TIME-55) | Both rates; a media time where 15 × m / 16 is not whole; a wrap of 2^32; m = 2^64 − 1. |
+| `frame-of` | `rate`, `frame_rate`, `rtp_timestamp`, `arrival` (a media time) | `k`, or an error (TIME-56) | A packet of the frame that starts at `arrival`; one of the frame before; an arrival just after an RTP wrap with a timestamp just before it; a timestamp that is not `rtp_v` of any frame at the rate (error `invalid`). |
+| `first-frame` | `rate`, `frame_rate`, `commit_time` (*T*) | `k` (the first frame with t_f(k) ≥ *T*) and `t_f` (TIME-04) | *T* on a frame start; *T* one sample after a frame start; 59.94 Hz frames whose start is not on a sample boundary. |
+
+Errors: `invalid` (TIME-56: no frame with that RTP timestamp starts within 2^31 / 90 000 s of the arrival).

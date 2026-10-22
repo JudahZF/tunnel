@@ -22,18 +22,23 @@ epoch         = uint .size 4
 txn-id        = uint .size 4
 request-id    = uint .size 4
 media-time    = uint .size 8         ; samples since the PTP epoch at the system rate
-channel-index = uint .size 2         ; 0-based within an endpoint
+channel-index = uint .size 2         ; 0-based within an endpoint (a channel, universe or stream)
 generation    = uint .size 2         ; flow layout generation
 samples       = uint .size 4         ; a count of samples
 
 ; sample-rate and packet-time are enums: an unknown value is an unknown
 ; enum value (UNKNOWN_VALUE), not a schema fault (README, Conventions).
 sample-rate   = 48000 / 96000
-packet-time   = 3 / 6 / 12 / 24      ; samples per channel per packet
+packet-time   = 3 / 6 / 12 / 24      ; audio: samples per channel per packet
+dmx-tick      = 1104 / 2208          ; DMX: samples per tick, 48 kHz / 96 kHz (README)
+flow-period   = packet-time / dmx-tick / 0
+                                     ; audio: packet time; DMX: the system's tick;
+                                     ; video: 0 (the stream format sets the timing)
 
 latency-class = &( hardware: 0, host: 1 )
 path          = &( a: 0, b: 1 )
 endpoint-kind = &( source: 0, sink: 1 )
+essence       = &( audio: 0, dmx: 1, video: 2 )
 
 ; Clock state of 02-timing.md section 7.1, as Status reports it.
 clock-state   = &( listening: 0, acquiring: 1, locked: 2, holdover: 3, claiming: 4, master: 5 )
@@ -50,10 +55,32 @@ route         = [source: channel-ref, sink: channel-ref]
 endpoint-decl = {
   0 => endpoint-id,
   1 => endpoint-kind,
-  2 => uint .size 2,                 ; channel count, at least 1
+  2 => uint .size 2,                 ; channel count, at least 1 (universes for DMX,
+                                     ; streams for video)
   3 => tstr,                         ; label
   ? 4 => [* tstr],                   ; channel labels, same length as the count
+  ? 5 => essence,                    ; absent means audio
+  ? 6 => [+ video-format],           ; video only, and required: one per stream, same
+                                     ; length as the count
+  ? 7 => u32,                        ; added latency in microseconds: processing time that
+                                     ; the endpoint adds outside Tunnel, for example encode
+                                     ; or decode (05 ROUTE-84). Absent means 0.
 }
+
+; The format of one video stream (02, 05). A route needs equal formats at
+; both ends: every key compares equal, and key 5 compares byte for byte.
+video-format = {
+  0 => video-codec,
+  1 => u16,                          ; width in pixels
+  2 => u16,                          ; height in lines
+  3 => [num: 1..4294967295, den: 1..4294967295],
+                                     ; frame rate num/den Hz, for example [60, 1] or
+                                     ; [60000, 1001]
+  4 => u32,                          ; peak bit rate on the wire in kbit/s, counted as 08 §6.1
+                                     ; counts bytes on the wire (05 §8.7, ROUTE-83)
+  5 => tstr .size (0..512),          ; RFC 9134 format parameters, as in an SDP a=fmtp line
+}
+video-codec   = &( jpeg-xs: 0 )
 
 ; What a device can do. Sent at registration.
 capabilities = {
@@ -65,6 +92,10 @@ capabilities = {
   5 => uint .size 2,                 ; maximum RX flows
   6 => bool,                         ; A/B redundancy supported
   7 => uint .size 2,                 ; maximum unicast destinations per TX flow
+  ? 8 => [+ essence],                ; essences supported; absent means [audio]. Audio is
+                                     ; always supported, so the list contains audio.
+  ? 9 => [a: u32, ? b: u32],         ; link rate per interface in Mbit/s; absent means 1000
+                                     ; on each interface (05 §8.7, ROUTE-83)
 }
 
 ; Where a flow is sent. One multicast group, or one or more unicast
@@ -78,23 +109,25 @@ destination = {
 flow-tx = {
   0 => flow-id,
   1 => generation,
-  2 => packet-time,
+  2 => flow-period,                  ; must match the essence (key 6)
   3 => [+ channel-ref],              ; ordered source channels, one per flow position
   4 => [+ destination],              ; one multicast group or 1..n unicast receivers
-  5 => bool,                         ; send on path B as well
+  5 => bool,                         ; send on path B as well (audio and DMX only)
+  ? 6 => essence,                    ; absent means audio
 }
 
 ; Receiver side of a flow.
 flow-rx = {
   0 => flow-id,
   1 => generation,
-  2 => packet-time,
+  2 => flow-period,                  ; must match the essence (key 9)
   3 => uint .size 2,                 ; channels in the flow
   4 => [* rx-map],                   ; which flow positions go to which sink channels
   5 => samples,                      ; declared latency
   6 => device-id,                    ; sending device
   ? 7 => ipv4,                       ; multicast group to join on path A
   ? 8 => ipv4,                       ; multicast group to join on path B (A/B flows only)
+  ? 9 => essence,                    ; absent means audio
 }
 ; A unicast RX half does not say whether its flow is A/B. An A/B device
 ; receives media on both interfaces for every RX flow (03 AB-08).

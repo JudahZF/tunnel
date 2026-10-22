@@ -1,8 +1,8 @@
 # 10 Conformance
 
-Status: **draft 0.1**, 2 October 2026.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026.
 
-This document defines how an implementation shows that it conforms to Tunnel v0. Conformance is functional: packet formats, control behaviour and audio integrity. A test suite checks these automatically. Timing is not part of the automatic suite. Each product measures its timing by hand with the method in section 6.
+This document defines how an implementation shows that it conforms to Tunnel v0. Conformance is functional: packet formats, control behaviour and the integrity of audio, DMX and video. A test suite checks these automatically. Timing is not part of the automatic suite. Each product measures its timing by hand with the method in section 6.
 
 Terms, conventions, identifiers and constants are in [README.md](README.md). The test vector format is in [vectors/README.md](vectors/README.md).
 
@@ -21,6 +21,21 @@ Terms, conventions, identifiers and constants are in [README.md](README.md). The
 | ab | Devices that declare A/B redundancy. |
 | sc | The macOS sound card profile (09-device-profiles.md section 5.4). |
 | lc | The Linux sound card profile (09-device-profiles.md section 5.5). |
+| dmx | Devices that list dmx in capabilities key 8 (09-device-profiles.md section 2.1). |
+| video | Devices that list video in capabilities key 8 (09-device-profiles.md section 2.2). |
+
+A test with two codes joined by "and" applies to devices that have both. Tests with the code mc apply to every master-capable device, whatever its capabilities key 8 lists: the master builds and admits flows of every essence for other devices (05-authority-and-routing.md section 8).
+
+Informative: the essence tests that each named profile must pass, from the essences that 09-device-profiles.md section 5 gives it.
+
+| Profile | Essences (key 8) | Tests marked dmx | Tests marked video |
+| --- | --- | --- | --- |
+| Qubit 2 (5.1) | audio | No | No |
+| Qubit 1 PS version (5.2) | audio | No | No |
+| Host library (5.3) | audio, dmx | Yes | No |
+| macOS sound card (5.4), Linux sound card (5.5) | audio | No | No |
+
+Qubit 2 and the host library are master-capable, so they pass the mc tests for DMX and video routing (CT-AB-07, CT-ROUTE-20 to CT-ROUTE-22, CT-DISC-12, CT-NET-06). v0 names no video profile. A device that lists video passes the video tests.
 
 **[CONF-03]** An implementation MUST pass every test vector set that covers a function it implements (section 5).
 
@@ -40,6 +55,8 @@ Terms, conventions, identifiers and constants are in [README.md](README.md). The
 | Impair the datagrams that it sends: drop, delay, duplicate, reorder or corrupt them by rule (for example "drop path A packets with timestamps from *x* to *y*") | Loss, late, merge and product channel tests. |
 | Record every datagram that it receives, with a hardware receive timestamp | Format checks and timing. |
 | Check the test pattern (section 2.4) in the audio that it receives | Audio integrity. |
+| Send and receive DMX flows with the DMX test pattern, and check it ([CONF-16]) | DMX tests. |
+| Send and receive video flows (ST 2110-22, RFC 9134) with test frames, reassemble frames, check them ([CONF-17]), and check ST 2110-21 packet timing | Video tests. |
 
 The conformance suite runs on the reference peer. It is part of the tunnel repository.
 
@@ -67,6 +84,15 @@ The conformance suite runs on the reference peer. It is part of the tunnel repos
 
 So a sample that leaves the reference peer with timestamp *t* comes back from a `loopback` DUT with timestamp *t* + *L*, where *L* is the declared latency of the flow into the DUT.
 
+A DUT that lists dmx in capabilities key 8 MUST also host, in test mode, a DMX test sink endpoint and a DMX test source endpoint, each with as many universes as its largest DMX endpoint. A DUT that lists video MUST also host a video test sink endpoint and a video test source endpoint, each with as many streams as its largest video endpoint, with the same `video-format` for stream *k* of both. These test sources always loop back:
+
+| Test source | Channel *k* carries |
+| --- | --- |
+| DMX | In the packet of tick start *t*: the data that DMX test sink universe *k* holds at the send handoff of *t* (02 TIME-57). Zeros before the sink has had any data. |
+| Video | As frame *j*: the codestream of the last frame that video test sink stream *k* presented at or before the send handoff of t_f(*j*) (02 TIME-63), unchanged. Before the sink has presented a frame, any frame in the format. |
+
+So a DMX universe that leaves the reference with timestamp *t* comes back in the first tick at or after *t* + *L*: with timestamp *t* + one DMX tick when *L* is less than one tick. A video frame *k* comes back as frame *j*, the first frame with t_f(*j*) ≥ t_f(*k*) + *L*. At 60 Hz and 96 kHz with the default video latency (3200 samples), *j* = *k* + 2.
+
 **[CONF-09]** A hardware-class DUT MUST have three digital test outputs. Each output pulse MUST be at least 1 µs wide. The delay from the event to the rising edge MUST be fixed, and the DUT documentation MUST state it with an uncertainty of 10 ns or less.
 
 | Output | Rising edge at |
@@ -77,7 +103,7 @@ So a sample that leaves the reference peer with timestamp *t* comes back from a 
 
 A DUT also needs, outside the protocol: a way to power-cycle or restart it, the local CreateSystem command (06-discovery-and-adoption.md), and a way to corrupt its stored state for CT-PROF-04.
 
-### 2.4 Test pattern and audio integrity
+### 2.4 Test patterns and integrity
 
 The test pattern value for source channel index *c* at media time *t* is the 24-bit word:
 
@@ -87,6 +113,23 @@ The high byte names the channel. The low 16 bits name the time. So a check finds
 
 **[CONF-10]** "The pattern check passes" means that every sample that the reference peer receives equals the value that the test expects. The only exceptions are samples that the test makes missing on purpose. A missing sample MUST be zero. Samples within 1 ms of a gap MAY differ from the expected value, because a receiver may fade.
 
+The DMX test pattern value for source universe index *u*, tick index *k* (the tick start divided by the DMX tick) and slot *s* (1 to 512) is the byte:
+
+| Slot *s* | *d*(*u*, *k*, *s*) |
+| --- | --- |
+| 1 | *u* mod 256 |
+| 2 | ⌊*k* / 256⌋ mod 256 |
+| 3 | *k* mod 256 |
+| 4 to 512 | (*s* + *k*) mod 256 |
+
+So a check finds swapped universes, tick offsets and slot offsets.
+
+**[CONF-16]** "The DMX pattern check passes" means that every universe of every DMX packet that the reference peer receives equals the pattern of the tick that the test expects. Where the test makes a tick missing on purpose, the expected data is the data that the DUT presented last before it (hold, 02 TIME-61). It is never zeros.
+
+The reference peer's video test stream has one test frame per frame index *k*: a valid codestream in the stream's format whose picture names *k*. So no two frames of a test have equal codestreams.
+
+**[CONF-17]** "The video frame check passes" means that every frame that the reference peer receives has the codestream of the frame that the test expects. Where the test makes a frame incomplete on purpose, the expected frame is the frame that the DUT presented last before it (repeat, 02 TIME-64).
+
 ### 2.5 Timer tolerance
 
 **[CONF-11]** Unless a test says otherwise, a measured time conforms when it is within ±10 ms or ±10 % of the specified value, whichever is larger. The reference peer measures times with its hardware timestamps.
@@ -95,13 +138,13 @@ The high byte names the channel. The low 16 bits name the time. So a check finds
 
 Each test gives: what it applies to, the network, the procedure, the pass criteria and the requirements it covers. In "Covers", a reference such as "05: staged commit" means every requirement in 05-authority-and-routing.md on that topic. Section 4 keeps the mapping complete ([CONF-12]).
 
-Unless a test says otherwise, the DUT is adopted into a system at 96 kHz, the reference peer is master, test mode is on, and a loopback route runs: reference source channels 0 to 7, through the DUT test sink and test source, back to the reference. The flows use the default packet time and declared latency of their class.
+Unless a test says otherwise, the DUT is adopted into a system at 96 kHz, the reference peer is master, test mode is on, and a loopback route runs: reference source channels 0 to 7, through the DUT test sink and test source, back to the reference. The flows use the default packet time and declared latency of their class. "The DMX loopback" is a route from reference DMX source universes 0 to *U* − 1 through the DUT DMX test sink and test source back to the reference, with *U* the universe count of the DUT test endpoints. "The video loopback" is the same for every stream of the DUT video test endpoints. A test runs them only when it says so.
 
 ### 3.1 Wire format (01)
 
 **CT-WIRE-01 Media header.** Applies: all. Network: N1.
 Procedure: capture the DUT's media packets for 10 s.
-Pass: version 0; type 0; path flag 0; reserved flag bits 0; generation and flow ID equal the committed values; timestamps increase by exactly the packet time with no gaps; UDP destination port equals the flow destination; payload length is channels × packet time × 3; no IP fragments; Don't Fragment set; IPv4 TTL 1 for multicast and 64 for unicast; UDP checksum correct, or 0 only from a hardware-class DUT.
+Pass: version 0; type 0 (audio flows); path flag 0; reserved flag bits 0; generation and flow ID equal the committed values; timestamps increase by exactly the packet time with no gaps; UDP destination port equals the flow destination; payload length is channels × packet time × 3; no IP fragments; Don't Fragment set; IPv4 TTL 1 for multicast and 64 for unicast; UDP checksum correct, or 0 only from a hardware-class DUT.
 Covers: 01: transport, media header, payload length, ports.
 
 **CT-WIRE-02 Payload packing and channel order.** Applies: all. Network: N1.
@@ -110,7 +153,7 @@ Pass: the pattern check passes. Every captured payload is 24-bit, big-endian and
 Covers: 01: sample format, payload layout, frame rule; 05: flow channel order; [PROF-03], [PROF-04].
 
 **CT-WIRE-03 Receive validation.** Applies: all. Network: N1.
-Procedure: in the flow to the DUT, the reference replaces single packets with: version 1; type 1; the old generation; an unknown flow ID; a payload one byte short; a wrong non-zero UDP checksum; two IPv4 fragments; a copy sent 2 × N samples before its timestamp (early).
+Procedure: in the flow to the DUT, the reference replaces single packets with: version 1; type 2; type 1 (the DMX type, in this audio flow); the old generation; an unknown flow ID; a payload one byte short; a wrong non-zero UDP checksum; two IPv4 fragments; a copy sent 2 × N samples before its timestamp (early).
 Pass: the DUT drops each such packet. The returned audio is zero for exactly those packets. Other audio is intact.
 Covers: 01: receive checks, generation, fragments, checksum; 02: early packets; README: Versions.
 
@@ -118,6 +161,26 @@ Covers: 01: receive checks, generation, fragments, checksum; 02: early packets; 
 Procedure: the reference drops 100 packets, delays 100 packets past their deadline, and sends 100 packets twice, at known timestamps.
 Pass: the returned audio is zero for exactly the dropped and late packets. The DUT's late, lost and duplicate counts match the injected counts. Repeated packets do not change the audio.
 Covers: 01: drop rules, counters; 02: late and lost packets, concealment; 03: duplicates on a single-path flow; 05: telemetry; [PROF-06], [PROF-15].
+
+**CT-WIRE-05 DMX packets.** Applies: dmx. Network: N1.
+Procedure: run the DMX loopback for 60 s with flows of 1 universe and of 2 universes, at 96 kHz and at 48 kHz. For 10 s of each run, the reference sends the same data in every tick. Capture the DUT's DMX packets.
+Pass: byte 0 is `0x01`; path flag 0; reserved flag bits 0; generation and flow ID equal the committed values; every timestamp is a tick start (a multiple of 2208 at 96 kHz, 1104 at 48 kHz), and the timestamps of a flow increase by exactly one tick with no gap, also while the data does not change; UDP payload length is 16 + 512 × *U*; the universes follow the flow's channel order; DSCP is the system's DMX DSCP (key 8); no IP fragments; Don't Fragment set; TTL as CT-WIRE-01. The DMX pattern check passes.
+Covers: [WIRE-07], [WIRE-11], [WIRE-14], [WIRE-15], [WIRE-22], [WIRE-30], [WIRE-04]; [TIME-03], [TIME-57]; [PROF-53].
+
+**CT-WIRE-06 DMX receive validation.** Applies: dmx. Network: N1.
+Procedure: run the DMX loopback. In the flow to the DUT, the reference replaces single packets with: type 0 (in this DMX flow); a payload one byte short; a payload of one more universe; a timestamp 24 samples after a tick start; the old generation; a copy that arrives before instant(*t* − one tick) (early).
+Pass: the DUT drops each such packet. For each such tick it holds the data of the tick before, and it counts the tick lost. The DMX pattern check passes for every other tick.
+Covers: [WIRE-28] (DMX), [TIME-59] (early), [TIME-61].
+
+**CT-WIRE-07 Video packets.** Applies: video. Network: N1.
+Procedure: run the video loopback for 60 s for each format that the DUT declares, in a system at 96 kHz and in one at 48 kHz. Run it once with the flow from the DUT unicast to the reference, and once multicast to the reference and an emulated receiver. Capture the DUT's video packets.
+Pass: every packet is RTP version 2 with payload type 96 and SSRC equal to the committed flow ID; every packet of frame *k* has RTP timestamp rtp_v(*k*) (02 §2.5, the `video-time` vectors), and the frames of a flow follow each other with no gap; no packet of frame *k* arrives before instant(t_f(*k*)) − *A* (*A*: the class bound of 02 §8); the packets of each frame meet the ST 2110-21 sender timing that ST 2110-22 requires; UDP payload at most 1460 bytes; no frame over 1522 bytes; no IP fragments; Don't Fragment set; TTL 1 for multicast and 64 for unicast; DSCP is the system's video DSCP (key 9); the UDP destination is the reference's video port (unicast), or the group and the DUT's video port (multicast); no packet has a path B destination; the rate on the wire in each 1 s window, counted as [PROF-57] says, is at most `video-format` key 4; the DUT sends no RTCP. The video frame check passes.
+Covers: [WIRE-31], [WIRE-32], [WIRE-33], [WIRE-34], [WIRE-35], [WIRE-36]; [TIME-55], [TIME-63]; [PROF-55], [PROF-57].
+
+**CT-WIRE-08 Video receive validation.** Applies: video. Network: N1.
+Procedure: run the video loopback. In the flow to the DUT, the reference replaces single packets of single frames with: RTP version 1; payload type 97; an SSRC that no flow has; the flow ID of an audio flow into the DUT as SSRC; an RTP timestamp that is not rtp_v of any frame at the flow's frame rate; a datagram with only the RTP header; a copy that arrives before instant(t_f(*k* − 1)) (early).
+Pass: the DUT drops each such packet. Each frame with a replaced packet is not complete, so the DUT repeats the frame before it and counts the frame lost. The video frame check passes.
+Covers: [WIRE-37]; [TIME-56], [TIME-64], [TIME-65].
 
 ### 3.2 Timing (02)
 
@@ -156,6 +219,16 @@ Procedure: with the DUT locked and the loopback running: (a) the reference delay
 Pass: (a) the DUT never steps: its media continues with no gap. (b) the DUT steps once, only after its filtered offset stayed above S (02 section 7.4, rows 9 and 11); it presents zeros until packets of the new timeline arrive; its TX flows restart at a packet boundary of the new timeline; the reference counts the gap as lost; then the pattern check passes again.
 Covers: 02: offset filter, clock step, media restart, media while time is valid.
 
+**CT-TIME-08 DMX presentation, hold and late.** Applies: dmx. Network: N1.
+Procedure: run the DMX loopback. *L* is `system-config` key 1. In separate phases, the reference: (a) changes nothing for 60 s; (b) drops 100 single ticks and one run of 50 ticks; (c) delays 100 single packets of tick *t* to instant(*t* + *L*) + 5 ms, so they are late but arrive before the packet of the next tick; (d) holds back 100 single packets of tick *t* and sends each just after the packet of tick *t* + one tick.
+Pass: in every phase, the flow into the DUT has `flow-rx` key 5 equal to key 1 (also when the flow is hardware class), and the DUT returns the data of tick *t* in the first tick at or after *t* + *L*. (a) The DMX pattern check passes. (b) For each dropped tick, the DUT holds the data of the tick before; after the run of 50 it holds the same data for 50 ticks, then continues; never zeros. Lost equals the dropped ticks. (c) The DUT presents each late packet at once: the returned data is as in (a). Late is 100; received and lost do not count those ticks. (d) The DUT drops each held-back packet: the returned data skips tick *t* and holds the tick before it until tick *t* + one tick is presented. Late is 100, and lost does not count those ticks.
+Covers: [TIME-58], [TIME-60], [TIME-61], [TIME-47] (DMX); [ROUTE-40] (DMX latency); [PROF-54].
+
+**CT-TIME-09 Video presentation and repeat.** Applies: video. Network: N1.
+Procedure: run the video loopback with frame rates 50, 59.94 and 60 Hz (those that the DUT declares), in a system at 96 kHz and in one at 48 kHz. In separate phases, the reference: (a) changes nothing for 60 s; (b) drops one packet of each of 100 frames, and every packet of 20 consecutive frames; (c) delays the last packet of each of 100 frames to just after the frame's presentation time; (d) commits a raise of `system-config` key 10 by 1600 samples (96 kHz) or 800 samples (48 kHz), then a fall by the same amount.
+Pass: in every phase the flow into the DUT has `flow-rx` key 5 equal to key 10, and frame *k* comes back as the first frame *j* with t_f(*j*) ≥ t_f(*k*) + *L*. (a) The video frame check passes; received counts every frame, and late, lost and duplicate are 0. (b) For each incomplete frame, the DUT repeats the frame before it, and never presents the incomplete frame later. Lost equals the incomplete frames. (c) As (b), and late is 100: each late frame is also lost. (d) At each *T*, the DUT repeats frames (raise) or drops frames (fall) only as [TIME-64] says, and presentation never goes back in time. After *T*, frame *k* comes back as the first frame *j* with t_f(*j*) ≥ t_f(*k*) + *L*_new.
+Covers: [TIME-64], [TIME-65], [TIME-66]; [WIRE-29] (video counters); [ROUTE-40] (video latency).
+
 ### 3.3 A/B redundancy (03)
 
 **CT-AB-01 Dual send.** Applies: ab. Network: N3.
@@ -182,6 +255,16 @@ Covers: 03: capability rule; [PROF-19].
 Procedure: the reference master sends PTP on both paths. With the DUT locked and its parent port on path A: block PTP on path A; restore it; block PTP on both paths for 10 s; restore both.
 Pass: the DUT sends Delay_Req on both ports. When path A is blocked it moves its parent port to path B within T_sync_rx plus one Sync interval, with no clock step and no audio gap. It does not move back when path A returns. It reports clock state `holdover` only while both paths are blocked, and its media continues.
 Covers: 03: timing on two paths.
+
+**CT-AB-06 DMX on two paths.** Applies: ab and dmx. Network: N3.
+Procedure: run the DMX loopback as A/B flows in both directions. Capture both paths from the DUT. Impair the flow to the DUT in phases of 60 s: drop all of path A; drop all of path B; drop alternate packets on each path; delay the path B copies of 100 single ticks past their deadline while their path A copies arrive in time; drop both copies of 100 single ticks.
+Pass: the DUT sends every packet on both paths with the path flag of the path; the two copies leave within 24 samples of each other (5 µs for a hardware-class DUT). The DMX pattern check passes, with holds only for the ticks where both copies were dropped. The late path B copies are counted late and are not presented. The duplicate count equals the number of ticks where both copies arrived in time.
+Covers: [AB-21]; [AB-06], [AB-09] (DMX); [TIME-60].
+
+**CT-AB-07 Video is never A/B.** Applies: mc. Network: N3.
+Procedure: the DUT is master. Two emulated devices with A/B list audio and video. A client routes audio and video between them.
+Pass: the audio flows are A/B. Every video flow has `flow-tx` key 5 false, no path B destination and no `flow-rx` key 8.
+Covers: [AB-22] (master), [AB-02]; 05: flow building (video).
 
 ### 3.4 Control (04)
 
@@ -322,6 +405,31 @@ Procedure: the DUT is master of emulated devices with routes from source endpoin
 Pass: (a) TxnReply, and null. (b) one transaction writes `[7, route-policy]` to every device and removes the flows of every route that the policy refuses, at the same T. Query routes then lists only the routes from S1 to D1. (c) `DENIED`, then TxnReply. (d) `DENIED`, and nothing changes. (e) `MALFORMED`, `TOO_LARGE`, and TxnReply `{0: 0, 1: 0}`. (f) each device table holds the policy; after each rebuild, Query kind route-policy returns it unchanged and (c) gives the same results. (g) one transaction writes `[7, null]`; then routes from S2 are allowed again.
 Covers: 05: route policy (section 8.6), SetRoutePolicy, rebuild, persistence; 04: `DENIED`.
 
+**CT-ROUTE-18 Stage checks per essence.** Applies: all; part (b) dmx; part (c) video. Network: N1.
+Procedure: stage, one at a time: (a) a TX half of an essence that the DUT does not list in capabilities key 8, and an RX half of such an essence. (b) A DMX half with flow period 12; a DMX half with 3 universes; a DMX RX half whose map names an audio sink channel; a DMX RX half with a declared latency of 192 samples at 96 kHz (2 ms, which the DUT must accept). (c) A video half with flow period 3; a video TX half with key 5 true; a video half with 2 streams; a video RX half with a declared latency of 9600 samples at 96 kHz (100 ms, which the DUT must accept).
+Pass: `CAPABILITY` for (a), for the DMX flow period, and for the video flow period and key 5; `LIMIT` for 3 universes and for 2 streams; `BAD_REFERENCE` for the audio sink. After each error, a Commit of that transaction is refused and the committed state does not change. StageAck ok for the two latencies.
+Covers: [ROUTE-52] (essence rows); [WIRE-15]; [AB-22] (device); [PROF-53], [PROF-54], [PROF-56]; [TIME-59] (buffer).
+
+**CT-ROUTE-19 DMX and video commit alignment.** Applies: dmx; part (b) video. Network: N1.
+Procedure: (a) with the DMX loopback, commit in turn: a new DMX flow from the DUT; a change of its universe list; its removal. Do each once with *T* on a tick start and once with *T* = a tick start + 24. Do the same with the DMX flow into the DUT. (b) The same with a video flow, with *T* on a frame start and with *T* between two frame starts.
+Pass: (a) the DUT's first packet of a new flow or layout is the first tick at or after *T*; its last packet of the old layout or of the removed flow is the last tick before *T*. Ticks of the flow into the DUT before *T* use the old map, and ticks at or after *T* use the new one. (b) The same with the first frame *k* with t_f(*k*) ≥ *T*; every packet of one frame uses one layout.
+Covers: [WIRE-23], [WIRE-25], [WIRE-36]; [TIME-04]; [ROUTE-53] (DMX and video).
+
+**CT-ROUTE-20 Routes per essence.** Applies: mc. Network: N2.
+Procedure: the DUT is master. Emulated hardware-class devices declare audio, DMX and video endpoints and list those essences. Video endpoints use formats F1 and F2, which differ only in one byte of key 5. A client asks, one at a time, for: (a) an audio source to a DMX sink; a DMX source to a video sink; an F1 stream to an F2 stream; (b) 5 universes from one DMX source to one receiver; F1 streams to two receivers whose video port equals the sender's, and to a third receiver with another video port; (c) then the active host of a routed DMX source endpoint restarts and declares it as audio; (d) SetActive of a DMX endpoint to a device that declares it but does not list dmx.
+Pass: (a) `BAD_REFERENCE` for each, and nothing changes. (b) The DMX route gives 3 flows of 2, 2 and 1 universes, with flow period equal to the DMX tick, `flow-tx` key 6 and `flow-rx` key 9 equal to dmx, and declared latency equal to `system-config` key 1. The video routes give flows of one stream each, with flow period 0, essence video and declared latency equal to key 10: one multicast flow to the first two receivers on the sender's video port, and a unicast flow to the third on its video port. (c) The DUT removes the routes of that endpoint in one transaction. (d) `CAPABILITY`.
+Covers: [ROUTE-34], [ROUTE-35], [ROUTE-36], [ROUTE-38], [ROUTE-40], [ROUTE-57], [ROUTE-58]; [WIRE-35] (multicast port).
+
+**CT-ROUTE-21 Link admission.** Applies: mc. Network: N2.
+Procedure: the DUT is master at 96 kHz. The reference computes each interface sum with the rates and copies of 05 §8.7 for the flows that the DUT plans. With emulated devices: (a) receiver R declares capabilities key 9 = [100]. A client routes two video streams with `video-format` key 4 = 45 000 to R (90.0 Mbit/s, exactly 90 %), then one DMX universe to R. (b) Sender S declares key 9 = [100]. A client routes one 45 000 kbit/s stream of S to a receiver in another subnet (a unicast copy), then to a second such receiver, then to a third. (c) An A/B device declares key 9 = [1000, 100]. A client routes 128 channels to it from another A/B device (an A/B audio flow). (d) R restarts and registers with key 9 = [10], so its committed load is over its limit. A client adds a route between two other devices, removes one video route to R, and then routes one DMX universe to R.
+Pass: (a) the two video routes are accepted; the DMX route gets `LIMIT` with key 2 = R. (b) the first two routes are accepted; the third gets `LIMIT` with key 2 = S. (c) `LIMIT` with key 2 = the A/B device: path B is over its limit, path A is not. (d) R keeps its flows. The first two changes are accepted, because they do not raise R's sum; the DMX route gets `LIMIT` with key 2 = R. After each `LIMIT`, no device table changes.
+Covers: [ROUTE-83], [ROUTE-46] (halves of every essence); [PROF-52]; [NET-05].
+
+**CT-ROUTE-22 System config for DMX and video.** Applies: mc. Network: N2.
+Procedure: the DUT is master at 96 kHz, with DMX and video flows between emulated devices. A client sends SetSystemConfig with, one at a time: key 8 equal to key 3; key 9 equal to key 3; key 10 = 0; key 10 = 9601. Then, in a system at 48 kHz, key 10 = 4801. Then these valid configs: key 8 equal to key 4; key 9 = 26 and key 10 = 9600; key 1 raised by 24.
+Pass: `BAD_REFERENCE` for each invalid config, and nothing changes. The DUT writes each valid config to every device in one transaction. The config with key 9 = 26 is sent without key 9. After key 10 = 9600, every video RX half has declared latency 9600. After the key 1 change, every DMX RX half has the new key 1 value.
+Covers: [ROUTE-67]; [ROUTE-40]; 08: system network settings (keys 8, 9 and 10); [PROF-56].
+
 ### 3.6 Discovery and adoption (06)
 
 **CT-DISC-01 mDNS.** Applies: all. Network: N2.
@@ -361,8 +469,8 @@ Covers: 06: system creation; 05: epoch.
 
 **CT-DISC-08 Registration.** Applies: all. Network: N1.
 Procedure: adopt the DUT and read its registration at the master.
-Pass: the capabilities and endpoint declarations match the DUT's claim and its profile (09).
-Covers: 06: registration; [PROF-02], [PROF-17], [PROF-40].
+Pass: the capabilities and endpoint declarations match the DUT's claim and its profile (09). Capabilities key 8 lists audio and every essence that the claim names. Key 9 gives the nominal rate of each interface (absent only for 1000 Mbit/s). The addresses carry a video port (`device-addresses` key 5) if key 8 lists video, and it differs from the media port. Every endpoint that is not audio has `endpoint-decl` key 5. Every video endpoint has key 6 with one format per stream.
+Covers: 06: registration; [DISC-30], [DISC-37] (device); [PROF-02], [PROF-17], [PROF-40], [PROF-52], [PROF-55], [PROF-57].
 
 **CT-DISC-09 Master in another subnet.** Applies: all. Network: N4.
 Procedure: configure the DUT with the master's address in the other subnet.
@@ -378,6 +486,11 @@ Covers: 06: master address, registration.
 Procedure: the DUT is master. A client releases: (a) an online emulated device with flows; (b) an online device that drops Release; (c) a lost device.
 Pass: in each case one transaction removes the device's flows on the other devices before Release is sent, and the device is gone from the registry. The client gets Ack in (a) and (c), and `TIMEOUT` with key 2 = the device in (b).
 Covers: 06: release (master side).
+
+**CT-DISC-12 Essence registration.** Applies: mc. Network: N2.
+Procedure: the DUT is master. Emulated devices register with: capabilities key 8 without audio; key 8 with video and no video port. Then emulated devices that register with valid capabilities declare: a video endpoint without key 6; a video endpoint whose key 6 is shorter than its channel count; an audio endpoint with key 6; a DMX endpoint on a device whose key 8 is [audio]; a video endpoint with added latency (key 7) of 40 000 µs. A client reads Query endpoints and asks for routes to each endpoint.
+Pass: `CAPABILITY` to the two Registers. The two bad video endpoints are not in Query endpoints, and routes to them get `UNKNOWN_ENDPOINT`. The audio endpoint is in Query endpoints and routes as audio. The DMX endpoint is in Query endpoints, and a route to it gets `CAPABILITY` with key 2 = its host. Query endpoints shows key 7 = 40 000 unchanged, and the declared latency of the video flow is key 10.
+Covers: [DISC-33], [DISC-37]; [ROUTE-35] (capability), [ROUTE-84].
 
 ### 3.7 Product channel (07)
 
@@ -437,17 +550,17 @@ Covers: [PROD-20].
 
 **CT-NET-01 DSCP marks.** Applies: all. Network: N2.
 Procedure: capture every kind of traffic from the DUT. On Windows, install with the product installer first.
-Pass: each kind of traffic carries the system's DSCP for it (08 section 3, and `system-config` in cddl/control.cddl; defaults PTP 46, media 34, control and product 0). Repeat with non-default system values.
-Covers: 08: QoS marks; README: Constants; [PROF-33].
+Pass: each kind of traffic carries the system's DSCP for it (08 section 3, and `system-config` in cddl/control.cddl; defaults PTP 46, media 34, DMX 26, video 26, control and product 0). Repeat with non-default system values, one of them with the DMX and video DSCP equal to the media DSCP.
+Covers: 08: QoS marks; README: Constants; [WIRE-04], [WIRE-34]; [PROF-33].
 
 **CT-NET-02 No IP fragmentation.** Applies: all. Network: N1.
-Procedure: make the DUT send its largest datagrams: media at the frame rule limit for each packet time, large control responses and 1 024-byte product fragments.
+Procedure: make the DUT send its largest datagrams: media at the frame rule limit for each packet time, DMX packets with 2 universes, video at the peak rate of each declared format, large control responses and 1 024-byte product fragments.
 Pass: no IP fragments. Every frame fits a 1 500-byte MTU.
 Covers: 01: frame rule; 04: datagram size; 08: MTU; [PROD-03].
 
 **CT-NET-03 Multicast join and leave.** Applies: all. Network: N2.
 Procedure: (a) commit a multicast flow to the DUT, then remove it. (b) Stage a multicast flow to the DUT, then Cancel it.
-Pass: (a) the DUT sends an IGMP membership report after its final StageAck and before *T*, and leaves the group after *T* + *L* of the removal transaction. (b) the DUT joins after the final StageAck and leaves at once after the Cancel. The DUT answers in the IGMP version of the querier.
+Pass: (a) the DUT sends an IGMP membership report after its final StageAck and before *T*, and leaves the group after *T* + *L* of the removal transaction. (b) the DUT joins after the final StageAck and leaves at once after the Cancel. The DUT answers in the IGMP version of the querier. A DUT that lists dmx or video repeats (a) with a DMX flow and with a video flow.
 Covers: 01: multicast join and leave; 08: IGMP; 05: multicast groups.
 
 **CT-NET-04 Routed subnets.** Applies: mc. Network: N4.
@@ -460,12 +573,22 @@ Procedure: a client sends RunPreflight and reads Query kind preflight, with each
 Pass: Ack to the first RunPreflight and `BUSY` to the second. The preflight result reports each fault in its check. PF-2 and PF-4 results are present also when no run is in progress. No committed flow other than the test flow changes, and no sink gets audio from the test flow.
 Covers: 08: preflight; 05: preflight endpoint, RunPreflight.
 
+**CT-NET-06 Shared media queue warning.** Applies: mc. Network: N2.
+Procedure: the DUT is master. A client runs RunPreflight with the default DSCP values, then with `system-config` key 8 equal to key 4, then with key 9 equal to key 4.
+Pass: with the defaults, PF-6 has no warning about DMX or video. In each other run, PF-6 reports a warning that names the shared key and says that the hardware-class audio target is not covered. The DSCP of the test flow does not change the result.
+Covers: 08: PF-6, DMX and video queues (section 4.1).
+
+**CT-NET-07 Audio first at the sender.** Applies: hw and dmx, or hw and video. Network: N1.
+Procedure: the DUT sends the full channel count at packet time 3 and its full DMX universe count (or one video stream at the peak rate of a declared format) on one interface. The reference records every frame from the DUT with a hardware receive timestamp for 60 s.
+Pass: at each audio packet boundary, between the first and the last audio frame of that boundary, at most one DMX or video frame arrives: the one already in transmission when the boundary came.
+Covers: [NET-27] (hardware class).
+
 ### 3.9 Device profiles (09)
 
 **CT-PROF-01 Full load.** Applies: all. Network: N1.
-Procedure: route the DUT's full channel count in both directions, using the declared maximum TX and RX flows, at each declared packet time. Run 10 minutes each.
-Pass: the pattern check passes. No late and no lost packets.
-Covers: [PROF-18], [PROF-03], [PROF-04], [PROF-11], [PROF-38].
+Procedure: route the DUT's full channel count in both directions, using the declared maximum TX and RX flows, at each declared packet time. Run 10 minutes each. The full channel count is that of the DUT's profile: 256 source and 256 sink channels for the host library and the sound cards (09 sections 5.3 to 5.5), 128 and 128 for Qubit 2 (09 section 5.1). A DUT that lists dmx also runs the DMX loopback with its full DMX universe count at the same time.
+Pass: the pattern check passes. No late and no lost packets. The DMX pattern check passes, with no late and no lost ticks.
+Covers: [PROF-18], [PROF-03], [PROF-04], [PROF-11], [PROF-38]; [PROF-53].
 
 **CT-PROF-02 Declared latency range.** Applies: all. Network: N1.
 Procedure: run the loopback with the declared latency into the DUT at the smallest value with no late packets, and at the [PROF-05] maximum for the flow class.
@@ -489,18 +612,18 @@ Covers: [PROF-13], [PROF-29], [PROF-30], [PROF-31], [PROF-32], [PROF-35].
 
 **CT-PROF-06 macOS sound card.** Applies: sc. Network: N1.
 Procedure: run the sound card with the loopback route of section 3 for 10 minutes. With a Core Audio test tool, read the device's nominal rates, latency and safety offset, and log its zero timestamps.
-Pass: the device offers only the system rate. Each zero timestamp maps device sample time to host time on the Tunnel media timeline with a fixed origin, within 100 µs. The reported input latency equals the declared latency of the receive flows. A DAW records 128 channels with no glitch and no late packets.
+Pass: the device offers only the system rate. Each zero timestamp maps device sample time to host time on the Tunnel media timeline with a fixed origin, within 100 µs. The reported input latency equals the declared latency of the receive flows. A DAW records 256 channels with no glitch and no late packets.
 Covers: [PROF-42], [PROF-43], [PROF-45], [PROF-46].
 
 **CT-PROF-07 Linux sound card.** Applies: lc. Network: N1.
-Procedure: route the reference peer's source to the card's sink endpoint and the card's source endpoint to a reference peer sink that loops back to the card. Play a known signal into the playback node and record the capture node for at least 2 seconds. Read the nodes' rates and the card's counters.
-Pass: the recording holds the whole signal, bit-exact and in order. The nodes offer only the system rate. The card drives its graph, reports its playback offset, and counts no capture frame that was not in its ring. The workspace test `tunnel-cli/tests/sound_card.rs` runs this test with a second host device as the peer.
+Procedure: give the card's endpoints 256 channels. Route the reference peer's source to the card's sink endpoint and the card's source endpoint to a reference peer sink that loops back to the card. Play a known signal into the playback node and record the capture node for at least 2 seconds. Read the nodes' rates and the card's counters.
+Pass: the recording holds the whole signal, bit-exact and in order. The nodes offer only the system rate. The card drives its graph, reports its playback offset, and counts no capture frame that was not in its ring. The workspace test `tunnel-cli/tests/sound_card.rs` runs this test with a second host device as the peer. It runs up to 128 channels until the 256-channel phase of the plan (Phase 2) raises its limit.
 Covers: [PROF-47], [PROF-48], [PROF-49], [PROF-51].
 
 ### 3.10 Test vectors
 
 **CT-VEC-01 Vectors.** Applies: all.
-Procedure: run every vector set that covers a function the implementation has (vectors/README.md). An RTL implementation runs the media header, payload packing, media time and A/B merge sets in simulation.
+Procedure: run every vector set that covers a function the implementation has (vectors/README.md). An RTL implementation runs the media header, payload packing, media time and A/B merge sets in simulation. The pending sets of vectors/README.md section 4 apply from the phase in which the generator makes them.
 Pass: every vector gives the expected output.
 Covers: all encodings in 01 to 07; [PROD-47]; [CONF-03].
 
@@ -521,6 +644,9 @@ Requirements checked by design or code review, not by a test:
 | [PROD-07], [PROD-46] | Internal behaviour. |
 | [PROD-43], [PROD-48] | Rules for products, not devices. |
 | [TIME-52] | The last epoch. A system does not reach it in normal use. The unit tests of the clock state machine check it. |
+| [NET-26] | A SHOULD on a system setting. The master accepts any range that [ROUTE-67] allows. |
+| [NET-27] (host class) | A SHOULD on the order inside a host cycle; part of the host library design review. |
+| [ROUTE-84] (clients) | A rule for clients: lip sync outside Tunnel. CT-DISC-12 checks the master's part. |
 
 ## 5. Test vectors
 
@@ -534,7 +660,7 @@ The test vectors are JSON files that Tunnel core generates. [vectors/README.md](
 
 The suite in section 3 does not measure timing. Each product measures it by hand with this method, at least once per release.
 
-**[CONF-14]** Unless a measurement says otherwise, measure at 96 kHz, with the product's full channel count in both directions, the default packet time and the default declared latency of its class. A product that supports 48 kHz SHOULD also be measured at 48 kHz.
+**[CONF-14]** Unless a measurement says otherwise, measure at 96 kHz, with the product's full channel count in both directions (256 for the host library and the sound cards, 128 for Qubit 2, as CT-PROF-01), the default packet time and the default declared latency of its class. A product that supports 48 kHz SHOULD also be measured at 48 kHz.
 
 ### 6.2 Hardware class
 
@@ -617,7 +743,32 @@ Report the minimum, 1st percentile and median of both. There is no pass value. T
 
 Pass: the reported |offset| is 100 µs or less, and every window minimum of e is −100 µs or more ([PROF-14]).
 
-### 6.4 Report
+### 6.4 DMX gateways
+
+This method applies to a product that outputs sink universes as DMX512 (a gateway, 02 TIME-62). Its timing report also contains TM-DMX-01.
+
+Equipment:
+
+| Item | Requirement |
+| --- | --- |
+| Oscilloscope or time interval counter | As section 6.2. |
+| Gateways | Two gateways G1 and G2 of the same latency class. One is the DUT; the other is the DUT or a product that already passed this method. The documentation of each states the fixed delay from the presentation time to the start of the BREAK at its DMX512 connector, with an uncertainty of 1 µs or less. |
+| Probes | A differential probe on the data pair of each DMX512 output. For a hardware-class gateway, also its PPS output ([CONF-09]). |
+| Network | N2. The reference peer is master and sends the DMX flow. |
+
+**TM-DMX-01 BREAK alignment.**
+
+1. Create a system at 96 kHz.
+2. Route one reference DMX source universe with the DMX test pattern (section 2.4) to one DMX512 output of G1 and one of G2, in one multicast DMX flow.
+3. Wait until both gateways are locked, then 60 s more.
+4. For 1 000 output packets or more, pair the output packets of G1 and G2 by the tick index in slots 2 and 3, and measure Δ = (BREAK start of G2) − (BREAK start of G1). Subtract the stated delays.
+5. For a hardware-class gateway, also measure for each output packet of tick *t*: ε = (BREAK start) − (PPS edge of media time *m*) − (*t* + *L* − *m*) / rate, where *m* is the largest multiple of the rate at or below *t* + *L*. Subtract the stated delays.
+6. Read the late and lost counts of both gateways.
+7. Repeat steps 1 to 6 at 48 kHz.
+
+Pass: each gateway starts exactly one output packet per tick, with the data of the tick whose presentation time starts it. |Δ| is at most 2 × the offset bound of the gateways' class (02 TIME-32) + 4 µs (one DMX512 bit time). For a hardware-class gateway, |ε| is 4 µs or less. Late and lost are 0 ([TIME-62], [PROF-54]).
+
+### 6.5 Report
 
 **[CONF-15]** A timing report MUST be a Markdown file in the product's repository, kept with the raw data (instrument exports and capture files). It MUST contain:
 
@@ -631,6 +782,6 @@ Pass: the reported |offset| is 100 µs or less, and every window minimum of e is
 | Audio | Rate, packet time, channel count, flows and declared latencies. |
 | Load | Audio load and background traffic or CPU load. |
 | Duration | Of each run. |
-| Results | For each measurement (TM-HW-01 to 03 or TM-HOST-01 to 03): the statistics that the procedure asks for, late and lost counts, *L*min where measured. |
+| Results | For each measurement (TM-HW-01 to 03 or TM-HOST-01 to 03, and TM-DMX-01 for a gateway): the statistics that the procedure asks for, late and lost counts, *L*min where measured. |
 | Verdict | Pass or fail for each pass criterion. |
 | Deviations | Every step that differed from this method, and why. |

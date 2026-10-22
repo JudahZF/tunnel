@@ -1,8 +1,8 @@
 # 03 A/B redundancy
 
-Status: **draft 0.1**, 2 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
 
-A/B redundancy sends each media packet over two independent networks, path A and path B. A receiver keeps the first valid copy that arrives in time. If one path fails, audio continues on the other with no gap.
+A/B redundancy sends each media packet over two independent networks, path A and path B. A receiver keeps the first valid copy that arrives in time. If one path fails, audio and DMX continue on the other with no gap. A/B applies to audio and DMX flows. Video flows are never A/B in v0 (section 8).
 
 A/B is part of the v0 specification and is optional to build. Each device declares whether it supports A/B. Path A always exists. A device without A/B support uses path A only.
 
@@ -24,7 +24,7 @@ Related documents:
 
 **[AB-01]** A device declares A/B support in capabilities key 6 ([cddl/common.cddl](cddl/common.cddl)). A device that declares A/B support MUST have an interface on each path, and MUST register its path B addresses with the master ([06-discovery-and-adoption.md](06-discovery-and-adoption.md)).
 
-**[AB-02]** The master MUST build a flow as an A/B flow only if the sender and every receiver of the flow support A/B. In an A/B flow, the master MUST set `flow-tx` key 5 (send on path B) to true, MUST give every destination a path B address (`destination` key 1), and, for a multicast flow, MUST set `flow-rx` key 8 (path B group) on every receiver. In any other flow it MUST set key 5 to false and MUST NOT set `destination` key 1 or `flow-rx` key 8.
+**[AB-02]** The master MUST build a flow as an A/B flow only if it is an audio or DMX flow and the sender and every receiver of the flow support A/B. In an A/B flow, the master MUST set `flow-tx` key 5 (send on path B) to true, MUST give every destination a path B address (`destination` key 1), and, for a multicast flow, MUST set `flow-rx` key 8 (path B group) on every receiver. In any other flow it MUST set key 5 to false and MUST NOT set `destination` key 1 or `flow-rx` key 8.
 
 So a receiver without A/B support never shares a flow with path B copies. The master can still give A/B receivers their own A/B flow ([05-authority-and-routing.md](05-authority-and-routing.md), flow building).
 
@@ -87,7 +87,7 @@ If the paths have the same hop count, the budgets are equal and the skew needs n
 | Path B fails | Keeps sending on A. Path B copies are lost in the network. | Accepts the path A copies. No gap. | Followers whose parent port is A: no change. Followers whose parent port is B: switch to A after T_sync_rx. | duplicate falls to 0 on A/B flows. Path B counts stop. |
 | Path A fails | Keeps sending on B. | Accepts the path B copies. No gap. | Followers whose parent port is A: switch to B after T_sync_rx. | As above, for path A. Control and product traffic stop, because they use path A only ([04-control-protocol.md](04-control-protocol.md) CTL-05, [07-product-channel.md](07-product-channel.md) PROD-01). The master marks the devices that it cannot reach lost after 3 s and changes no flows because of it ([05-authority-and-routing.md](05-authority-and-routing.md), section 11). They register again when path A recovers. |
 | Path recovers | No change. | Accepts the first copy again, from either path. | No switch back (non-revertive). | duplicate returns to about received. |
-| Both paths fail | No change. | Presents zeros. Counts lost slots. | Holdover ([02-timing.md](02-timing.md), section 10). | Status stops arriving. |
+| Both paths fail | No change. | Presents zeros (DMX: holds the last data, [02-timing.md](02-timing.md) section 9.5). Counts lost slots. | Holdover ([02-timing.md](02-timing.md), section 10). | Status stops arriving. |
 
 **[AB-14]** A receiver MUST NOT need any command or state change to continue on one path, or to use a path again when it recovers. Merging by slot handles both.
 
@@ -106,3 +106,9 @@ If the paths have the same hop count, the budgets are equal and the skew needs n
 **[AB-20]** A device enters holdover ([02-timing.md](02-timing.md), section 7.4, row 12) only when neither port receives Sync from the parent.
 
 If the master has only path A, A/B followers take time from path A only, and PTP has no path redundancy. The master SHOULD have both paths in a system that uses A/B flows.
+
+## 8. Essences
+
+**[AB-21]** A/B works for DMX flows unchanged. A DMX sender sends one packet per flow per tick, so (flow ID, media timestamp) names one slot, and sections 2 to 6 apply as written. One reading is needed: in AB-06, "one packet time" is 24 samples for a DMX flow, not one tick, so that the second copy still meets the deadline (AB-13). A late copy of a DMX packet is still counted late (AB-09); [02-timing.md](02-timing.md) section 9.5 says whether its data is presented.
+
+**[AB-22]** A video flow is never an A/B flow in v0. The master MUST set `flow-tx` key 5 to false for every video flow, and MUST NOT give it a path B destination address or a `flow-rx` key 8. A device MUST reject a Stage that breaks this. A video receiver reports a path B count of 0 (AB-11). For a video flow, the path A count (`rx-more` key 0) counts the packets that pass steps 1 to 6 of [01-wire-format.md](01-wire-format.md) WIRE-37. Video redundancy over two paths (SMPTE ST 2022-7) is deferred.

@@ -1,8 +1,8 @@
 # 02 Timing
 
-Status: **draft 0.1**, 2 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
 
-This document defines the timescale, media time, the Tunnel PTP profile, the Tunnel Announce TLV, the device clock state machine, sync accuracy per latency class, the sender timestamp rule, presentation time, late packets, holdover, and master changes as the clock sees them.
+This document defines the timescale, media time, the Tunnel PTP profile, the Tunnel Announce TLV, the device clock state machine, sync accuracy per latency class, the sender timestamp rule, presentation time, late packets, holdover, and master changes as the clock sees them. It also defines the timing of DMX flows (the DMX tick) and of video flows (the RTP clock and frame timing).
 
 Related documents:
 
@@ -17,6 +17,8 @@ Related documents:
 - One timescale per system: PTP time (TAI) from the master, the grandmaster.
 - Media time counts samples since the PTP epoch at the system rate. Packet timestamps are media times.
 - A receiver hands off sample t of a flow at media time t + L, where L is the flow's declared latency. Every receiver of a flow is in phase.
+- A DMX flow sends one packet per DMX tick (23 ms). Receivers present tick t at t + L and hold the last data when a tick is lost.
+- A video flow uses a 90 kHz RTP clock that follows from media time. Receivers present frame k at its frame start plus the video latency, and repeat the last frame when a frame is not complete.
 - The master is the grandmaster. PTP BMCA elects it. Priorities, a listen period and an authenticated Announce TLV control the election.
 - Followers ride holdover through a master change. Audio between remaining devices continues.
 
@@ -80,13 +82,46 @@ Examples:
 | 48 000 | 85 920 000 000 001 | (1 790 000 000, 20 834) |
 | 48 000 | 85 920 000 047 999 | (1 790 000 000, 999 979 167) |
 
-Informative: because media time counts from the PTP epoch, its low 32 bits equal an RTP timestamp with zero offset at the same rate. A Qubit IO role can use this to make AES67 or ST 2110-30 timestamps without re-timing.
+Informative: because media time counts from the PTP epoch, its low 32 bits equal an RTP timestamp with zero offset at the same rate. A Qubit IO role can use this to make AES67 or ST 2110-30 timestamps without re-timing. The 90 kHz RTP clock of video flows also follows from media time; it is normative (section 2.5).
 
 ### 2.4 Alignment
 
-**[TIME-03]** Every media timestamp of a flow MUST be a multiple of the flow's packet time N. Packet k of a flow holds samples k × N to k × N + N − 1.
+**[TIME-03]** Every media timestamp of a flow MUST be a multiple of the flow's period N: the packet time of an audio flow, or the DMX tick of a DMX flow (2208 samples at 96 kHz, 1104 at 48 kHz). Packet k of an audio flow holds samples k × N to k × N + N − 1. Packet k of a DMX flow holds the data of tick k, which starts at media time k × N. Video packets carry RTP timestamps, not media timestamps (section 2.5).
 
-**[TIME-04]** A commit media time T ([05-authority-and-routing.md](05-authority-and-routing.md), staged commit) MUST be a multiple of 24 samples. 24 is a multiple of every packet time, so T is on a packet boundary for every flow.
+**[TIME-04]** A commit media time T ([05-authority-and-routing.md](05-authority-and-routing.md), staged commit) MUST be a multiple of 24 samples. 24 is a multiple of every packet time, so T is on a packet boundary for every audio flow. T need not be on a DMX tick or on a video frame start. A DMX layout change applies from the first tick at or after T. A video flow change applies from the first frame start at or after T: the first frame k with t_f(k) ≥ T (section 2.5, [01-wire-format.md](01-wire-format.md) WIRE-23 and WIRE-36).
+
+### 2.5 Video frames and the RTP clock
+
+A video flow uses an RTP clock of 90 kHz. The SMPTE epoch is the PTP epoch (SMPTE ST 2059-1), and ST 2110-10 sets the offset of the RTP clock at the epoch to zero. So the RTP clock follows from media time with no offset.
+
+**[TIME-55]** The RTP clock at media time m is:
+
+```text
+rtp(m) = ⌊m × 90 000 / R⌋ mod 2^32
+
+R = 96 000:  rtp(m) = ⌊(15 × m) / 16⌋ mod 2^32
+R = 48 000:  rtp(m) = ⌊(15 × m) / 8⌋ mod 2^32
+```
+
+A video stream with frame rate num / den Hz (`video-format` key 3) has a frame period of den / num seconds. Frames are numbered by frame index k from the epoch: frame k starts at PTP time exactly k × den / num seconds. The media time of frame k (its frame start, the first sample that starts at or after that time) and its RTP timestamp are:
+
+```text
+t_f(k)   = ⌈k × den × R / num⌉
+rtp_v(k) = ⌊k × den × 90 000 / num⌋ mod 2^32
+```
+
+Implementations MUST compute t_f(k) and rtp_v(k) from k with these formulas, in exact integer arithmetic. The products can exceed 64 bits; 128-bit intermediates are enough. rtp_v(k) need not equal rtp(t_f(k)), because a frame start need not be on a sample: a 59.94 Hz frame is 1601.6 samples at 96 kHz and 800.8 samples at 48 kHz. The packets of frame k carry rtp_v(k).
+
+Examples. k is the first frame that starts at or after PTP time (1 790 000 000, 0):
+
+| R | Frame rate | k | t_f(k) | rtp_v(k) | rtp(t_f(k)) |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 96 000 | 60 / 1 | 107 400 000 000 | 171 840 000 000 000 | 71 694 336 | 71 694 336 |
+| 96 000 | 60 000 / 1001 | 107 292 707 293 | 171 840 000 000 469 | 71 694 775 | 71 694 775 |
+| 48 000 | 60 000 / 1001 | 107 292 707 293 | 85 920 000 000 235 | 71 694 775 | 71 694 776 |
+| 48 000 | 60 000 / 1001 | 3 | 2403 | 4504 | 4505 |
+
+**[TIME-56]** A video receiver MUST find the frame k of a packet from its RTP timestamp r: k is the frame index, at the flow's frame rate, with rtp_v(k) = r whose start t_f(k) is nearest to the media time of the packet's arrival, among the frames that start within 2^31 / 90 000 s (about 6.6 hours) of the arrival. If there is no such frame, the packet is invalid ([01-wire-format.md](01-wire-format.md) WIRE-37 step 4). The RTP clock wraps every 2^32 / 90 000 s (about 13.3 hours), so k is unique.
 
 ## 3. Sample rate
 
@@ -379,6 +414,8 @@ Notes:
 
 ## 9. Media timing
 
+Sections 9.1 to 9.4 define the media timing of audio flows. They apply to DMX flows too, with N the DMX tick and a slot one tick, except where section 9.5 says otherwise. Video flows follow section 9.6 instead.
+
 ### 9.1 Sender timestamp rule
 
 **[TIME-38]** The media time of a sample is the media time at which the sender's PTP-locked sample clock hands that sample to the network engine (the send handoff). Exception: a host-class sender hands off one block of B samples at the start of each cycle c ([09-device-profiles.md](09-device-profiles.md) section 4.6, PROF-38 step 4); their media times are c to c + B − 1. Consecutive samples of a source channel have consecutive media times. The media timestamp of a packet is the media time of its first sample.
@@ -401,17 +438,55 @@ A host library assigns media times from its own PTP-locked sample counter. If an
 
 **[TIME-44]** The arrival margin of a packet is its deadline minus its arrival time, in microseconds, signed, rounded down. A late packet has a negative margin. A receiver MUST compute it for every packet that passes steps 1 to 8 of the drop rules ([01-wire-format.md](01-wire-format.md), section 7.2), including late packets and duplicate copies. Status reports the minimum arrival margin per RX flow in each Status interval.
 
-**[TIME-45]** A packet that arrives before instant(t0 − N) is early. The receiver MUST drop it and count it as invalid. A receiver MUST NOT treat a packet that arrives at or after instant(t0 − N) as early. A receiver MUST be able to hold at least L + 2 × N samples per channel of each RX flow. During a layout change at T, the receiver holds samples of the old and the new map at once, so the flow needs max(L_old, L_new) + 2 × max(N_old, N_new) samples per channel. The Stage check of ROUTE-52 (`LIMIT`) uses this value for a put that replaces an RX half.
+**[TIME-45]** A packet that arrives before instant(t0 − N) is early. The receiver MUST drop it and count it as invalid. A receiver MUST NOT treat a packet that arrives at or after instant(t0 − N) as early. A receiver MUST be able to hold at least L + 2 × N samples per channel of each audio RX flow (DMX: TIME-59). During a layout change at T, the receiver holds samples of the old and the new map at once, so the flow needs max(L_old, L_new) + 2 × max(N_old, N_new) samples per channel. The Stage check of ROUTE-52 (`LIMIT`) uses this value for a put that replaces an RX half.
 
 ### 9.4 Late packets, lost packets and concealment
 
-A slot is one packet period of a flow, identified by (flow ID, media timestamp) (README, Terminology).
+A slot is one packet period of an audio or DMX flow, identified by (flow ID, media timestamp) (README, Terminology). For a video flow, a slot is one frame (section 9.6).
 
 **[TIME-46]** A receiver MUST drop a late packet as a whole, and MUST NOT present any of its samples. It MUST count every late copy as late, also when another copy of the same slot was accepted. A late path B copy then shows that path B alone would miss the deadline ([03-redundancy.md](03-redundancy.md), section 4).
 
 **[TIME-47]** A receiver MUST count a slot as lost when no copy of it has arrived, on time or late, by L samples after its presentation time: at or before instant(t0 + 2 × L) for the slot with timestamp t0. The receiver decides just after that instant. Counting starts at the first accepted packet of the flow (the first by arrival) and stops when the flow is removed. It covers the slots whose timestamps are at or after the timestamp of that first packet. A copy with an earlier timestamp that is accepted later still counts as received. So each slot presented since the first accepted packet is in exactly one of three groups: accepted (counted in received), late only (its copies are counted in late), or lost. A copy that arrives more than L samples after its presentation time is still counted late, and its slot may already be counted lost.
 
 **[TIME-48]** A receiver MUST present zeros for every sample that it does not have at its presentation time. It MAY fade over at most 1 ms at the edges of the gap. It MUST NOT move audio in time to fill a gap.
+
+### 9.5 DMX flows
+
+These rules replace or extend the rules of sections 9.1 to 9.4 for DMX flows. N is the DMX tick. A slot is one tick.
+
+**[TIME-57]** The media timestamp of a DMX packet is the media time t of its tick start, a multiple of the DMX tick (TIME-03). The data of each universe is the source state at the tick start: the last data that the source gave to the network engine at or before the send handoff of media time t. A sender MUST send the packet as soon as media time t reaches its send handoff (for a host-class sender, at the start of the cycle that holds t). It MUST send one packet per DMX flow every tick, also when no data changed ([01-wire-format.md](01-wire-format.md) WIRE-22). TIME-38 and TIME-39 do not apply to DMX flows.
+
+**[TIME-58]** A receiver MUST present the data of tick t, for each flow position p, to every sink universe that the applicable map pairs with p, at instant(t + L). L is the flow's declared latency (`flow-rx` key 5). For every DMX flow it is the system's host-class latency (`system-config` key 1, default 1.5 ms), whatever the flow's class ([05-authority-and-routing.md](05-authority-and-routing.md), latency): a sender sends all its DMX packets at the tick start, and a DMX512 packet takes 22.7 ms on the cable, so the host-class latency costs nothing. Every receiver of a flow uses the same L, so all receivers present the flow in phase. A sink universe keeps the data that was presented to it last until newer data is presented. A receiver MUST NOT present the data of a tick to a sink universe after it has presented the data of a newer tick (a later media timestamp) to it. This rule replaces TIME-40, and the zeros and drops of TIME-41: when a commit changes L at T, ticks before T are presented at t + L_old and ticks at or after T at t + L_new. If L_new > L_old, the sink universes hold their data between the two. If L_new < L_old, a tick before T whose presentation time is not before that of a newer tick is not presented. The same rule applies when a commit moves a sink universe from one flow to another ([01-wire-format.md](01-wire-format.md) WIRE-27).
+
+**[TIME-59]** TIME-45 applies to DMX flows with N the DMX tick: a DMX packet that arrives before instant(t0 − N) is early. Its buffer clause does not apply. Instead, a receiver MUST be able to hold, per universe of each DMX RX flow, the data presented last and the data of up to 2 ticks that are not yet presented. During a layout change at T, it holds this for the universes of the old and the new map at once.
+
+**[TIME-60]** TIME-46 does not apply to DMX flows. A receiver MUST count every late copy of a DMX packet as late. It MUST present the data of a late copy at once if it has accepted or presented no copy of the same tick, and has accepted no copy of a newer tick of the flow. Otherwise it MUST drop the copy. So the newest data wins, also when it is late. A late copy that the receiver presents is still counted late, not received, and it does not make its slot accepted ([03-redundancy.md](03-redundancy.md) AB-09). TIME-58 still applies to it.
+
+**[TIME-61]** TIME-47 applies to DMX flows: a tick for which no copy has arrived by instant(t0 + 2 × L) is lost. TIME-48 does not apply. When a receiver has no data for a tick at its presentation time, it MUST keep the data that it presented last: it never presents zeros and does not fade. The same holds where TIME-36 and TIME-37 present zeros. What a sink does before it has had any data, and after a long loss (for example hold, or a blackout after a timeout), is product policy. Tunnel holds the data and counts the loss.
+
+**[TIME-62]** A device that outputs a sink universe as DMX512 (a gateway) MUST start one DMX512 output packet, at its BREAK, at the presentation time instant(t + L) of every tick t, with the data that is presented at that time. So all gateways of a flow start their output in phase. Data that is presented between two such starts (a late copy) goes out in the next output packet. A full DMX512 packet takes about 22.7 ms on the cable, inside the 23.0 ms tick.
+
+### 9.6 Video frames
+
+Sections 9.1 to 9.4 do not apply to video flows, except TIME-42 (arrival time). A slot of a video flow is one frame, identified by (flow ID, frame index k).
+
+**[TIME-63]** The media time of frame k is its frame start t_f(k) (section 2.5). Frame k is the frame that the source hands to the network engine at the send handoff of t_f(k). Time that the source spends before this handoff, for example to encode, is outside Tunnel. A sender MUST give every packet of frame k the RTP timestamp rtp_v(k). It MUST NOT send a packet of frame k before instant(t_f(k)). It MUST pace the packets of each frame as ST 2110-22 requires (the network compatibility model of ST 2110-21). After a clock step (TIME-36), it restarts each video TX flow at the next frame start of the new timeline.
+
+**[TIME-64]** A receiver MUST present frame k at instant(t_f(k) + L), where L is the flow's declared latency (`flow-rx` key 5): the system's video latency (`system-config` key 10, default 3200 samples at 96 kHz, 1600 at 48 kHz, 33.3 ms). This is the presentation time of frame k. Every receiver of a flow uses the same L, so all receivers present the flow in phase. A frame is complete when the receiver has accepted every packet of it; the RTP sequence numbers, the marker bit and the RFC 9134 payload header show this. If frame k is not complete at its presentation time, the receiver MUST present the last frame that it presented again (repeat it), and MUST discard frame k. It MUST NOT present frame k later. A receiver also repeats the last frame where TIME-36 and TIME-37 present zeros. What a sink shows before it has had any frame is product policy. When a commit changes L at T, frames that start before T are presented at t_f(k) + L_old and frames that start at or after T at t_f(k) + L_new. Presentation never goes back in time: if L_new > L_old, the receiver repeats the last frame between the two. If L_new < L_old, it MUST drop each frame that starts at or after T and whose presentation time is not after the presentation time of the last frame before T.
+
+**[TIME-65]** A packet of frame k that arrives before instant(t_f(k − 1)) is early: the receiver MUST drop it and count it as invalid. A packet that arrives after the presentation time of its frame is late: the receiver MUST drop it, and count the frame as late ([01-wire-format.md](01-wire-format.md) WIRE-37). The arrival margin of a video packet is the presentation time of its frame minus its arrival time, in microseconds, signed, rounded down. A receiver MUST compute it for every packet that passes steps 1 to 6 of WIRE-37, and Status reports the minimum per RX flow. A receiver MUST be able to hold the packets of every frame from arrival to presentation. The bound of the video latency (key 10: 1 sample to 100 ms, [09-device-profiles.md](09-device-profiles.md) PROF-56) sets how much that is.
+
+**[TIME-66]** A receiver MUST keep these counters per video RX flow. Counting starts at the frame of the first accepted packet and stops when the flow is removed, as in TIME-47.
+
+| Counter | Meaning |
+| --- | --- |
+| received | Frames that were complete at their presentation time |
+| lost | Frames that were not complete at their presentation time (the receiver repeated the last frame instead) |
+| late | Frames with one or more late packets. A frame counts once. A late frame can also be lost. |
+| duplicate | Always 0. Video flows are never A/B, and the receiver does not merge copies. |
+| minimum arrival margin | TIME-65 |
+
+Informative: each endpoint declares the time that it adds outside Tunnel, for example to encode or decode video (`endpoint-decl` key 7, in microseconds). Tunnel does not apply it: no presentation time includes it. Clients use it for lip sync, for example by delaying audio to match video.
 
 ## 10. Holdover
 
