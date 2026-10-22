@@ -213,7 +213,7 @@ The DMX, video and link admission rules of 19 October 2026 need new vectors. Thi
 
 | Set or change | Source | Used by RTL | Phase |
 | --- | --- | --- | --- |
-| `flow-building`: essences and link admission (section 4.1) | 05-authority-and-routing.md sections 8.1 to 8.6 | No | 1 (inputs, admission); 3 (DMX); 4 (video) |
+| `flow-building`: essences and link admission (section 4.1) | 05-authority-and-routing.md sections 8.1 to 8.5 and 8.7 | No | 1 (inputs, admission); 3 (DMX); 4 (video) |
 | `control-envelope`: `system-config` keys 8 and 9 (section 4.2) | cddl/control.cddl | No | 1 |
 | `media-header`: type 1 (section 4.3) | 01-wire-format.md WIRE-07, WIRE-28 | No (Qubit 2 lists audio only) | 3 |
 | `dmx-payload` (section 4.4) | 01-wire-format.md section 3.2; 10-conformance.md section 2.4 (DMX test pattern) | No | 3 |
@@ -233,7 +233,7 @@ New optional inputs. Each absent key has the meaning that it has in the CDDL, so
 | `endpoints[]` | `essence` | `endpoint-decl` key 5: `"audio"`, `"dmx"` or `"video"`. Absent: audio. |
 | `endpoints[]` | `formats` | `endpoint-decl` key 6, video only: one object per stream with `codec` (`"jpeg-xs"`), `width`, `height`, `frame_rate` (`[num, den]`), `peak_kbps` (key 4) and `fmtp` (key 5, a string). |
 
-`expected` is unchanged: `tx_hex` and `rx_hex` now also hold the essence keys (`flow-tx` key 6, `flow-rx` key 9) of DMX and video halves. Errors: `capacity` also covers link admission (ROUTE-75). `capability` also covers an essence that a host does not list (ROUTE-35 step 1). `bad-reference` also covers a route across essences and video streams of unequal formats (ROUTE-35 step 1).
+`expected` is unchanged: `tx_hex` and `rx_hex` now also hold the essence keys (`flow-tx` key 6, `flow-rx` key 9) of DMX and video halves. Errors: `capacity` also covers link admission (ROUTE-83). `capability` also covers an essence that a host does not list (ROUTE-35 step 1). `bad-reference` also covers a route across essences and video streams of unequal formats (ROUTE-35 step 1).
 
 Must include: 5 universes from one DMX source to one receiver (flows of 2, 2 and 1 universes; flow period 2208; declared latency `latency_host` between hardware-class devices); the same at 48 kHz (flow period 1104); a unicast video route (destination port = the receiver's `video_port`; declared latency `latency_video`); video to two receivers with the sender's video port (multicast) and a third with another video port (unicast); A/B devices with audio and video routes (the video flow is not A/B); audio, DMX and video routes from one sender (flow order by essence, ROUTE-36); a route across essences (`bad-reference`); two video formats that differ in one byte of `fmtp` (`bad-reference`); a DMX route to a host whose `essences` is `["audio"]` (`capability`); a receiver at exactly 90 % of its `link_rate` (accepted) and one route more (`capacity`); a path B interface over its limit while path A fits (`capacity`); a unicast sender whose copies per destination exceed its limit (`capacity`); 256 channels from one hardware-class sender at 96 kHz (two flows, 633.9 Mbit/s, accepted).
 

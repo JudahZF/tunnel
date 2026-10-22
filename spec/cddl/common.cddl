@@ -64,7 +64,7 @@ endpoint-decl = {
                                      ; length as the count
   ? 7 => u32,                        ; added latency in microseconds: processing time that
                                      ; the endpoint adds outside Tunnel, for example encode
-                                     ; or decode (05 ROUTE-76). Absent means 0.
+                                     ; or decode (05 ROUTE-84). Absent means 0.
 }
 
 ; The format of one video stream (02, 05). A route needs equal formats at
@@ -77,7 +77,7 @@ video-format = {
                                      ; frame rate num/den Hz, for example [60, 1] or
                                      ; [60000, 1001]
   4 => u32,                          ; peak bit rate on the wire in kbit/s, counted as 08 §6.1
-                                     ; counts bytes on the wire (05 §8.6, ROUTE-75)
+                                     ; counts bytes on the wire (05 §8.7, ROUTE-83)
   5 => tstr .size (0..512),          ; RFC 9134 format parameters, as in an SDP a=fmtp line
 }
 video-codec   = &( jpeg-xs: 0 )
@@ -95,7 +95,7 @@ capabilities = {
   ? 8 => [+ essence],                ; essences supported; absent means [audio]. Audio is
                                      ; always supported, so the list contains audio.
   ? 9 => [a: u32, ? b: u32],         ; link rate per interface in Mbit/s; absent means 1000
-                                     ; on each interface (05 §8.6, ROUTE-75)
+                                     ; on each interface (05 §8.7, ROUTE-83)
 }
 
 ; Where a flow is sent. One multicast group, or one or more unicast

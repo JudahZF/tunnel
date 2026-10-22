@@ -182,7 +182,7 @@ AdoptKey   = { 0: ciphertext || 16-byte Poly1305 tag }
 - StatusAck has key 0 = false (ROUTE-64);
 - its config version changes.
 
-**[DISC-30]** Register MUST carry the device info, capabilities, addresses (path A interface, path B interface if present, control, media and product ports, and the video port when capabilities key 8 lists video), config version, number of declared endpoints, and table version. Capabilities key 8 lists the essences that the device supports, and always lists audio. Key 9 gives the link rate of each interface, for link admission ([05-authority-and-routing.md](05-authority-and-routing.md) section 8.6).
+**[DISC-30]** Register MUST carry the device info, capabilities, addresses (path A interface, path B interface if present, control, media and product ports, and the video port when capabilities key 8 lists video), config version, number of declared endpoints, and table version. Capabilities key 8 lists the essences that the device supports, and always lists audio. Key 9 gives the link rate of each interface, for link admission ([05-authority-and-routing.md](05-authority-and-routing.md) section 8.7).
 
 **[DISC-31]** The device MUST set its config version to a random value at boot. It MUST add 1 (mod 2^32) each time its device info, capabilities, addresses or endpoint declarations change.
 

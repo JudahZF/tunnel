@@ -35,7 +35,7 @@ Informative: the essence tests that each named profile must pass, from the essen
 | Host library (5.3) | audio, dmx | Yes | No |
 | macOS sound card (5.4), Linux sound card (5.5) | audio | No | No |
 
-Qubit 2 and the host library are master-capable, so they pass the mc tests for DMX and video routing (CT-AB-07, CT-ROUTE-19 to CT-ROUTE-21, CT-DISC-12, CT-NET-06). v0 names no video profile. A device that lists video passes the video tests.
+Qubit 2 and the host library are master-capable, so they pass the mc tests for DMX and video routing (CT-AB-07, CT-ROUTE-20 to CT-ROUTE-22, CT-DISC-12, CT-NET-06). v0 names no video profile. A device that lists video passes the video tests.
 
 **[CONF-03]** An implementation MUST pass every test vector set that covers a function it implements (section 5).
 
@@ -400,27 +400,27 @@ Procedure: an emulated device declares a new endpoint, and a second device decla
 Pass: the DUT makes the device with the lower device ID active, in a transaction. On the withdrawal it removes the routes that no longer fit, and it does not move the endpoint to the other device by itself.
 Covers: 05: endpoints and relocation.
 
-**CT-ROUTE-17 Stage checks per essence.** Applies: all; part (b) dmx; part (c) video. Network: N1.
+**CT-ROUTE-18 Stage checks per essence.** Applies: all; part (b) dmx; part (c) video. Network: N1.
 Procedure: stage, one at a time: (a) a TX half of an essence that the DUT does not list in capabilities key 8, and an RX half of such an essence. (b) A DMX half with flow period 12; a DMX half with 3 universes; a DMX RX half whose map names an audio sink channel; a DMX RX half with a declared latency of 192 samples at 96 kHz (2 ms, which the DUT must accept). (c) A video half with flow period 3; a video TX half with key 5 true; a video half with 2 streams; a video RX half with a declared latency of 9600 samples at 96 kHz (100 ms, which the DUT must accept).
 Pass: `CAPABILITY` for (a), for the DMX flow period, and for the video flow period and key 5; `LIMIT` for 3 universes and for 2 streams; `BAD_REFERENCE` for the audio sink. After each error, a Commit of that transaction is refused and the committed state does not change. StageAck ok for the two latencies.
 Covers: [ROUTE-52] (essence rows); [WIRE-15]; [AB-22] (device); [PROF-53], [PROF-54], [PROF-56]; [TIME-59] (buffer).
 
-**CT-ROUTE-18 DMX and video commit alignment.** Applies: dmx; part (b) video. Network: N1.
+**CT-ROUTE-19 DMX and video commit alignment.** Applies: dmx; part (b) video. Network: N1.
 Procedure: (a) with the DMX loopback, commit in turn: a new DMX flow from the DUT; a change of its universe list; its removal. Do each once with *T* on a tick start and once with *T* = a tick start + 24. Do the same with the DMX flow into the DUT. (b) The same with a video flow, with *T* on a frame start and with *T* between two frame starts.
 Pass: (a) the DUT's first packet of a new flow or layout is the first tick at or after *T*; its last packet of the old layout or of the removed flow is the last tick before *T*. Ticks of the flow into the DUT before *T* use the old map, and ticks at or after *T* use the new one. (b) The same with the first frame *k* with t_f(*k*) ≥ *T*; every packet of one frame uses one layout.
 Covers: [WIRE-23], [WIRE-25], [WIRE-36]; [TIME-04]; [ROUTE-53] (DMX and video).
 
-**CT-ROUTE-19 Routes per essence.** Applies: mc. Network: N2.
+**CT-ROUTE-20 Routes per essence.** Applies: mc. Network: N2.
 Procedure: the DUT is master. Emulated hardware-class devices declare audio, DMX and video endpoints and list those essences. Video endpoints use formats F1 and F2, which differ only in one byte of key 5. A client asks, one at a time, for: (a) an audio source to a DMX sink; a DMX source to a video sink; an F1 stream to an F2 stream; (b) 5 universes from one DMX source to one receiver; F1 streams to two receivers whose video port equals the sender's, and to a third receiver with another video port; (c) then the active host of a routed DMX source endpoint restarts and declares it as audio; (d) SetActive of a DMX endpoint to a device that declares it but does not list dmx.
 Pass: (a) `BAD_REFERENCE` for each, and nothing changes. (b) The DMX route gives 3 flows of 2, 2 and 1 universes, with flow period equal to the DMX tick, `flow-tx` key 6 and `flow-rx` key 9 equal to dmx, and declared latency equal to `system-config` key 1. The video routes give flows of one stream each, with flow period 0, essence video and declared latency equal to key 10: one multicast flow to the first two receivers on the sender's video port, and a unicast flow to the third on its video port. (c) The DUT removes the routes of that endpoint in one transaction. (d) `CAPABILITY`.
 Covers: [ROUTE-34], [ROUTE-35], [ROUTE-36], [ROUTE-38], [ROUTE-40], [ROUTE-57], [ROUTE-58]; [WIRE-35] (multicast port).
 
-**CT-ROUTE-20 Link admission.** Applies: mc. Network: N2.
-Procedure: the DUT is master at 96 kHz. The reference computes each interface sum with the rates and copies of 05 §8.6 for the flows that the DUT plans. With emulated devices: (a) receiver R declares capabilities key 9 = [100]. A client routes two video streams with `video-format` key 4 = 45 000 to R (90.0 Mbit/s, exactly 90 %), then one DMX universe to R. (b) Sender S declares key 9 = [100]. A client routes one 45 000 kbit/s stream of S to a receiver in another subnet (a unicast copy), then to a second such receiver, then to a third. (c) An A/B device declares key 9 = [1000, 100]. A client routes 128 channels to it from another A/B device (an A/B audio flow). (d) R restarts and registers with key 9 = [10], so its committed load is over its limit. A client adds a route between two other devices, removes one video route to R, and then routes one DMX universe to R.
+**CT-ROUTE-21 Link admission.** Applies: mc. Network: N2.
+Procedure: the DUT is master at 96 kHz. The reference computes each interface sum with the rates and copies of 05 §8.7 for the flows that the DUT plans. With emulated devices: (a) receiver R declares capabilities key 9 = [100]. A client routes two video streams with `video-format` key 4 = 45 000 to R (90.0 Mbit/s, exactly 90 %), then one DMX universe to R. (b) Sender S declares key 9 = [100]. A client routes one 45 000 kbit/s stream of S to a receiver in another subnet (a unicast copy), then to a second such receiver, then to a third. (c) An A/B device declares key 9 = [1000, 100]. A client routes 128 channels to it from another A/B device (an A/B audio flow). (d) R restarts and registers with key 9 = [10], so its committed load is over its limit. A client adds a route between two other devices, removes one video route to R, and then routes one DMX universe to R.
 Pass: (a) the two video routes are accepted; the DMX route gets `LIMIT` with key 2 = R. (b) the first two routes are accepted; the third gets `LIMIT` with key 2 = S. (c) `LIMIT` with key 2 = the A/B device: path B is over its limit, path A is not. (d) R keeps its flows. The first two changes are accepted, because they do not raise R's sum; the DMX route gets `LIMIT` with key 2 = R. After each `LIMIT`, no device table changes.
-Covers: [ROUTE-75], [ROUTE-46] (halves of every essence); [PROF-52]; [NET-05].
+Covers: [ROUTE-83], [ROUTE-46] (halves of every essence); [PROF-52]; [NET-05].
 
-**CT-ROUTE-21 System config for DMX and video.** Applies: mc. Network: N2.
+**CT-ROUTE-22 System config for DMX and video.** Applies: mc. Network: N2.
 Procedure: the DUT is master at 96 kHz, with DMX and video flows between emulated devices. A client sends SetSystemConfig with, one at a time: key 8 equal to key 3; key 9 equal to key 3; key 10 = 0; key 10 = 9601. Then, in a system at 48 kHz, key 10 = 4801. Then these valid configs: key 8 equal to key 4; key 9 = 26 and key 10 = 9600; key 1 raised by 24.
 Pass: `BAD_REFERENCE` for each invalid config, and nothing changes. The DUT writes each valid config to every device in one transaction. The config with key 9 = 26 is sent without key 9. After key 10 = 9600, every video RX half has declared latency 9600. After the key 1 change, every DMX RX half has the new key 1 value.
 Covers: [ROUTE-67]; [ROUTE-40]; 08: system network settings (keys 8, 9 and 10); [PROF-56].
@@ -485,7 +485,7 @@ Covers: 06: release (master side).
 **CT-DISC-12 Essence registration.** Applies: mc. Network: N2.
 Procedure: the DUT is master. Emulated devices register with: capabilities key 8 without audio; key 8 with video and no video port. Then emulated devices that register with valid capabilities declare: a video endpoint without key 6; a video endpoint whose key 6 is shorter than its channel count; an audio endpoint with key 6; a DMX endpoint on a device whose key 8 is [audio]; a video endpoint with added latency (key 7) of 40 000 µs. A client reads Query endpoints and asks for routes to each endpoint.
 Pass: `CAPABILITY` to the two Registers. The two bad video endpoints are not in Query endpoints, and routes to them get `UNKNOWN_ENDPOINT`. The audio endpoint is in Query endpoints and routes as audio. The DMX endpoint is in Query endpoints, and a route to it gets `CAPABILITY` with key 2 = its host. Query endpoints shows key 7 = 40 000 unchanged, and the declared latency of the video flow is key 10.
-Covers: [DISC-33], [DISC-37]; [ROUTE-35] (capability), [ROUTE-76].
+Covers: [DISC-33], [DISC-37]; [ROUTE-35] (capability), [ROUTE-84].
 
 ### 3.7 Product channel (07)
 
@@ -641,7 +641,7 @@ Requirements checked by design or code review, not by a test:
 | [TIME-52] | The last epoch. A system does not reach it in normal use. The unit tests of the clock state machine check it. |
 | [NET-26] | A SHOULD on a system setting. The master accepts any range that [ROUTE-67] allows. |
 | [NET-27] (host class) | A SHOULD on the order inside a host cycle; part of the host library design review. |
-| [ROUTE-76] (clients) | A rule for clients: lip sync outside Tunnel. CT-DISC-12 checks the master's part. |
+| [ROUTE-84] (clients) | A rule for clients: lip sync outside Tunnel. CT-DISC-12 checks the master's part. |
 
 ## 5. Test vectors
 

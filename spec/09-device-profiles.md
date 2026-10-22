@@ -75,7 +75,7 @@ A device sends its capabilities when it registers with the master (04-control-pr
 | 6 | A/B redundancy supported | True only if the device implements 03-redundancy.md. | The master builds A/B flows only when the sender and every receiver declare A/B (03). Video flows are never A/B. |
 | 7 | maximum unicast destinations per TX flow | At least 1. | The master never gives a TX flow more unicast destinations. |
 | 8 | essences | Contains audio. Contains dmx only if the device meets section 2.1, and video only if it meets section 2.2. Absent means [audio]. | A route needs its essence in key 8 of the host devices of both endpoints, else `CAPABILITY` (05). |
-| 9 | link rate per interface, Mbit/s | [PROF-52]. Absent means 1000 on each interface. | Link admission: the on-wire load of each interface stays at or below 90 % of this rate, else `LIMIT` (05 §8.6). |
+| 9 | link rate per interface, Mbit/s | [PROF-52]. Absent means 1000 on each interface. | Link admission: the on-wire load of each interface stays at or below 90 % of this rate, else `LIMIT` (05 §8.7). |
 
 **[PROF-17]** A device MUST NOT change its capabilities while it is registered. A new value takes effect when the device registers again after a restart.
 
