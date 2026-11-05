@@ -148,6 +148,7 @@ impl Device {
                 endpoints,
                 max_tx_flows: 8,
                 max_rx_flows: 8,
+                cut_waker: None,
             };
             let (driver, handle) = MediaDriver::new(
                 &mut worker.net,

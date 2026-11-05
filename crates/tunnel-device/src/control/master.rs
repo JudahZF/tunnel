@@ -573,7 +573,7 @@ impl ControlDriver {
                         address,
                         Some(device.into()),
                         &Message::ProtectSwitch(ProtectSide { group, side }),
-                        Purpose::Switch,
+                        Purpose::Protect,
                     );
                 }
             }

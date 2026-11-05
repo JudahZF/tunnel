@@ -7,9 +7,14 @@ use std::task::Waker;
 use rtrb::{Consumer, Producer};
 use tunnel_media::{FlowError, PreparedRx, PreparedTx};
 use tunnel_routing::table::required_rx_buffer;
-use tunnel_types::{DeviceTable, FlowId, FlowRx, FlowTx, MediaTime, Path, SampleRate};
+use tunnel_types::{
+    DeviceTable, FlowId, FlowRx, FlowTx, GroupId, MediaTime, Path, ProtectState, SampleRate, Side,
+};
 
-use super::driver::handoff::{Capacity, Command, Commit, DEFAULT_CYCLE, Garbage, Media, Segment};
+use super::driver::handoff::{
+    Capacity, Command, Commit, ControlEnds, Cut, DEFAULT_CYCLE, Garbage, Media, ProtectSnapshot,
+    Segment,
+};
 use super::packet::RxBackend;
 use super::types::{MediaError, MediaStats};
 use crate::net::Memberships;
@@ -28,6 +33,10 @@ pub struct MediaHandle {
     garbage: Consumer<Garbage>,
     reports: Consumer<MediaStats>,
     empties: Producer<MediaStats>,
+    cuts: Consumer<Cut>,
+    states: Consumer<ProtectSnapshot>,
+    /// The newest protected states.
+    protection: Vec<ProtectState>,
     waker: Waker,
     capacity: Capacity,
     /// The group memberships of the media socket of each path.
@@ -50,18 +59,26 @@ struct Committed {
 impl MediaHandle {
     pub(super) fn new(
         commands: Producer<Command>,
-        garbage: Consumer<Garbage>,
-        reports: Consumer<MediaStats>,
-        empties: Producer<MediaStats>,
+        ends: ControlEnds,
         waker: Waker,
         capacity: Capacity,
         memberships: [Option<Box<dyn Memberships>>; 2],
     ) -> Self {
+        let ControlEnds {
+            garbage,
+            reports,
+            empties,
+            cuts,
+            states,
+        } = ends;
         Self {
             commands,
             garbage,
             reports,
             empties,
+            cuts,
+            states,
+            protection: Vec::new(),
             waker,
             capacity,
             memberships,
@@ -243,6 +260,41 @@ impl MediaHandle {
         self.send(Command::Backend { at, backend })?;
         self.waker.wake_by_ref();
         Ok(())
+    }
+
+    /// An accepted `ProtectSwitch` for a protected group (03 AB-31): the
+    /// receiver cuts to `side` at the first group slot whose deadline is
+    /// after the network thread takes the command, its next cycle. Side
+    /// main also arms the group; every command clears the split-mix alarm.
+    /// A group with no RX half here is not changed.
+    ///
+    /// # Errors
+    ///
+    /// [`MediaError::NotStarted`] and [`MediaError::Busy`].
+    pub fn protect_switch(&mut self, group: GroupId, side: Side) -> Result<(), MediaError> {
+        self.collect();
+        self.running.as_ref().ok_or(MediaError::NotStarted)?;
+        self.send(Command::ProtectSwitch { group, side })
+    }
+
+    /// The protected groups that the receiver cut to the backup by itself
+    /// since the last call, each with the media time of the first sample
+    /// that it played from the backup (03 AB-27). The control driver sends
+    /// `ProtectReport` for each at once; the network thread wakes it
+    /// ([`super::types::MediaConfig::cut_waker`]).
+    pub fn cuts(&mut self) -> impl Iterator<Item = (GroupId, MediaTime)> + '_ {
+        std::iter::from_fn(|| self.cuts.pop().ok())
+    }
+
+    /// The state of each protected group with RX halves here, in group
+    /// order: `status` key 7 (03 AB-34). The network thread sends a new
+    /// snapshot at each change and with each telemetry report; this is the
+    /// newest. Empty before media starts.
+    pub fn protect_states(&mut self) -> &[ProtectState] {
+        if let Some(snapshot) = std::iter::from_fn(|| self.states.pop().ok()).last() {
+            self.protection = snapshot.into_iter().map_while(|state| state).collect();
+        }
+        &self.protection
     }
 
     /// Joins a multicast group on a path (`DeviceOutput::Join`,

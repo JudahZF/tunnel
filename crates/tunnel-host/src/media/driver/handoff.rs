@@ -13,7 +13,7 @@ use std::time::Duration;
 use tunnel_media::{InternalTime, PreparedRx, PreparedTx, Receiver, Retired, TxFlow};
 use tunnel_routing::table::required_rx_buffer;
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
-use tunnel_types::{Dscp, FlowId, MediaTime, PacketTime, SampleRate};
+use tunnel_types::{Dscp, FlowId, GroupId, MediaTime, PacketTime, ProtectState, SampleRate, Side};
 
 use crate::media::packet::RxBackend;
 use crate::media::types::MediaStats;
@@ -244,6 +244,40 @@ pub(crate) enum Command {
     Commit(Box<Commit>),
     /// Give the table with this commit time another owner.
     Backend { at: MediaTime, backend: RxBackend },
+    /// An accepted `ProtectSwitch` (03 AB-31).
+    ProtectSwitch { group: GroupId, side: Side },
+}
+
+/// Room in the ring of self-made cuts (03 AB-27). The control thread
+/// empties it at each poll, and a cut is at most one per group slot.
+pub(crate) const CUTS: usize = 64;
+
+/// A protected group that the receiver cut to the backup by itself, and the
+/// media time of the first sample that it played from the backup.
+pub type Cut = (GroupId, MediaTime);
+
+/// The state of every protected group of the receiver, in group order,
+/// with `None` after the last ([AB-34]). A copy, so the network thread
+/// pushes it without allocating; a system has at most 64 groups
+/// ([ROUTE-85]).
+pub type ProtectSnapshot = [Option<ProtectState>; 64];
+
+/// Room in the ring of protected-state snapshots. The control thread keeps
+/// the newest.
+pub(crate) const SNAPSHOTS: usize = 4;
+
+/// The control thread's ends of the rings from the network thread.
+pub(crate) struct ControlEnds {
+    /// Retired objects, freed on the control thread.
+    pub(crate) garbage: rtrb::Consumer<Garbage>,
+    /// Telemetry reports.
+    pub(crate) reports: rtrb::Consumer<MediaStats>,
+    /// Empty telemetry buffers going back.
+    pub(crate) empties: rtrb::Producer<MediaStats>,
+    /// Self-made cuts of protected groups.
+    pub(crate) cuts: rtrb::Consumer<Cut>,
+    /// Protected-state snapshots.
+    pub(crate) states: rtrb::Consumer<ProtectSnapshot>,
 }
 
 /// From the network thread back to the control thread, to be dropped

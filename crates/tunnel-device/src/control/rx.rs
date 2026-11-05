@@ -453,6 +453,7 @@ mod tests {
                     endpoints: Vec::new(),
                     max_tx_flows: 0,
                     max_rx_flows: 2,
+                    cut_waker: None,
                 },
                 PtpClockWriter::new().reader(),
                 Box::new(Idle),

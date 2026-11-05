@@ -55,7 +55,7 @@ pub mod sim;
 
 pub use client::{Client, ClientConfig, ClientError, ClientIdentity, Credentials, Pending};
 pub use config::DeviceConfig;
-pub use device::{Adoption, Device, DeviceError, DeviceStatus};
+pub use device::{Adoption, Device, DeviceError, DeviceStatus, ProtectSwitch};
 pub use discovery::{
     Discovery, DiscoveryError, DiscoveryEvent, MdnsDiscovery, ServiceInstance, SimDiscovery,
     SimDiscoveryHub,

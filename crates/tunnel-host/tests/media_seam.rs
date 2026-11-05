@@ -336,6 +336,7 @@ impl Rig {
             }],
             max_tx_flows: 0,
             max_rx_flows: 4,
+            cut_waker: None,
         };
         let events = Arc::default();
         let waker = Waker::noop().clone();

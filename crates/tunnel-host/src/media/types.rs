@@ -3,13 +3,15 @@
 
 use std::time::Duration;
 
+use std::task::Waker;
+
 use tunnel_media::FlowError;
 use tunnel_types::{DeviceCounters, EndpointDecl, PacketTime, RxStats};
 
 use super::packet::PacketStats;
 
 /// What the media driver needs to know about its device.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct MediaConfig {
     /// The media UDP port (01 section 1).
     pub port: u16,
@@ -20,6 +22,12 @@ pub struct MediaConfig {
     pub max_tx_flows: u16,
     /// Capabilities key 5: the most RX flows.
     pub max_rx_flows: u16,
+    /// Woken when a protected group cuts to the backup by itself, so that
+    /// its `ProtectReport` goes out at once (03 AB-27), and when a group's
+    /// state changes: the control driver's waker. The cut and the states
+    /// wait in rings for [`crate::media::handle::MediaHandle::cuts`] and
+    /// [`crate::media::handle::MediaHandle::protect_states`].
+    pub cut_waker: Option<Waker>,
 }
 
 /// One telemetry report of the network thread, for Status ([ROUTE-62]).

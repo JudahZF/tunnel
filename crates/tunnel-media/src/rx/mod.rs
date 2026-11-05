@@ -2,6 +2,9 @@
 //! counters (01 section 7, 02 section 9, 03 section 4).
 
 mod flow;
+mod protect;
+#[cfg(test)]
+mod protect_tests;
 mod ring;
 mod slots;
 
@@ -10,12 +13,13 @@ use alloc::vec::Vec;
 use core::time::Duration;
 
 use tunnel_types::{
-    ChannelRef, DeviceCounters, Dscp, FlowId, FlowRx, MediaTime, PacketTime, Path, PtpTimestamp,
-    SampleRate, TimeError,
+    ChannelRef, DeviceCounters, Dscp, FlowId, FlowRx, GroupId, MediaTime, PacketTime, Path,
+    ProtectRef, ProtectState, PtpTimestamp, SampleRate, Side, TimeError,
 };
 
 pub use self::flow::{BlockSamples, FlowCounters, RxFlow, SelectedMap};
 pub(crate) use self::flow::{HeldMap, RxBuffers};
+use self::protect::{GroupSlot, Groups};
 use crate::header::{HeaderError, MediaHeader};
 use crate::layout::{FlowError, check_commit_time, check_rx};
 use crate::retired::{Kind, Retired};
@@ -170,6 +174,14 @@ impl PreparedRx {
     pub const fn id(&self) -> FlowId {
         self.map.id()
     }
+
+    fn protect(&self) -> Option<ProtectRef> {
+        self.map.flow().protect
+    }
+
+    const fn activation(&self) -> u64 {
+        self.map.activation()
+    }
 }
 
 /// [`Receiver::install`] has no room for another flow.
@@ -249,6 +261,8 @@ pub struct Receiver {
     /// The flows in flow ID order.
     flows: Vec<RxFlow>,
     counters: DeviceCounters,
+    /// The protected groups of the flows (03 section 9).
+    groups: Groups,
 }
 
 impl Receiver {
@@ -268,6 +282,7 @@ impl Receiver {
                 wrong_generation: 0,
                 path_mismatch: 0,
             },
+            groups: Groups::new(),
         }
     }
 
@@ -283,6 +298,8 @@ impl Receiver {
     ) -> Self {
         let mut receiver = Self::new(rate, internal, buffer_limit);
         receiver.flows.reserve_exact(flows);
+        // Each group has at least two RX halves.
+        receiver.groups = Groups::with_capacity(flows / 2 + 1);
         receiver
     }
 
@@ -345,6 +362,8 @@ impl Receiver {
         check_commit_time(at)?;
         self.check(flow)?;
         let limit = self.buffer_limit;
+        self.groups.reserve();
+        self.note_protect(flow.id, flow.protect, at.0);
         let mut map = HeldMap::new(flow, at.0);
         if let Some(before) = at.0.checked_sub(1) {
             map.wait_for(|sink| {
@@ -384,6 +403,7 @@ impl Receiver {
         retire: &mut R,
     ) -> Result<(), ReceiverFull> {
         let limit = self.buffer_limit;
+        self.note_protect(prepared.id(), prepared.protect(), prepared.activation());
         match self.find(prepared.id()) {
             Ok(index) => {
                 if let Some(flow) = self.flows.get_mut(index) {
@@ -430,10 +450,33 @@ impl Receiver {
         retire: &mut R,
     ) -> Result<(), FlowError> {
         check_commit_time(at)?;
+        if self.find(id).is_err() {
+            return Err(FlowError::UnknownFlow(id));
+        }
+        self.note_protect(id, None, at.0);
         self.get_mut(id)
             .ok_or(FlowError::UnknownFlow(id))?
             .remove(at.0, retire);
         Ok(())
+    }
+
+    /// AB-30: a commit at `at` gives flow `id` the protection `new`. A put
+    /// or a removal of a main RX half disarms its group at T; a new group
+    /// starts disarmed.
+    fn note_protect(&mut self, id: FlowId, new: Option<ProtectRef>, at: u64) {
+        let old = self
+            .flow(id)
+            .and_then(RxFlow::committed)
+            .and_then(|flow| flow.protect);
+        if old == new {
+            return;
+        }
+        for protect in [old, new].into_iter().flatten() {
+            match protect.side() {
+                Side::Main => self.groups.disarm_at(protect.group(), at),
+                Side::Backup => self.groups.add(protect.group()),
+            }
+        }
     }
 
     /// Applies the drop rules to one UDP datagram on the media port, in the
@@ -507,14 +550,24 @@ impl Receiver {
             .checked_sub(1)
             .and_then(|nanos| PtpTimestamp::from_nanos(nanos).ok())
             .map(media);
+        let mut retired = false;
+        let mut retire = |item| {
+            retired = true;
+            retire(item);
+        };
         let mut index = 0;
         while let Some(flow) = self.flows.get_mut(index) {
-            flow.advance(current, before, retire);
+            flow.advance(current, before, &mut retire);
             if flow.is_finished(current) {
                 retire(Retired(Kind::RxFlow(self.flows.remove(index))));
             } else {
                 index += 1;
             }
+        }
+        if retired {
+            let flows = &self.flows;
+            self.groups
+                .retain(|id| flows.iter().any(|flow| flow.has_group(id)));
         }
     }
 
@@ -544,13 +597,26 @@ impl Receiver {
     ///
     /// Never allocates. The work is one map lookup per flow and one step per
     /// map entry ([PROF-38]).
+    ///
+    /// A protected half presents only while its group plays its side (03
+    /// AB-26): the side after the last decision of
+    /// [`Self::decide_groups`].
     pub fn present<F: FnMut(&ChannelRef, Sample)>(&self, presentation: MediaTime, mut sink: F) {
         let p = presentation.0;
         for flow in &self.flows {
-            if let Some(presenting) = flow.presenting(p) {
+            if let Some(presenting) = flow.presenting(p)
+                && self.plays(presenting.flow(), usize::MAX)
+            {
                 flow.present(p, presenting, &mut sink);
             }
         }
+    }
+
+    /// True when RX half `flow` presents at block offset `offset`: it is
+    /// not protected, or its group plays its role there (03 AB-26).
+    fn plays(&self, flow: &FlowRx, offset: usize) -> bool {
+        flow.protect
+            .is_none_or(|p| self.groups.side_at(p.group(), offset) == p.side())
     }
 
     /// Presents one block without allocating, freeing, or changing RX state.
@@ -582,20 +648,129 @@ impl Receiver {
         start
             .checked_add(u64::from(cycle.samples()) - 1)
             .ok_or(TimeError::MediaTimeOverflow)?;
+        let allow = |flow: &FlowRx, offset| self.plays(flow, offset);
         for flow in &self.flows {
-            flow.present_block(start.0, count, &mut sink);
+            flow.present_block(start.0, count, &allow, &mut sink);
         }
         Ok(())
+    }
+
+    /// Decides the protected group slots whose first sample is presented
+    /// in the block `start` to `start + cycle − 1` (03 AB-26 to AB-31,
+    /// AB-33). Call it once per block, at the block's start, after the
+    /// datagrams that arrived by then and [`Self::advance`], and before
+    /// presenting the block: for a host-class receiver that start is the
+    /// deadline of every such slot ([PROF-15]).
+    ///
+    /// On side main and armed, a group slot whose main slot is missing and
+    /// whose backup slot is valid cuts the group to the backup at that
+    /// slot's first sample, for every protected sink of the group at once
+    /// (AB-28); `report` gets the group and the slot's media time, for
+    /// `ProtectReport` (AB-27). A pending `ProtectSwitch` cuts at the
+    /// first slot decided after it ([`Self::protect_switch`]). The cut is
+    /// hard: no zeros, no fade.
+    ///
+    /// Never allocates. The work is one map lookup per flow and group.
+    pub fn decide_groups<F: FnMut(GroupId, MediaTime)>(
+        &mut self,
+        start: MediaTime,
+        cycle: PacketTime,
+        mut report: F,
+    ) {
+        let now = start.0;
+        let second = u64::from(self.timing.rate.hz());
+        let count = usize::from(cycle.samples());
+        self.groups.begin_block(now);
+        for index in 0.. {
+            let Some(id) = self.groups.ids().nth(index) else {
+                break;
+            };
+            if let Some(slot) = self.group_slot(id, now, count)
+                && let Some(time) = self.groups.decide(id, slot, now, second)
+            {
+                report(id, MediaTime(time));
+            }
+        }
+    }
+
+    /// The group slot of group `id` whose first sample is presented in the
+    /// block of `count` samples at `start`, with its validity (AB-23).
+    fn group_slot(&self, id: GroupId, start: u64, count: usize) -> Option<GroupSlot> {
+        for flow in &self.flows {
+            for offset in 0..count {
+                let Some(presenting) = flow.presenting(start + offset as u64) else {
+                    continue;
+                };
+                let rx = presenting.flow();
+                if rx.protect.is_none_or(|p| p.group() != id) {
+                    break;
+                }
+                let n = u64::from(rx.packet_time.samples());
+                let to_slot = (n - presenting.time() % n) % n;
+                let first = offset + usize::try_from(to_slot).ok()?;
+                if first >= count {
+                    return None;
+                }
+                let time = flow.presenting(start + first as u64)?.time();
+                return Some(GroupSlot {
+                    time,
+                    offset: first,
+                    main: self.slot_valid(id, Side::Main, time),
+                    backup: self.slot_valid(id, Side::Backup, time),
+                });
+            }
+        }
+        None
+    }
+
+    /// AB-23: every RX half of group `id` with role `side` accepted a copy
+    /// of slot `time`, and there is at least one.
+    fn slot_valid(&self, id: GroupId, side: Side, time: u64) -> bool {
+        let mut halves = self
+            .flows
+            .iter()
+            .filter(|flow| {
+                flow.protect_at(time)
+                    .is_some_and(|p| p.group() == id && p.side() == side)
+            })
+            .peekable();
+        halves.peek().is_some() && halves.all(|flow| flow.accepted(time))
+    }
+
+    /// An accepted `ProtectSwitch` (03 AB-31): the group cuts to `side` at
+    /// the first group slot that [`Self::decide_groups`] decides after this
+    /// call, with no check of that slot. Side main also arms the group;
+    /// every command clears the split-mix alarm (AB-33). No effect for a
+    /// group with no RX half here.
+    pub fn protect_switch(&mut self, group: GroupId, side: Side) {
+        self.groups.command(group, side);
+    }
+
+    /// Each protected group with RX halves here, in group order: Status key
+    /// 7 ([AB-34]).
+    pub fn protect_states(&self) -> impl Iterator<Item = ProtectState> + '_ {
+        self.groups.states()
+    }
+
+    /// True when a state of [`Self::protect_states`] changed since the last
+    /// call: a group came or went, cut, armed or disarmed, took a command,
+    /// or raised the split-mix alarm.
+    pub fn protect_changed(&mut self) -> bool {
+        self.groups.take_changed()
     }
 
     /// Discards every buffered sample after the device steps its clock, so
     /// it presents zeros until packets of the new timeline arrive. Lost
     /// counting restarts at the next accepted packet. Implements the
     /// receive side of [TIME-36].
+    ///
+    /// Every protected group is disarmed until its next decided slot (03
+    /// AB-30). Its side stays.
     pub fn clock_step(&mut self) {
         for flow in &mut self.flows {
             flow.clock_step();
         }
+        self.groups.disarm_all();
     }
 
     /// Returns the device counters (`status` key 6, [WIRE-29], [AB-11]).

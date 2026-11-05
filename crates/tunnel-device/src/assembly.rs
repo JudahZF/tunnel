@@ -2,6 +2,7 @@
 //! build a device with the same code (`docs/architecture.md` section 6).
 
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 use std::task::Waker;
 
 use tunnel_host::audio::AudioApp;
@@ -26,7 +27,7 @@ use tunnel_types::DeviceId;
 
 use crate::config::DeviceConfig;
 use crate::control::{ControlDriver, ControlSetup, StatusCell};
-use crate::device::DeviceError;
+use crate::device::{DeviceError, ProtectSwitch};
 use crate::discovery::Discovery;
 use crate::hardware::{Boundary, HardwareParts};
 
@@ -46,6 +47,8 @@ pub(crate) struct Parts {
     pub(crate) workers: Vec<WorkerId>,
     pub(crate) status: StatusCell,
     pub(crate) port: ProductPort,
+    /// The app's end of the protected-group switches (03 AB-32).
+    pub(crate) switches: Receiver<ProtectSwitch>,
     /// A reader of the device's software PTP clock.
     pub(crate) clock: PtpClock,
 }
@@ -129,16 +132,10 @@ pub(crate) fn assemble<R: Runtime>(
         }
         None => Box::new(PtpDriver::new(&mut ptp_worker.net, setup)?),
     };
-    let media_config = MediaConfig {
-        port: config.ports.media,
-        endpoints: config.endpoints.clone(),
-        max_tx_flows: config.capabilities.max_tx_flows,
-        max_rx_flows: config.capabilities.max_rx_flows,
-    };
     let (media, media_handle) = media_driver(
         &mut media_worker.net,
         media_worker.waker.clone(),
-        media_config,
+        media_config(&config, control_worker.waker.clone()),
         clock.clone(),
         app,
         (packet, engine),
@@ -150,9 +147,11 @@ pub(crate) fn assemble<R: Runtime>(
         clock.clone(),
         runtime.random(),
     )?;
+    let (switch_sender, switches) = mpsc::channel();
     let setup = ControlSetup {
         config,
         device_id: device,
+        switches: switch_sender,
         store,
         ptp: ptp_control,
         media: media_handle,
@@ -183,8 +182,21 @@ pub(crate) fn assemble<R: Runtime>(
         workers,
         status,
         port,
+        switches,
         clock,
     })
+}
+
+/// The media driver's configuration. The control driver's waker hears of
+/// protected cuts and state changes at once (03 AB-27).
+fn media_config(config: &DeviceConfig, control: Waker) -> MediaConfig {
+    MediaConfig {
+        port: config.ports.media,
+        endpoints: config.endpoints.clone(),
+        max_tx_flows: config.capabilities.max_tx_flows,
+        max_rx_flows: config.capabilities.max_rx_flows,
+        cut_waker: Some(control),
+    }
 }
 
 /// The media driver, with the packet backend's half and, in the

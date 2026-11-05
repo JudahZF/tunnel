@@ -35,8 +35,10 @@ pub struct DeviceConfig {
 impl DeviceConfig {
     /// The host library profile (09 section 5.3): host class,
     /// master-capable, 48 and 96 kHz, packet times 12 and 24, 64 TX and 64
-    /// RX flows, no A/B, 8 unicast destinations per TX flow, default ports,
-    /// and no endpoints.
+    /// RX flows, no A/B, 8 unicast destinations per TX flow, protected
+    /// receive (capabilities key 12, 03 section 9), default ports, and no
+    /// endpoints. A device that sends protected flows uses
+    /// [`Self::protected_sender`].
     pub fn host(name: &str, interfaces: Interfaces) -> Self {
         Self {
             info: DeviceInfo {
@@ -53,7 +55,7 @@ impl DeviceConfig {
                 max_rx_flows: 64,
                 ab: false,
                 max_unicast_destinations: 8,
-                protected_receive: false,
+                protected_receive: true,
                 protected_send: false,
             },
             interfaces,
@@ -62,5 +64,19 @@ impl DeviceConfig {
             master_addresses: Vec::new(),
             device_id: None,
         }
+    }
+
+    /// The profile of a sender of protected flows, for example a redundant
+    /// Lambda engine ([PROF-59]): protected send (capabilities key 13), and
+    /// not master-capable, because the master refuses a protected group
+    /// whose sender can be master ([ROUTE-86]). The app then marks each
+    /// cycle that it did not render with
+    /// [`tunnel_host::audio::Block::withhold`] (03 AB-25), and learns of
+    /// switches from [`crate::Device::take_protect_switches`] (AB-32).
+    #[must_use]
+    pub fn protected_sender(mut self) -> Self {
+        self.capabilities.protected_send = true;
+        self.capabilities.master_capable = false;
+        self
     }
 }

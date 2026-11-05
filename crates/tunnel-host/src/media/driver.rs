@@ -16,10 +16,10 @@ use tunnel_media::{
 };
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
 use tunnel_types::{
-    DeviceCounters, EndpointKind, Instant, MediaTime, Path, PtpTimestamp, SampleRate,
+    DeviceCounters, EndpointKind, GroupId, Instant, MediaTime, Path, PtpTimestamp, SampleRate,
 };
 
-use self::handoff::{Capacity, Command, Commit, Garbage, Media, REPORTS};
+use self::handoff::{Capacity, Command, Commit, Cut, Garbage, Media, ProtectSnapshot, REPORTS};
 use super::handle::MediaHandle;
 use super::packet::{Admit, Cadence, Health, PacketRx, PacketStats, RxBackend, RxCycle, RxPacket};
 use super::types::{ArrivalOffset, MediaConfig, MediaStats};
@@ -244,6 +244,14 @@ struct Io {
     keeps_ownership: bool,
     /// [`PacketRx::sends_tx`] of the backend.
     sends_tx: bool,
+    /// Self-made cuts of protected groups, to the control thread (03
+    /// AB-27).
+    cuts: Producer<Cut>,
+    /// Snapshots of the protected groups' states, to the control thread
+    /// (03 AB-34).
+    states: Producer<ProtectSnapshot>,
+    /// [`MediaConfig::cut_waker`].
+    cut_waker: Option<Waker>,
 }
 
 impl fmt::Debug for MediaDriver {
@@ -308,6 +316,7 @@ impl MediaDriver {
             endpoints,
             max_tx_flows,
             max_rx_flows,
+            cut_waker,
         } = config;
         let interfaces = net.interfaces();
         let mut cadence = backend
@@ -350,6 +359,8 @@ impl MediaDriver {
         let (commands, command_reader) = RingBuffer::new(handoff::COMMANDS);
         let (garbage, garbage_reader) = RingBuffer::new(capacity.garbage());
         let (reports, report_reader) = RingBuffer::new(REPORTS);
+        let (cuts, cut_reader) = RingBuffer::new(handoff::CUTS);
+        let (states, state_reader) = RingBuffer::new(handoff::SNAPSHOTS);
         let (mut empty_writer, empties) = RingBuffer::new(REPORTS);
         for _ in 0..REPORTS {
             // The ring has room for every buffer.
@@ -376,21 +387,23 @@ impl MediaDriver {
                 arrival_offset: None,
                 keeps_ownership,
                 sends_tx,
+                cuts,
+                states,
+                cut_waker,
             },
             commands: command_reader,
             media: None,
             deadline_cache: CycleDeadlineCache::default(),
             cadence,
         };
-        let handle = MediaHandle::new(
-            commands,
-            garbage_reader,
-            report_reader,
-            empty_writer,
-            waker,
-            capacity,
-            memberships,
-        );
+        let ends = handoff::ControlEnds {
+            garbage: garbage_reader,
+            reports: report_reader,
+            empties: empty_writer,
+            cuts: cut_reader,
+            states: state_reader,
+        };
+        let handle = MediaHandle::new(commands, ends, waker, capacity, memberships);
         Ok((driver, handle))
     }
 
@@ -465,6 +478,11 @@ impl MediaDriver {
                 Command::Backend { at, backend } => {
                     if let Some(media) = self.media.as_deref_mut() {
                         media.owners.set_backend(at, backend);
+                    }
+                }
+                Command::ProtectSwitch { group, side } => {
+                    if let Some(media) = self.media.as_deref_mut() {
+                        media.receiver.protect_switch(group, side);
                     }
                 }
             }
@@ -575,14 +593,19 @@ impl Media {
 
         // Step 3: presentation times c to c + B − 1; zero where nothing is
         // presented ([TIME-48]) and while time is not valid ([TIME-37]).
+        // The cycle start is the deadline of each protected group slot that
+        // starts in the block, so the groups decide here first (03 AB-27).
         let Audio {
             app,
             layout,
             buffers,
         } = audio;
+        let mut withheld = false;
         if cpu {
             buffers.clear();
             if valid {
+                let cut = |group, at| io.cut(group, at);
+                self.receiver.decide_groups(c, self.cycle, cut);
                 // Overflow leaves the cleared buffers at zero, with no
                 // callbacks.
                 let _ = self
@@ -602,6 +625,8 @@ impl Media {
             let mut block = buffers.block(layout, c, usize::from(frames));
             block.clock = Some(*mapping);
             app.process(&mut block);
+            // The app may mark the cycle as not rendered (03 AB-25).
+            withheld = block.is_withheld();
         }
 
         // Step 5: every packet whose samples are now complete
@@ -611,6 +636,7 @@ impl Media {
                 flow.send(
                     c,
                     u32::from(frames),
+                    withheld,
                     |channel, time| {
                         let offset = usize::try_from(time.0 - c.0).unwrap_or(usize::MAX);
                         layout
@@ -649,6 +675,7 @@ impl Media {
             self.next = None;
             return;
         };
+        self.send_protect_changes(io);
         self.retire_finished(end, io);
         if let Some((dscp, _)) = self.dscp_change.filter(|&(_, at)| c >= at) {
             self.dscp = dscp;
@@ -872,6 +899,9 @@ impl Media {
             stats.rx.push(owned.unwrap_or_else(|| flow.report()));
         }
         stats.counters = self.receiver.counters();
+        // Each report also refreshes the protected states, in case a
+        // snapshot of a change found the ring full.
+        self.push_states(io);
         if let Some(backend) = io.backend.as_deref_mut() {
             stats.counters = add(stats.counters, backend.counters());
             io.packet_stats.owner = self.owner;
@@ -884,6 +914,28 @@ impl Media {
         stats.garbage_overruns = io.garbage_overruns;
         // The ring has room for every buffer.
         let _ = io.reports.push(stats);
+    }
+
+    /// A changed protected state goes to the control thread at once, and
+    /// wakes it (03 AB-33, AB-34).
+    fn send_protect_changes(&mut self, io: &mut Io) {
+        if self.receiver.protect_changed() {
+            self.push_states(io);
+            if let Some(waker) = &io.cut_waker {
+                waker.wake_by_ref();
+            }
+        }
+    }
+
+    /// Sends the protected groups' states to the control thread (03
+    /// AB-34). A full ring keeps the older snapshots: the next change or
+    /// report sends one again.
+    fn push_states(&self, io: &mut Io) {
+        let mut snapshot: ProtectSnapshot = [None; 64];
+        for (slot, state) in snapshot.iter_mut().zip(self.receiver.protect_states()) {
+            *slot = Some(state);
+        }
+        let _ = io.states.push(snapshot);
     }
 
     /// Applies the changes of one committed table without allocating
@@ -946,6 +998,18 @@ impl Io {
         match path {
             Path::A => self.sockets[0],
             Path::B => self.sockets[1],
+        }
+    }
+
+    /// A protected group cut to the backup by itself (03 AB-27): the cut
+    /// goes to the control thread, which sends `ProtectReport` at once. A
+    /// full ring drops it; the Status repair then moves the group
+    /// ([ROUTE-91]).
+    fn cut(&mut self, group: GroupId, at: MediaTime) {
+        if self.cuts.push((group, at)).is_ok()
+            && let Some(waker) = &self.cut_waker
+        {
+            waker.wake_by_ref();
         }
     }
 
@@ -1186,6 +1250,7 @@ mod tests {
                     }],
                     max_tx_flows: 0,
                     max_rx_flows: 0,
+                    cut_waker: None,
                 },
                 clock.clone(),
                 Box::new(ClockProbe {
@@ -1292,6 +1357,7 @@ mod tests {
                 }],
                 max_tx_flows: 0,
                 max_rx_flows: 1,
+                cut_waker: None,
             },
             writer.reader(),
             Box::new(BufferProbe(blocks)),

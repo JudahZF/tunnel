@@ -473,6 +473,7 @@ impl Oracle {
             tx.send(
                 MediaTime(time),
                 u32::try_from(frames).unwrap(),
+                false,
                 |channel, sample_time| {
                     samples[usize::try_from(sample_time.0 - time).unwrap()
                         * usize::from(self.channels)

@@ -173,6 +173,7 @@ fn emit(
             tx_flow(f).send(
                 MediaTime(BASE),
                 u32::try_from(frames).unwrap(),
+                false,
                 |c, t| pattern(c.channel, t.0),
                 |packet| {
                     writeln!(trace, "TX {f} {}", hex::encode(packet.datagram)).unwrap();

@@ -8,7 +8,9 @@
 //!   network presents at c to c + B − 1 (zero where nothing is presented,
 //!   [TIME-48]);
 //! - for each source channel, B samples for the app to fill: they get the
-//!   media timestamps c to c + B − 1 ([TIME-38]).
+//!   media timestamps c to c + B − 1 ([TIME-38]);
+//! - the withhold mark: an app of a protected sender calls
+//!   [`Block::withhold`] for a cycle that it did not render (03 AB-25).
 //!
 //! Samples are `i32` values that hold 24-bit two's complement audio,
 //! from −8 388 608 to 8 388 607 ([WIRE-12]). [`to_f32`] and [`from_f32`]
@@ -175,6 +177,7 @@ impl AudioBuffers {
             layout,
             sinks: &self.sinks,
             sources: &mut self.sources,
+            withheld: false,
         }
     }
 }
@@ -194,6 +197,7 @@ pub struct Block<'a> {
     layout: &'a AudioLayout,
     sinks: &'a [i32],
     sources: &'a mut [i32],
+    withheld: bool,
 }
 
 impl Block<'_> {
@@ -229,6 +233,31 @@ impl Block<'_> {
             .position(endpoint, channel, EndpointKind::Source)?;
         self.sources
             .get_mut(index * MAX_FRAMES..index * MAX_FRAMES + self.frames)
+    }
+
+    /// Marks this cycle as not rendered: sender withhold (03 AB-25,
+    /// [PROF-59]).
+    ///
+    /// The device then sends no packet of a protected TX flow (`flow-tx`
+    /// key 7) that holds a sample of this cycle, on either path, so every
+    /// receiver sees the slot as missing and cuts to the backup flow. It
+    /// still sends every other packet of those flows, and every packet of
+    /// its other TX flows. A packet that spans several cycles is withheld
+    /// when any of them is marked.
+    ///
+    /// Call it for each cycle whose source samples are not the app's
+    /// rendered audio: a missed deadline, a fault, no loaded show, or a
+    /// backup engine that is not ready. It sets a flag: no lock,
+    /// allocation or system call. It has no effect on a device without
+    /// protected send (capabilities key 13), whose flows are never
+    /// protected.
+    pub const fn withhold(&mut self) {
+        self.withheld = true;
+    }
+
+    /// True when [`Self::withhold`] marked this cycle.
+    pub const fn is_withheld(&self) -> bool {
+        self.withheld
     }
 }
 

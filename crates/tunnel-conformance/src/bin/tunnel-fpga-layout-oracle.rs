@@ -265,6 +265,7 @@ impl Oracle {
         self.tx.as_mut().unwrap().send(
             MediaTime(time),
             1,
+            false,
             |source, _| samples[usize::from(source.channel)],
             |packet| self.pending_tx.push(packet.datagram.to_vec()),
         );

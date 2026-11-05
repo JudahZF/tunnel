@@ -249,6 +249,7 @@ impl Rig {
                 }],
                 max_tx_flows: 0,
                 max_rx_flows: 4,
+                cut_waker: None,
             },
             writer.reader(),
             Box::new(App(Arc::clone(&seen))),

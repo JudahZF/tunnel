@@ -3,6 +3,7 @@
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use tunnel_host::audio::AudioApp;
@@ -22,6 +23,7 @@ use crate::assembly::{Class, assemble};
 use crate::client::{Client, ClientConfig, ClientError, ClientIdentity, Credentials, Pending};
 use crate::config::DeviceConfig;
 use crate::control::{StatusCell, read_cell};
+use crate::device::ProtectSwitch;
 use crate::device::{DeviceError, DeviceStatus};
 use crate::discovery::SimDiscoveryHub;
 use crate::hardware::{SimHardware, SimPl};
@@ -85,6 +87,7 @@ struct SimDevice {
     workers: Vec<WorkerId>,
     status: StatusCell,
     port: Option<ProductPort>,
+    switches: Option<Receiver<ProtectSwitch>>,
     /// The PL models of a hardware-class device.
     pl: Option<SimPl>,
     /// The host's clock and the device's software PTP clock.
@@ -213,6 +216,7 @@ impl SimSystem {
             workers: parts.workers,
             status: parts.status,
             port: Some(parts.port),
+            switches: Some(parts.switches),
             pl,
             host_clock: self.scheduler.host(host).clock(),
             clock: parts.clock,
@@ -263,6 +267,15 @@ impl SimSystem {
         self.devices[device.0].port.take()
     }
 
+    /// A device's protected-group switches, as
+    /// [`crate::Device::take_protect_switches`]. `Some` once per power on.
+    pub fn take_protect_switches(
+        &mut self,
+        device: DeviceIndex,
+    ) -> Option<Receiver<ProtectSwitch>> {
+        self.devices[device.0].switches.take()
+    }
+
     /// Cuts a device's power: stops every driver; the store stays.
     pub fn power_off(&mut self, device: DeviceIndex) {
         let entry = &mut self.devices[device.0];
@@ -302,6 +315,7 @@ impl SimSystem {
         entry.workers = parts.workers;
         entry.status = parts.status;
         entry.port = Some(parts.port);
+        entry.switches = Some(parts.switches);
         entry.clock = parts.clock;
         Ok(())
     }

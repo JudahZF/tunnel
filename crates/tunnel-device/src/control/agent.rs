@@ -7,8 +7,8 @@ use std::net::SocketAddrV4;
 
 use tunnel_control::{
     AdoptKey, AdoptOffer, Commit, CommitAck, CreateSystem, CreateSystemReply, IdentifyReply,
-    InboundRequest, MatchedResponse, Message, ReadRequest, StageAck, StatusAck, SystemSeed,
-    read_chunk, register_destinations,
+    InboundRequest, MatchedResponse, Message, ProtectReport, ReadRequest, StageAck, StatusAck,
+    SystemSeed, read_chunk, register_destinations,
 };
 use tunnel_host::media::packet::Discard;
 use tunnel_host::product::messages::ProductCommand;
@@ -31,6 +31,7 @@ use tunnel_types::{
 
 use super::{ControlDriver, Member, Purpose};
 use crate::device::DeviceError;
+use crate::device::ProtectSwitch;
 
 /// The largest `stage-changes` value and the largest `device-table` that
 /// the device holds ([CTL-47], [ROUTE-52] row 8). It is far above a full
@@ -566,11 +567,67 @@ impl ControlDriver {
     }
 
     /// An output of the device routing.
-    /// `ProtectSwitch` from the master ([CTL-49], 03 AB-31, AB-32): accepted
-    /// in every staging state, never `BUSY`, answered with Ack.
-    #[expect(clippy::unused_self, reason = "the media and app hand-off follow")]
-    pub(super) fn on_protect_switch(&mut self, _group: GroupId, _side: Side) -> Message {
+    /// `ProtectSwitch` from the master, or from the master's own routing
+    /// ([CTL-49], 03 AB-31, AB-32): accepted in every staging state, never
+    /// `BUSY`, answered with Ack. The receiver cuts at its next group slot;
+    /// a device that hosts the group's main or backup endpoint gives the
+    /// group and the side to its app. Nothing else in Tunnel changes.
+    pub(super) fn on_protect_switch(&mut self, group: GroupId, side: Side) -> Message {
+        // A media that has not started has no protected RX half; one that
+        // does not take changes is stalled. The Status repair sends the
+        // command again ([ROUTE-91]).
+        let _ = self.media.protect_switch(group, side);
+        let sends = self.agent.as_ref().is_some_and(|agent| {
+            let table = agent.routing.table();
+            table.protection.get(group).is_some_and(|g| {
+                [g.main, g.backup]
+                    .iter()
+                    .any(|e| table.active_endpoints.binary_search(e).is_ok())
+            })
+        });
+        if sends {
+            // The app may have dropped its end: it does not want them.
+            let _ = self.switches.send(ProtectSwitch { group, side });
+        }
         Message::Ack
+    }
+
+    /// AB-27: each group that the receiver cut to the backup by itself goes
+    /// to the master at once as `ProtectReport`; on the master's own device,
+    /// to its routing master ([CTL-37]). Unregistered, the device cannot
+    /// report: the split-mix alarm follows (AB-33).
+    pub(super) fn report_cuts(&mut self, now: Instant) {
+        let cuts: Vec<(GroupId, MediaTime)> = self.media.cuts().collect();
+        for (group, at) in cuts {
+            if self.master.is_some() {
+                let own = self.id;
+                let routing_now = self.routing_now(now);
+                if let Some(runtime) = &mut self.master {
+                    // A group that the master does not know yet waits for
+                    // the Status repair ([ROUTE-91]).
+                    let _ = runtime.master.on_protect_report(routing_now, own, group);
+                }
+                continue;
+            }
+            let destination = self
+                .agent
+                .as_ref()
+                .and_then(|agent| match agent.registration {
+                    Registration::Registered {
+                        master, master_id, ..
+                    } => Some((master, master_id)),
+                    _ => None,
+                });
+            if let Some((master, master_id)) = destination {
+                self.request(
+                    now,
+                    master,
+                    Some(master_id),
+                    &Message::ProtectReport(ProtectReport { group, at }),
+                    Purpose::Protect,
+                );
+            }
+        }
     }
 
     pub(super) fn on_device_output(&mut self, now: Instant, output: DeviceOutput) {
@@ -762,7 +819,7 @@ impl ControlDriver {
             rx_stats: Vec::new(),
             links: status.links,
             counters: self.media_stats.as_ref().map(|stats| stats.counters),
-            protection: Vec::new(),
+            protection: self.protection.clone(),
         };
         let rx = self
             .media_stats

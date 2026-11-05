@@ -3,6 +3,7 @@
 use std::net::Ipv4Addr;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, TryLockError};
 use std::thread::JoinHandle;
 
@@ -17,7 +18,8 @@ use tunnel_host::runtime::thread::ThreadRuntime;
 use tunnel_host::runtime::{Runtime, RuntimeError, WorkerId};
 use tunnel_host::store::{FileStore, Store, StoreError, StoreKey};
 use tunnel_types::{
-    ClockState, DeviceId, Epoch, Grandmaster, LinkState, SampleRate, SystemId, TableVersion,
+    ClockState, DeviceId, Epoch, Grandmaster, GroupId, LinkState, ProtectState, SampleRate, Side,
+    SystemId, TableVersion,
 };
 
 use crate::assembly::{Class, assemble};
@@ -69,6 +71,10 @@ pub struct DeviceStatus {
     pub links: LinkState,
     /// The last media telemetry report.
     pub media: Option<MediaStats>,
+    /// The state of each protected group with RX halves on this device:
+    /// its side, whether it is armed, and the split-mix alarm (03 AB-33,
+    /// AB-34). An app shows the alarm to the operator.
+    pub protection: Vec<ProtectState>,
 }
 
 /// A device error.
@@ -99,6 +105,18 @@ pub enum DeviceError {
     Hardware(String),
 }
 
+/// An accepted `ProtectSwitch` for a protected group whose main or backup
+/// source endpoint this device hosts (03 AB-32): the master moved the group
+/// to `side` on every receiver. Tunnel changes nothing on the sender; the
+/// app decides, for example a backup engine that now accepts edits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ProtectSwitch {
+    /// The group.
+    pub group: GroupId,
+    /// The side that the receivers play from their next group slot.
+    pub side: Side,
+}
+
 /// One Tunnel device on this host, on real sockets and threads.
 pub struct Device {
     id: DeviceId,
@@ -106,6 +124,7 @@ pub struct Device {
     workers: Vec<WorkerId>,
     status: StatusCell,
     port: Option<ProductPort>,
+    switches: Option<Receiver<ProtectSwitch>>,
     clock: PtpClock,
     store: Arc<FileStore>,
     /// The path A address, for the mDNS of clients.
@@ -208,6 +227,7 @@ impl Device {
             workers: parts.workers,
             status: parts.status,
             port: Some(parts.port),
+            switches: Some(parts.switches),
             clock: parts.clock,
             store,
             interface,
@@ -316,6 +336,16 @@ impl Device {
         self.port.take()
     }
 
+    /// The switches of the protected groups that this device sends (03
+    /// AB-32), in the order the device accepted them: one per
+    /// `ProtectSwitch` from the master for a group whose main or backup
+    /// endpoint is active here. `Some` once. The control thread sends on
+    /// it and never waits; read it from any thread that is not the network
+    /// thread.
+    pub fn take_protect_switches(&mut self) -> Option<Receiver<ProtectSwitch>> {
+        self.switches.take()
+    }
+
     /// A client that acts as this device: its device ID and system key
     /// ([CTL-12], [DISC-36]). It starts with the master that the device
     /// knows, and finds a new one by mDNS.
@@ -410,6 +440,7 @@ mod tests {
                 packet: None,
                 arrival_offset: None,
             }),
+            protection: Vec::new(),
         };
         let cell = Arc::new(Mutex::new(Published {
             status,

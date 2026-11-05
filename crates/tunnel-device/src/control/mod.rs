@@ -40,6 +40,7 @@ mod rx;
 use std::collections::BTreeMap;
 use std::net::SocketAddrV4;
 use std::num::NonZeroU8;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -60,12 +61,12 @@ use tunnel_host::random::Random;
 use tunnel_host::store::Store;
 use tunnel_routing::Now;
 use tunnel_types::{
-    ClockState, DeviceId, Dscp, Epoch, Grandmaster, Instant, LinkState, MediaTime, Path, RequestId,
-    SampleRate, SenderId, SystemId, SystemKey, TableVersion,
+    ClockState, DeviceId, Dscp, Epoch, Grandmaster, Instant, LinkState, MediaTime, Path,
+    ProtectState, RequestId, SampleRate, SenderId, SystemId, SystemKey, TableVersion,
 };
 
 use crate::config::DeviceConfig;
-use crate::device::{Adoption, DeviceError, DeviceStatus};
+use crate::device::{Adoption, DeviceError, DeviceStatus, ProtectSwitch};
 use crate::discovery::{Discovery, ServiceInstance};
 
 use self::agent::{Agent, Registration};
@@ -100,6 +101,9 @@ pub struct ControlSetup {
     pub discovery: Box<dyn Discovery>,
     /// Random values: request IDs, system IDs and keys, ephemeral keys.
     pub random: Box<dyn Random>,
+    /// Where accepted `ProtectSwitch` commands for the groups that this
+    /// device sends go to the app (03 AB-32).
+    pub switches: Sender<ProtectSwitch>,
 }
 
 /// What the control driver publishes to the owner of the device (the
@@ -169,10 +173,12 @@ enum Purpose {
     Adopt(master::Adopting),
     /// Master: Release, step 3 of [DISC-34].
     Release(master::Releasing),
-    /// Master: `ProtectSwitch` to a device ([ROUTE-90]). Its answer
-    /// changes nothing: the Status repair catches a device that missed it
-    /// ([ROUTE-91]).
-    Switch,
+    /// Master: `ProtectSwitch` to a device ([ROUTE-90]); agent:
+    /// `ProtectReport` for a self-made cut (03 AB-27). Their answers change
+    /// nothing: the Status repair catches a device that missed a command
+    /// ([ROUTE-91]), and a report with no answer leads to the split-mix
+    /// alarm (AB-33).
+    Protect,
 }
 
 /// The control sockets ([CTL-01]).
@@ -222,6 +228,11 @@ pub struct ControlDriver {
     published: StatusCell,
     /// The packet backend's participant in Stage and Commit.
     rx: Option<rx::Participant>,
+    /// [`ControlSetup::switches`].
+    switches: Sender<ProtectSwitch>,
+    /// The newest state of each protected group with RX halves here
+    /// (`status` key 7, 03 AB-34).
+    protection: Vec<ProtectState>,
 }
 
 impl std::fmt::Debug for ControlDriver {
@@ -280,6 +291,7 @@ impl ControlDriver {
             clock,
             discovery,
             mut random,
+            switches,
         } = setup;
         let bind = |at| BindSpec {
             at,
@@ -319,6 +331,7 @@ impl ControlDriver {
                 registered: false,
                 links,
                 media: None,
+                protection: Vec::new(),
             },
             master: None,
         }));
@@ -352,6 +365,8 @@ impl ControlDriver {
             advertised: None,
             published,
             rx,
+            switches,
+            protection: Vec::new(),
         };
         driver.restore()?;
         driver.publish();
@@ -569,7 +584,7 @@ impl ControlDriver {
             Purpose::Release(releasing) => {
                 self.on_release_response(now, releasing, Some(response));
             }
-            Purpose::Switch => {}
+            Purpose::Protect => {}
         }
     }
 
@@ -584,7 +599,7 @@ impl ControlDriver {
     fn fail(&mut self, now: Instant, purpose: Purpose) {
         match purpose {
             Purpose::Register => self.on_register_failed(now),
-            Purpose::Status | Purpose::Switch => {}
+            Purpose::Status | Purpose::Protect => {}
             Purpose::Resolve(endpoint) => self.on_resolve_response(endpoint, None),
             Purpose::Command(command) => self.on_command_response(now, command, None),
             Purpose::Adopt(adopting) => self.on_adopt_response(now, adopting, None),
@@ -727,6 +742,7 @@ impl ControlDriver {
                 .is_some_and(|agent| matches!(agent.registration, Registration::Registered { .. })),
             links: self.links,
             media: self.media_stats.clone(),
+            protection: self.protection.clone(),
         };
         let master = self.member.as_ref().and_then(|_| self.known_master());
         *self
@@ -806,10 +822,12 @@ impl Driver for ControlDriver {
         self.adoption.on_timeout(now);
         self.run_agent_timers(now);
         self.run_master_timers(now);
+        self.report_cuts(now);
         self.settle(now);
         if let Some(stats) = self.media.stats() {
             self.media_stats = Some(stats);
         }
+        self.protection = self.media.protect_states().to_vec();
         self.links = LinkState {
             a: net.link_up(Path::A),
             b: self.config.interfaces.b.map(|_| net.link_up(Path::B)),

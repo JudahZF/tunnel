@@ -93,6 +93,20 @@ impl SlotTracker {
             .is_some_and(|record| record.timestamp == timestamp && record.seen)
     }
 
+    /// Returns true when a copy of the slot was accepted: it passed every
+    /// drop rule by its deadline ([AB-09], 03 AB-23).
+    pub(super) fn is_accepted(&self, timestamp: u64) -> bool {
+        if self.records.is_empty() {
+            return false;
+        }
+        let index = ring_index(timestamp / GRANULE, self.records.len());
+        self.records
+            .get(index)
+            .copied()
+            .flatten()
+            .is_some_and(|record| record.timestamp == timestamp && record.accepted)
+    }
+
     /// Returns how many of the `count` slots `start`, `start + n`, … have no
     /// seen copy.
     pub(super) fn unseen(&self, start: u64, n: u64, count: u64) -> u64 {

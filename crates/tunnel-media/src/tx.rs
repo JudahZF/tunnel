@@ -84,6 +84,9 @@ pub struct TxFlow {
     /// The packet being built. Big enough for every layout of the frame
     /// rule.
     buffer: Vec<u8>,
+    /// The packet being built holds a sample that the app marked as not
+    /// rendered (03 AB-25).
+    withheld: bool,
 }
 
 impl TxFlow {
@@ -106,6 +109,7 @@ impl TxFlow {
             end: None,
             cursor: None,
             buffer: vec![0; MEDIA_HEADER_LEN + MAX_MEDIA_PAYLOAD],
+            withheld: false,
         })
     }
 
@@ -285,6 +289,11 @@ impl TxFlow {
     /// then the path B copy when the flow sends on path B ([AB-04]). The
     /// copies differ only in the path bit ([AB-05]).
     ///
+    /// `withheld` is true when the app marked the block as not rendered
+    /// (03 AB-25). A protected flow (`flow-tx` key 7) then emits no packet
+    /// that holds a sample of the block, on either path; every other packet
+    /// goes out. Other flows ignore it ([TIME-37]).
+    ///
     /// `source` gives the sample of a source channel at a media time
     /// ([TIME-38]). It must give zero for a channel with no signal
     /// ([WIRE-13]). Positions follow the flow's channel list ([WIRE-12]).
@@ -293,8 +302,14 @@ impl TxFlow {
     /// previous block, the packet in progress is dropped and packing starts
     /// again at the next packet boundary ([TIME-36]). Samples before the
     /// flow's first layout and after its end are skipped.
-    pub fn send<S, E>(&mut self, start: MediaTime, len: u32, mut source: S, mut emit: E)
-    where
+    pub fn send<S, E>(
+        &mut self,
+        start: MediaTime,
+        len: u32,
+        withheld: bool,
+        mut source: S,
+        mut emit: E,
+    ) where
         S: FnMut(&ChannelRef, MediaTime) -> Sample,
         E: FnMut(TxPacket<'_>),
     {
@@ -322,6 +337,10 @@ impl TxFlow {
                 time = packet.saturating_add(samples);
                 continue;
             }
+            if time == packet {
+                self.withheld = false;
+            }
+            self.withheld |= withheld;
             let packet_end = packet.saturating_add(samples);
             let stop = packet_end.min(block_end);
             let row = BYTES_PER_SAMPLE * flow.channels.len();
@@ -338,7 +357,7 @@ impl TxFlow {
             }
             time = stop;
             self.cursor = Some(stop);
-            if stop == packet_end {
+            if stop == packet_end && !(flow.protected && self.withheld) {
                 emit_copies(&mut self.buffer, self.id, flow, packet, &mut emit);
             }
         }
@@ -464,6 +483,7 @@ mod tests {
         tx.send(
             MediaTime(start),
             len,
+            false,
             |channel, time| crate::test_pattern(channel.channel, time),
             |packet| {
                 let header = MediaHeader::decode(packet.datagram).unwrap();
@@ -494,6 +514,7 @@ mod tests {
             tx.send(
                 MediaTime(start),
                 len,
+                false,
                 |channel, time| {
                     let row = usize::try_from(time.0 - t).unwrap();
                     Sample::new(table[row][usize::from(channel.channel)]).unwrap()
@@ -649,5 +670,53 @@ mod tests {
             Err(FlowError::WrongFlow { .. })
         ));
         assert_eq!(retired.borrow().len(), 4);
+    }
+    /// CT-AB-13 at the packetiser, [AB-25]: a protected A/B flow sends no
+    /// copy, on either path, of a packet that holds a withheld sample, and
+    /// every other packet; a normal flow ignores the mark. A packet of 24
+    /// samples spans two blocks of 12 and goes when neither is marked.
+    #[test]
+    fn withheld_blocks_send_no_protected_packet() {
+        // CONF-07 `withhold` marks each block whose start m has
+        // floor(m / 12) mod 1000 = 0, and a window.
+        let marked = |m: u64| (m / 12).is_multiple_of(1000) || (24_000..26_000).contains(&m);
+        let run = |packet_time, protected| {
+            let mut tx = TxFlow::new(
+                &FlowTx {
+                    protected,
+                    ..flow(0, packet_time, 2, true)
+                },
+                MediaTime(0),
+            )
+            .unwrap();
+            let mut sent = Vec::new();
+            for m in (0..48_000).step_by(12) {
+                tx.send(
+                    MediaTime(m),
+                    12,
+                    marked(m),
+                    |channel, time| crate::test_pattern(channel.channel, time),
+                    |packet| {
+                        let header = MediaHeader::decode(packet.datagram).unwrap();
+                        sent.push((header.timestamp.0, packet.path));
+                    },
+                );
+            }
+            sent
+        };
+
+        let protected = run(PacketTime::N12, true);
+        for m in (0..48_000).step_by(12) {
+            let copies = protected.iter().filter(|(t, _)| *t == m).count();
+            assert_eq!(copies, if marked(m) { 0 } else { 2 }, "packet {m}");
+        }
+        assert_eq!(run(PacketTime::N12, false).len(), 2 * 4_000);
+
+        let wide = run(PacketTime::N24, true);
+        for m in (0..48_000).step_by(24) {
+            let copies = wide.iter().filter(|(t, _)| *t == m).count();
+            let withheld = marked(m) || marked(m + 12);
+            assert_eq!(copies, if withheld { 0 } else { 2 }, "packet {m}");
+        }
     }
 }

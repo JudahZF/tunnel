@@ -4,7 +4,8 @@ use alloc::vec::Vec;
 
 use tunnel_types::constants::{BYTES_PER_SAMPLE, COMMIT_ALIGNMENT, MEDIA_HEADER_LEN};
 use tunnel_types::{
-    ChannelRef, Dscp, FlowId, FlowRx, MediaTime, PacketTime, Path, PtpTimestamp, RxMore, RxStats,
+    ChannelRef, Dscp, FlowId, FlowRx, GroupId, MediaTime, PacketTime, Path, ProtectRef,
+    PtpTimestamp, RxMore, RxStats,
 };
 
 use super::ring::SampleRing;
@@ -78,6 +79,16 @@ impl HeldMap {
         self.flow.id
     }
 
+    /// The RX half of the map.
+    pub(super) const fn flow(&self) -> &FlowRx {
+        &self.flow
+    }
+
+    /// The commit time T of the map.
+    pub(super) const fn activation(&self) -> u64 {
+        self.activation
+    }
+
     fn latency(&self) -> u64 {
         u64::from(self.flow.declared_latency)
     }
@@ -133,6 +144,18 @@ impl<'a> SelectedMap<'a> {
 pub(super) struct Presenting<'a> {
     map: &'a HeldMap,
     time: u64,
+}
+
+impl Presenting<'_> {
+    /// The flow sample time.
+    pub(super) const fn time(&self) -> u64 {
+        self.time
+    }
+
+    /// The RX half of the presenting map.
+    pub(super) const fn flow(&self) -> &FlowRx {
+        &self.map.flow
+    }
 }
 
 /// Consecutive samples of one active RX map entry in a presentation block.
@@ -379,6 +402,25 @@ impl RxFlow {
             .last()
             .filter(|_| self.end.is_none())
             .map(|map| &map.flow)
+    }
+
+    /// Returns the protected group and role of the map that applies to flow
+    /// sample `time` (03 AB-23).
+    pub(super) fn protect_at(&self, time: u64) -> Option<ProtectRef> {
+        self.maps.get(self.map_index(time)?)?.flow.protect
+    }
+
+    /// Returns true when a held map of the flow belongs to protected group
+    /// `id`.
+    pub(super) fn has_group(&self, id: GroupId) -> bool {
+        self.maps
+            .iter()
+            .any(|map| map.flow.protect.is_some_and(|p| p.group() == id))
+    }
+
+    /// Returns true when slot `time` has an accepted copy ([AB-09]).
+    pub(super) fn accepted(&self, time: u64) -> bool {
+        self.slots.is_accepted(time)
     }
 
     /// Adds a committed map, as [`Self::install`] does. Allocates room for
@@ -655,16 +697,23 @@ impl RxFlow {
 
     /// Borrows each flow frame once, then presents active entry ranges.
     /// The receiver has checked that every presentation time fits in u64.
-    pub(super) fn present_block<F>(&self, start: u64, count: usize, sink: &mut F)
+    /// `allow` says whether the map's half presents at a block offset: a
+    /// protected half presents only while its group plays its side (03
+    /// AB-26).
+    pub(super) fn present_block<F, A>(&self, start: u64, count: usize, allow: &A, sink: &mut F)
     where
         F: FnMut(&ChannelRef, usize, BlockSamples<'_>),
+        A: Fn(&FlowRx, usize) -> bool,
     {
         const MAX_BLOCK_FRAMES: usize = PacketTime::N24.samples() as usize;
         let mut maps = [None; MAX_BLOCK_FRAMES];
         let mut frames = [None; MAX_BLOCK_FRAMES];
         let mut filled = [&EMPTY_PREPARED_FRAME; MAX_BLOCK_FRAMES];
         for offset in 0..count {
-            if let Some(presenting) = self.presenting(start + offset as u64) {
+            if let Some(presenting) = self
+                .presenting(start + offset as u64)
+                .filter(|presenting| allow(&presenting.map.flow, offset))
+            {
                 maps[offset] = Some(presenting.map);
                 frames[offset] = self.ring.frame(presenting.time);
             }
@@ -1105,6 +1154,7 @@ mod tests {
                     flow.present_block(
                         start,
                         24,
+                        &|_: &FlowRx, _| true,
                         &mut |channel, offset, samples: BlockSamples<'_>| {
                             used_filled |= matches!(samples.frames, BlockFrames::Filled(_));
                             used_zero |= matches!(samples.frames, BlockFrames::Zero { .. });
@@ -1184,11 +1234,16 @@ mod tests {
             });
         }
         let mut block = vec![Vec::new(); 6];
-        flow.present_block(16, 6, &mut |sink, offset, samples: BlockSamples<'_>| {
-            for (index, sample) in samples.enumerate() {
-                block[offset + index].push((*sink, sample));
-            }
-        });
+        flow.present_block(
+            16,
+            6,
+            &|_: &FlowRx, _| true,
+            &mut |sink, offset, samples: BlockSamples<'_>| {
+                for (index, sample) in samples.enumerate() {
+                    block[offset + index].push((*sink, sample));
+                }
+            },
+        );
         assert_eq!(block, scalar);
         assert_eq!(block[0], [(sink(0), Sample::MIN), (sink(1), Sample::ZERO)]);
         assert_eq!(
