@@ -1095,6 +1095,7 @@ dependencies = [
  "tunnel-device",
  "tunnel-host",
  "tunnel-pipewire",
+ "tunnel-ptp",
  "tunnel-types",
  "uuid",
 ]

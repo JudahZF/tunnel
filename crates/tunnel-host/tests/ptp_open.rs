@@ -1,8 +1,9 @@
 //! The open PTP profile (`tunnel_ptp::Profile::Open`) on the PTP driver and
 //! the simulated network: a host-class follower with Tunnel's servo follows
-//! a plain IEEE 1588 master on domain 0. The master sends Announce every
-//! 2 s with no TLV and a two-step Sync at its Sync interval, and answers
-//! each `Delay_Req` with a multicast `Delay_Resp`.
+//! a plain IEEE 1588 master on domain 0. The scripted master sends Announce
+//! every 2 s with no TLV and a two-step Sync at its Sync interval, and
+//! answers each `Delay_Req` with a multicast `Delay_Resp`. An open master
+//! (`tunnel_ptp::OpenMaster`) on the driver does the same.
 
 mod common;
 
@@ -18,7 +19,7 @@ use tunnel_host::runtime::sim::Scheduler;
 use tunnel_host::runtime::{Runtime, WorkerSpec};
 use tunnel_ptp::{
     Announce, Body, ClockConfig, ClockDataSet, ClockQuality, Flags, Header, Message, MessageType,
-    PortIdentity, Profile,
+    OpenMaster, PortIdentity, Profile,
 };
 use tunnel_types::constants::{
     DSCP_PTP_DEFAULT, PTP_EVENT_PORT, PTP_GENERAL_PORT, PTP_MULTICAST_GROUP,
@@ -241,18 +242,29 @@ fn add_master(scheduler: &mut Scheduler, clock: HostClock, master: Master) -> Ho
     host
 }
 
-/// Adds device 2 and starts it as an open-profile follower on [`DOMAIN`].
-fn add_follower(scheduler: &mut Scheduler) -> Device {
-    let follower = Device::add(scheduler, 2, host_clock(77_000, -100_000), None);
-    follower.command(PtpCommand::Start {
+/// Adds device `n` and starts it as an open-profile clock on [`DOMAIN`]:
+/// a follower, or with `master` settings a clock that may be master.
+fn add_open(
+    scheduler: &mut Scheduler,
+    n: u8,
+    clock: HostClock,
+    master: Option<OpenMaster>,
+) -> Device {
+    let device = Device::add(scheduler, n, clock, None);
+    device.command(PtpCommand::Start {
         config: ClockConfig {
-            profile: Profile::Open,
+            profile: Profile::Open { master },
             domain: DOMAIN,
-            ..clock_config(2)
+            ..clock_config(n)
         },
         stored: stored(ClockRole::PRIORITY1_NOT_MASTER_CAPABLE),
     });
-    follower
+    device
+}
+
+/// Adds device 2 and starts it as an open-profile follower on [`DOMAIN`].
+fn add_follower(scheduler: &mut Scheduler) -> Device {
+    add_open(scheduler, 2, host_clock(77_000, -100_000), None)
 }
 
 fn status(scheduler: &mut Scheduler, device: &mut Device) -> PtpStatus {
@@ -384,4 +396,56 @@ fn open_follower_behind_a_boundary_clock_respects_its_delay_req_interval() {
             "gap {gap:?}"
         );
     }
+}
+
+/// An open master with the default settings (AES67 media profile
+/// intervals) and an open follower on the PTP driver, on a LAN with 30 µs
+/// of jitter. The master listens 6 s, sets its clock from the real-time
+/// clock and is master from then on with no further step: its mapping is
+/// a valid media timeline. The follower, 129 ppm off, locks within a
+/// minute and stays within the host-class bound of the master's clock for
+/// 5 minutes. Status of the master has no offset and no parent.
+#[test]
+fn open_master_and_follower_lock() {
+    let mut scheduler = Scheduler::new(5);
+    scheduler.net().set_default(JITTERY);
+    let mut master = add_open(
+        &mut scheduler,
+        1,
+        host_clock(5_999, 29_000),
+        Some(OpenMaster::default()),
+    );
+    let mut follower = add_follower(&mut scheduler);
+
+    let deadline = Instant::ZERO.saturating_add(Duration::from_mins(1));
+    let end = deadline.saturating_add(Duration::from_mins(5));
+    let mut state = ClockState::Listening;
+    let mut locked_at = None;
+    while scheduler.now() < end {
+        scheduler.run_for(Duration::from_millis(100));
+        for event in follower.events() {
+            if let PtpEvent::State(new) = event {
+                assert_ne!(state, ClockState::Locked, "{new:?}");
+                state = new;
+            }
+        }
+        if state == ClockState::Locked {
+            locked_at.get_or_insert(scheduler.now());
+            let offset = follower.ptp_nanos(&scheduler) - master.ptp_nanos(&scheduler);
+            assert!(offset.abs() < BOUND_NS, "offset {offset} ns");
+        }
+    }
+    let locked_at = locked_at.unwrap_or(Instant::MAX);
+    assert!(locked_at <= deadline, "locked at {locked_at:?}");
+
+    assert_eq!(master.events(), [PtpEvent::State(ClockState::Master)]);
+    let mapping = master.clock.mapping();
+    assert!(mapping.valid);
+    assert_eq!(mapping.steps, 1);
+    let master_status = status(&mut scheduler, &mut master);
+    assert_eq!(master_status.state, ClockState::Master);
+    assert_eq!(master_status.offset_ns, 0);
+    assert_eq!(master_status.grandmaster, None);
+    let follower_status = status(&mut scheduler, &mut follower);
+    assert_eq!(follower_status.grandmaster, Some(device_id(1)));
 }

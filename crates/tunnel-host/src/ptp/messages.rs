@@ -29,10 +29,12 @@ pub enum PtpCommand {
     /// at boot, row 1 after adoption (02 section 7.4). Replaces a machine
     /// that runs. The driver joins 224.0.1.129 on each path ([TIME-12]).
     ///
-    /// With `tunnel_ptp::Profile::Open` the machine is a slave-only
-    /// follower of an IEEE 1588 default-profile master (AES67), which needs
-    /// no adoption: send it at any time. It stores nothing, so `stored` only
-    /// seeds its slave-only role.
+    /// With `tunnel_ptp::Profile::Open` the machine is a clock of the IEEE
+    /// 1588 default profile (AES67), which needs no adoption: send it at
+    /// any time. It follows the best master, and with
+    /// `tunnel_ptp::OpenMaster` settings it is master while no better
+    /// master is on the network. It stores nothing and has no authority,
+    /// so `stored` only seeds the role that it reports.
     Start {
         /// The machine's configuration.
         config: ClockConfig,

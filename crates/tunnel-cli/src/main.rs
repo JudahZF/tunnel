@@ -4,6 +4,10 @@
 //! - `tunnel run` runs one host device on this host ([`tunnel_device::Device`])
 //!   and prints its state every second, with the cycle lateness of
 //!   [PROF-39] and the arrival margins of its RX flows.
+//! - `tunnel ptp-open` runs only a PTP clock of the open profile
+//!   (`tunnel_ptp::Profile::Open`), follower or master, and prints its
+//!   state and offset every second: an interoperability check with other
+//!   IEEE 1588 clocks.
 //! - Every other command is one client request ([`tunnel_device::Client`]):
 //!   `create-system` and `identify` need no system; the master requests take
 //!   the credentials of a device on this host from its state directory
@@ -14,6 +18,7 @@
 
 mod master;
 mod parse;
+mod ptp_open;
 mod report;
 mod run;
 #[cfg(all(feature = "pipewire", target_os = "linux"))]
@@ -37,6 +42,7 @@ use crate::parse::{
     parse_control_address, parse_device_id, parse_endpoint_id, parse_grant, parse_interface,
     parse_rate,
 };
+use crate::ptp_open::PtpOpenArgs;
 use crate::report::{Created, Done, Format, Identified};
 use crate::run::RunArgs;
 
@@ -55,6 +61,9 @@ struct Cli {
 enum Command {
     /// Run a host device until interrupted; print its state every second.
     Run(RunArgs),
+    /// Run an open-profile PTP clock (IEEE 1588 default profile, AES67)
+    /// until interrupted; print its state and offset every second.
+    PtpOpen(PtpOpenArgs),
     /// Create a system on the device of this host (`CreateSystem` over
     /// loopback, DISC-09, DISC-10).
     CreateSystem {
@@ -360,6 +369,7 @@ impl From<ClientError> for CliError {
 fn execute(command: Command, format: Format) -> Result<(), CliError> {
     match command {
         Command::Run(args) => run::run(&args, format)?,
+        Command::PtpOpen(args) => ptp_open::run(&args, format)?,
         Command::CreateSystem { port, rate, domain } => {
             let session = Session::without_system(None)?;
             let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);

@@ -84,11 +84,17 @@ pub(crate) fn nanos_of(duration: Duration) -> i128 {
     i128::try_from(duration.as_nanos()).unwrap_or(i128::MAX)
 }
 
+/// The shortest logMessageInterval that the crate uses: 2^-7 s, about 8 ms.
+pub(crate) const LOG_INTERVAL_MIN: i8 = -7;
+
+/// The longest logMessageInterval that the crate uses: 2^5 s = 32 s.
+pub(crate) const LOG_INTERVAL_MAX: i8 = 5;
+
 /// Returns 2^`log` seconds, the interval of a logMessageInterval, with
-/// `log` limited to −7 to 5 (about 8 ms to 32 s).
+/// `log` limited to [`LOG_INTERVAL_MIN`] to [`LOG_INTERVAL_MAX`].
 pub(crate) fn log_interval(log: i8) -> Duration {
     const SECOND: u64 = 1_000_000_000;
-    let log = log.clamp(-7, 5);
+    let log = log.clamp(LOG_INTERVAL_MIN, LOG_INTERVAL_MAX);
     let shift = log.unsigned_abs();
     Duration::from_nanos(if log < 0 {
         SECOND >> shift

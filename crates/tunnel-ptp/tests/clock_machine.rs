@@ -7,9 +7,10 @@
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 use tunnel_ptp::{
-    Announce, AnnounceError, Authority, ClockAction, ClockConfig, ClockMachine, Flags, Header,
-    Message, MessageType, Output, Profile, Received, StoredClock, TIME_SOURCE_INTERNAL_OSCILLATOR,
-    Target, Transmit, TunnelTlv, VerifiedAnnounce, seal_announce, verify_announce,
+    Announce, AnnounceError, Authority, Body, ClockAction, ClockConfig, ClockMachine, Flags,
+    Header, Message, MessageType, OpenMaster, Output, Profile, Received, StoredClock,
+    TIME_SOURCE_INTERNAL_OSCILLATOR, Target, Transmit, TunnelTlv, VerifiedAnnounce, seal_announce,
+    verify_announce,
 };
 use tunnel_types::{
     ClockRole, ClockState, ControlAddresses, DeviceId, Epoch, Instant, LatencyClass, Path,
@@ -1480,7 +1481,7 @@ fn foreign_and_forged_announces_are_ignored() {
 #[test]
 fn open_follower_ignores_other_domains_and_tlvs() {
     let open = |n, domain| ClockConfig {
-        profile: Profile::Open,
+        profile: Profile::Open { master: None },
         domain,
         ..config(n, false, false)
     };
@@ -1524,6 +1525,161 @@ fn open_follower_ignores_other_domains_and_tlvs() {
             )),
         }
     }
+}
+
+/// An open-profile host-class clock on domain 0 with the default master
+/// settings and `priority1`.
+fn open_master(n: u8, priority1: u8) -> ClockConfig {
+    ClockConfig {
+        profile: Profile::Open {
+            master: Some(OpenMaster {
+                priority1,
+                ..OpenMaster::default()
+            }),
+        },
+        domain: 0,
+        ..host_config(n, false)
+    }
+}
+
+/// Returns whether a node gave an output that the open profile never
+/// gives: a store, authority or a Tunnel G.
+fn has_tunnel_outputs(node: &Node) -> bool {
+    node.outputs_since(0).any(|(_, output)| {
+        matches!(
+            output,
+            Output::Store(_) | Output::Authority(_) | Output::Grandmaster(Some(_))
+        )
+    })
+}
+
+/// [`OpenMaster`], local best: two open masters claim after 3 Announce
+/// intervals (6 s). The worse one (priority1 251) follows the better one
+/// (250), which stays master and serves it and a slave-only follower: both
+/// lock. The master sends plain Announce messages (no TLV) with its own
+/// data set, two-step Sync and `Follow_Up` to the group, and a multicast
+/// `Delay_Resp` without unicastFlag, at the AES67 media profile intervals.
+/// There are no epochs, no authority and nothing to store.
+#[test]
+fn open_master_serves_while_its_data_set_is_best() {
+    let mut sim = Sim::new();
+    let best = sim.start(&open_master(2, 250), stored(255, 0), 0, 0);
+    let worse = sim.start(&open_master(3, 251), stored(255, 0), 30_000_000, 2_000_000);
+    let follower_config = ClockConfig {
+        profile: Profile::Open { master: None },
+        ..open_master(4, 255)
+    };
+    let follower = sim.start(&follower_config, stored(255, 0), -50_000_000, -3_000_000);
+    sim.run_until(6 * SECOND - MS);
+    for node in [best, worse, follower] {
+        assert_eq!(sim.nodes[node].machine.state(), ClockState::Listening);
+    }
+    sim.run_until(60 * SECOND);
+
+    let master = &sim.nodes[best];
+    assert_eq!(master.machine.state(), ClockState::Master);
+    assert_eq!(master.machine.master_epoch(), None);
+    assert!(master.steps_since(0).is_empty());
+    let announces: Vec<_> = master.sent(MessageType::Announce).collect();
+    // One each 2 s from 6 s.
+    assert!((26..=28).contains(&announces.len()), "{}", announces.len());
+    for (_, _, to, bytes) in announces {
+        assert_eq!(to, Target::Multicast);
+        assert_eq!(bytes.len(), tunnel_ptp::ANNOUNCE_LEN);
+        let message = Message::decode(bytes).unwrap();
+        assert_eq!(message.header.log_message_interval, 1);
+        let Body::Announce(announce) = message.body else {
+            panic!("not an Announce");
+        };
+        assert_eq!(announce.grandmaster, master.machine.own_data_set());
+        assert_eq!(announce.grandmaster.priority1, 250);
+        assert_eq!(announce.grandmaster.quality.clock_class, 248);
+    }
+    for message_type in [
+        MessageType::Sync,
+        MessageType::FollowUp,
+        MessageType::DelayResp,
+    ] {
+        let mut sent = master.sent(message_type).peekable();
+        assert!(sent.peek().is_some(), "{message_type:?}");
+        for (_, _, to, bytes) in sent {
+            assert_eq!(to, Target::Multicast);
+            let header = Message::decode(bytes).unwrap().header;
+            assert_eq!(header.log_message_interval, -3);
+            assert!(!header.flags.contains(Flags::UNICAST));
+            assert_eq!(
+                header.flags.contains(Flags::TWO_STEP),
+                message_type == MessageType::Sync
+            );
+        }
+    }
+    for node in [worse, follower] {
+        assert_eq!(sim.nodes[node].machine.state(), ClockState::Locked);
+        assert_eq!(
+            sim.nodes[node].machine.grandmaster_identity(),
+            Some(device_id(2))
+        );
+        assert!(sim.nodes[node].sent(MessageType::Announce).count() <= 2);
+        let largest = sim.max_offset_for(node, best, 4 * SECOND);
+        assert!(largest <= HOST_BOUND_A, "offset {largest} ns");
+    }
+    assert!(sim.nodes.iter().all(|node| !has_tunnel_outputs(node)));
+}
+
+/// [`OpenMaster`], handover: a lone open master (priority1 250) gives up
+/// the master role to a better one (priority1 100) when it qualifies (2
+/// Announce messages), and follows it. When the better master goes
+/// silent, the first master holds over when Sync stops. The better
+/// master's record ends 3 Announce intervals (6 s) after its last
+/// Announce, and the first master is master again at once, on its own
+/// time base: it does not step.
+#[test]
+fn open_master_hands_over_to_a_better_master_and_takes_back() {
+    let mut sim = Sim::new();
+    let first = sim.start(&open_master(3, 250), stored(255, 0), 20_000_000, 0);
+    sim.run_until(10 * SECOND);
+    assert_eq!(sim.nodes[first].machine.state(), ClockState::Master);
+
+    let better = sim.start(&open_master(2, 100), stored(255, 0), 0, 1_000_000);
+    sim.run_until(40 * SECOND);
+    assert_eq!(sim.nodes[better].machine.state(), ClockState::Master);
+    let states = sim.nodes[first].states_since(10 * SECOND);
+    let (followed_at, _) = states[0];
+    assert_eq!(states[0].1, ClockState::Acquiring);
+    // The better master claims at 16 s: its second Announce is at 18 s.
+    assert!(
+        (18 * SECOND..18 * SECOND + 10 * MS).contains(&followed_at),
+        "{followed_at}"
+    );
+    assert_eq!(sim.nodes[first].machine.state(), ClockState::Locked);
+    let worst = sim.max_offset_for(first, better, 2 * SECOND);
+    assert!(worst <= HOST_BOUND_A, "offset {worst} ns");
+
+    sim.nodes[better].silent = true;
+    let silent_at = sim.now;
+    let (last_announce, ..) = sim.nodes[better]
+        .sent(MessageType::Announce)
+        .last()
+        .unwrap();
+    let steps = sim.nodes[first].steps_since(0).len();
+    sim.run_for(10 * SECOND);
+    let first_node = &sim.nodes[first];
+    let back = first_node.states_since(silent_at);
+    let [(_, ClockState::Holdover), (master_at, ClockState::Master)] = back[..] else {
+        panic!("{back:?}");
+    };
+    let timeout = last_announce + PATH_DELAY + 6 * SECOND;
+    assert!(
+        (timeout..timeout + MS).contains(&master_at),
+        "master at {master_at}, timeout {timeout}"
+    );
+    assert_eq!(first_node.steps_since(0).len(), steps);
+    assert!(
+        first_node
+            .sent(MessageType::Announce)
+            .any(|(at, ..)| at == master_at)
+    );
+    assert!(sim.nodes.iter().all(|node| !has_tunnel_outputs(node)));
 }
 
 /// CT-AB-05, [AB-17] to [AB-20]: an A/B follower takes time from path A,
