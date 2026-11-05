@@ -18,7 +18,8 @@
 //! row 1 (adoption completes) and row 4 (power-on), and dropping the
 //! machine is row 3 (release: stop PTP, time is no longer valid). The open
 //! profile ([`Profile::Open`]) needs no adoption: its machine starts in row
-//! 4 and only ever follows.
+//! 4. It follows, or with [`OpenMaster`] settings it is master while its
+//! own data set is the best.
 
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
@@ -27,7 +28,7 @@ use core::time::Duration;
 
 use tunnel_types::constants::{
     ANNOUNCE_INTERVAL, PTP_EVENT_PORT, PTP_GENERAL_PORT, PTP_MULTICAST_GROUP, SYNC_DITHER,
-    SYNC_INTERVAL, T_LISTEN, T_SETTLE,
+    T_LISTEN, T_SETTLE,
 };
 use tunnel_types::{
     ClockRole, ClockState, ControlAddresses, DeviceId, Epoch, Grandmaster, Instant, LatencyClass,
@@ -35,12 +36,18 @@ use tunnel_types::{
 };
 
 use crate::bmca::{ForeignMaster, ForeignMasters, index};
-use crate::dataset::{ClockDataSet, TIME_SOURCE_INTERNAL_OSCILLATOR, accepts_priority1};
+use crate::dataset::{
+    CLOCK_ACCURACY_UNKNOWN, CLOCK_CLASS_MASTER_CAPABLE, ClockDataSet, ClockQuality,
+    OFFSET_SCALED_LOG_VARIANCE, TIME_SOURCE_INTERNAL_OSCILLATOR, accepts_priority1,
+};
 use crate::message::{
     Announce, Body, Correction, Flags, Header, Message, MessageType, PortIdentity, SDO_ID,
 };
 use crate::servo::{DelayFilter, FrequencyAdjust, PPT, Servo, Tuning};
-use crate::timing::{DELAY_REQ_INTERVAL_MIN, Intervals, LOCK_COUNT, log_interval, nanos_of};
+use crate::timing::{
+    ANNOUNCE_RECEIPT_TIMEOUT, DELAY_REQ_INTERVAL_MIN, Intervals, LOCK_COUNT, LOG_INTERVAL_MAX,
+    LOG_INTERVAL_MIN, log_interval, nanos_of,
+};
 use crate::tlv::{AnnounceContext, AnnounceError, TunnelTlv, VerifiedAnnounce, seal_announce};
 
 /// The most [`Output::ForeignAnnounce`] reports in one second. Announce
@@ -91,9 +98,10 @@ pub enum Profile {
         /// ([AB-16]).
         control: ControlAddresses,
     },
-    /// A slave-only follower of an IEEE 1588 default-profile master, such
-    /// as an AES67 media-profile grandmaster, on path A. It needs no system
-    /// key, so it runs without adoption.
+    /// A clock of the IEEE 1588 default profile, such as an AES67
+    /// media-profile clock, on path A. It needs no system key, so it runs
+    /// without adoption. Without `master` it is a slave-only follower.
+    /// With `master` it also takes part in the BMCA with its own data set.
     ///
     /// Every Announce of the domain counts in the BMCA, from the
     /// grandmaster or from a boundary clock, and its TLVs are ignored. The
@@ -106,19 +114,80 @@ pub enum Profile {
     /// `Delay_Req` ages and timeouts. Sample counts do not scale, so a
     /// master with long intervals locks later, and the lock needs
     /// [`OPEN_LOCK_COUNT`] good Syncs.
-    Open,
+    ///
+    /// A clock with `master` listens for announceReceiptTimeout (3) of its
+    /// Announce intervals. When no foreign master is better, it sets its
+    /// clock from the real-time clock (if the clock is not valid yet) and
+    /// goes to the master state at once: a grandmaster has no
+    /// qualification time. As master it sends plain Announce messages (no
+    /// TLV) and two-step Sync and `Follow_Up` to the multicast group, at
+    /// its own intervals, and answers each `Delay_Req` with a multicast
+    /// `Delay_Resp`. A better foreign master that qualifies (2 Announce
+    /// messages in 4 of its Announce intervals) makes it follow at once.
+    /// When the records of every better master end (3 of their Announce
+    /// intervals), it is master again, on its own time base.
+    Open {
+        /// The master settings, or `None` for a slave-only follower.
+        master: Option<OpenMaster>,
+    },
+}
+
+/// The master settings of an open-profile clock ([`Profile::Open`]).
+///
+/// The [`Default`] suits a PC with software timestamps on an AES67
+/// network: priority1 250 and clockClass 248, so any real grandmaster
+/// wins, and the default intervals of the AES67 media profile (AES67-2018
+/// Annex A): Announce every 2 s, Sync and `Delay_Req` every 125 ms. The
+/// announceReceiptTimeout is 3, the AES67 default, and is fixed.
+///
+/// Each logMessageInterval is limited to −7 to 5 (about 8 ms to 32 s).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OpenMaster {
+    /// priority1.
+    pub priority1: u8,
+    /// priority2.
+    pub priority2: u8,
+    /// clockClass, clockAccuracy and offsetScaledLogVariance.
+    pub quality: ClockQuality,
+    /// logAnnounceInterval.
+    pub log_announce_interval: i8,
+    /// logSyncInterval.
+    pub log_sync_interval: i8,
+    /// logMinDelayReqInterval, which each `Delay_Resp` carries.
+    pub log_min_delay_req_interval: i8,
+}
+
+impl Default for OpenMaster {
+    /// priority1 250, priority2 128, clockClass 248, clockAccuracy `0xFE`
+    /// (unknown), offsetScaledLogVariance `0xFFFF` (not computed),
+    /// logAnnounceInterval 1, logSyncInterval −3, logMinDelayReqInterval −3.
+    fn default() -> Self {
+        Self {
+            priority1: 250,
+            priority2: 128,
+            quality: ClockQuality {
+                clock_class: CLOCK_CLASS_MASTER_CAPABLE,
+                clock_accuracy: CLOCK_ACCURACY_UNKNOWN,
+                offset_scaled_log_variance: OFFSET_SCALED_LOG_VARIANCE,
+            },
+            log_announce_interval: 1,
+            log_sync_interval: -3,
+            log_min_delay_req_interval: -3,
+        }
+    }
 }
 
 impl Profile {
-    /// Returns whether the device may become master: only a master-capable
-    /// device of the Tunnel profile.
+    /// Returns whether the device may become master: a master-capable
+    /// device of the Tunnel profile, or an open-profile clock with master
+    /// settings.
     const fn master_capable(&self) -> bool {
         matches!(
             self,
             Self::Tunnel {
                 master_capable: true,
                 ..
-            }
+            } | Self::Open { master: Some(_) }
         )
     }
 
@@ -127,7 +196,7 @@ impl Profile {
     const fn first_intervals(&self) -> Intervals {
         match self {
             Self::Tunnel { .. } => Intervals::TUNNEL,
-            Self::Open => Intervals {
+            Self::Open { .. } => Intervals {
                 sync: OPEN_FIRST_SYNC_INTERVAL,
                 ..Intervals::TUNNEL
             },
@@ -138,7 +207,42 @@ impl Profile {
     const fn lock_count(&self) -> u8 {
         match self {
             Self::Tunnel { .. } => LOCK_COUNT,
-            Self::Open => OPEN_LOCK_COUNT,
+            Self::Open { .. } => OPEN_LOCK_COUNT,
+        }
+    }
+
+    /// Returns the logMessageInterval that the device sends in a message
+    /// type: the Tunnel profile's (02 section 4), or an open master's own.
+    fn log_message_interval(&self, message_type: MessageType) -> i8 {
+        let Self::Open {
+            master: Some(master),
+        } = self
+        else {
+            return message_type.log_message_interval();
+        };
+        let log = match message_type {
+            MessageType::Announce => master.log_announce_interval,
+            MessageType::Sync | MessageType::FollowUp => master.log_sync_interval,
+            MessageType::DelayResp => master.log_min_delay_req_interval,
+            MessageType::DelayReq => return message_type.log_message_interval(),
+        };
+        log.clamp(LOG_INTERVAL_MIN, LOG_INTERVAL_MAX)
+    }
+
+    /// Returns the interval of the master's Announce or Sync messages.
+    fn master_interval(&self, message_type: MessageType) -> Duration {
+        log_interval(self.log_message_interval(message_type))
+    }
+
+    /// Returns how long the device listens before it claims: `T_listen`
+    /// ([TIME-26]), or in the open profile announceReceiptTimeout of its
+    /// Announce intervals (clause 9.2.6.12).
+    fn listen_time(&self) -> Duration {
+        match self {
+            Self::Tunnel { .. } => T_LISTEN,
+            Self::Open { .. } => self
+                .master_interval(MessageType::Announce)
+                .saturating_mul(ANNOUNCE_RECEIPT_TIMEOUT),
         }
     }
 
@@ -437,7 +541,7 @@ impl Port {
 }
 
 /// The clock state machine of one adopted device (02 section 7), or of an
-/// open-profile follower ([`Profile::Open`]). It implements [TIME-25].
+/// open-profile clock ([`Profile::Open`]). It implements [TIME-25].
 #[derive(Clone, Debug)]
 pub struct ClockMachine {
     config: ClockConfig,
@@ -531,8 +635,9 @@ impl ClockMachine {
     /// Implements the boot rule of [TIME-19]: a stored priority1 of 1
     /// becomes 128, and a device that is not master-capable uses 255. A
     /// changed value is stored ([`Output::Store`]). Time is not valid until
-    /// the clock is set. The open profile stores nothing, so `stored` only
-    /// seeds its slave-only role.
+    /// the clock is set. The open profile stores nothing and takes its
+    /// data set from [`OpenMaster`], so `stored` only seeds the role that
+    /// [`stored`](Self::stored) reports.
     pub fn start(config: ClockConfig, stored: StoredClock, now: Instant) -> Self {
         let mut machine = Self::new(config, stored);
         let priority1 = match (
@@ -546,7 +651,7 @@ impl ClockMachine {
         if priority1 != stored.role.priority1 {
             machine.set_priority1(priority1);
         }
-        machine.listen_until = Some(now.saturating_add(T_LISTEN));
+        machine.listen_until = Some(now.saturating_add(machine.config.profile.listen_time()));
         machine
     }
 
@@ -558,14 +663,20 @@ impl ClockMachine {
     ///
     /// # Errors
     ///
-    /// [`NotMasterCapable`] when the device is not master-capable, which
-    /// includes every open-profile device.
+    /// [`NotMasterCapable`] when the device is not master-capable, or runs
+    /// the open profile, which has no system.
     pub fn create_system(
         config: ClockConfig,
         priority2: u8,
         now: Instant,
     ) -> Result<Self, NotMasterCapable> {
-        if !config.profile.master_capable() {
+        if !matches!(
+            config.profile,
+            Profile::Tunnel {
+                master_capable: true,
+                ..
+            }
+        ) {
             return Err(NotMasterCapable);
         }
         let epoch = Epoch(1);
@@ -637,7 +748,8 @@ impl ClockMachine {
         self.run_timers(now);
         if self.state_is_master() {
             if let Some(due) = self.announce_due.filter(|&due| now >= due) {
-                self.announce_due = Some(next_due(due, now, ANNOUNCE_INTERVAL));
+                let interval = self.config.profile.master_interval(MessageType::Announce);
+                self.announce_due = Some(next_due(due, now, interval));
                 self.send_announces(clock);
             }
             if let Some(due) = self.sync_due.filter(|&due| now >= due) {
@@ -645,7 +757,8 @@ impl ClockMachine {
                 // Sync. A follower that stamps Syncs at a NAPI poll then sees
                 // an independent deferral on each Sync, even when its poll
                 // grid holds its phase against the Sync grid for seconds.
-                let grid = next_due(self.sync_grid.unwrap_or(due), now, SYNC_INTERVAL);
+                let interval = self.config.profile.master_interval(MessageType::Sync);
+                let grid = next_due(self.sync_grid.unwrap_or(due), now, interval);
                 self.sync_grid = Some(grid);
                 self.sync_due = Some(grid.saturating_add(self.random_below(SYNC_DITHER)));
                 self.send_syncs(clock);
@@ -682,7 +795,9 @@ impl ClockMachine {
         self.report_grandmaster();
     }
 
-    /// Applies a committed clock role (05, change `[5, clock-role]`).
+    /// Applies a committed clock role (05, change `[5, clock-role]`). The
+    /// open profile has no clock role: its data set comes from
+    /// [`OpenMaster`].
     ///
     /// # Errors
     ///
@@ -713,7 +828,7 @@ impl ClockMachine {
     /// state with `e > E_m`, `E_m` becomes max(e, `E_s`) + 1 ([ROUTE-12]).
     pub fn note_device_epoch(&mut self, now: Instant, epoch: Epoch) {
         self.run_timers(now);
-        if self.state == ClockState::Master && epoch > self.master_epoch {
+        if self.master_epoch().is_some_and(|master| epoch > master) {
             self.raise_epoch(epoch);
         }
         self.report_grandmaster();
@@ -770,9 +885,11 @@ impl ClockMachine {
         self.stored
     }
 
-    /// Returns `E_m` in the master state.
+    /// Returns `E_m` in the master state of the Tunnel profile. `None` in
+    /// the open profile, which has no epochs.
     pub fn master_epoch(&self) -> Option<Epoch> {
-        (self.state == ClockState::Master).then_some(self.master_epoch)
+        (self.state == ClockState::Master && matches!(self.config.profile, Profile::Tunnel { .. }))
+            .then_some(self.master_epoch)
     }
 
     /// Returns the current grandmaster G of [ROUTE-09]: the parent while
@@ -813,15 +930,26 @@ impl ClockMachine {
         }
     }
 
-    /// Returns the own data set that the device announces and compares
-    /// ([TIME-16]).
+    /// Returns the own data set that the device announces and compares:
+    /// [TIME-16] in the Tunnel profile, the [`OpenMaster`] settings of an
+    /// open master, or slave-only for an open follower.
     pub const fn own_data_set(&self) -> ClockDataSet {
-        ClockDataSet::tunnel(
-            self.config.device_id,
-            self.config.latency_class,
-            self.config.profile.master_capable(),
-            self.stored.role,
-        )
+        match &self.config.profile {
+            Profile::Open {
+                master: Some(master),
+            } => ClockDataSet {
+                priority1: master.priority1,
+                quality: master.quality,
+                priority2: master.priority2,
+                identity: self.config.device_id,
+            },
+            profile => ClockDataSet::tunnel(
+                self.config.device_id,
+                self.config.latency_class,
+                profile.master_capable(),
+                self.stored.role,
+            ),
+        }
     }
 
     /// Returns the Status offset (`status` key 3) and starts a new Status
@@ -1050,17 +1178,20 @@ impl ClockMachine {
         if !self.state_is_master() {
             return;
         }
-        // TIME-09: answer each Delay_Req with a unicast Delay_Resp. Its
-        // correctionField carries the Delay_Req's (clause 11.3.2), and its
-        // unicastFlag is set (clause 13.3.2.8).
-        let mut response = Header::new(
-            MessageType::DelayResp,
-            self.config.domain,
-            self.port_identity(received.path),
-            header.sequence_id,
-        );
+        // TIME-09: answer each Delay_Req with a unicast Delay_Resp, with
+        // its unicastFlag set (clause 13.3.2.8). The open profile answers
+        // to the multicast group, as IEEE 1588 default-profile clocks
+        // expect. The correctionField carries the Delay_Req's (clause
+        // 11.3.2).
+        let mut response = self.header(MessageType::DelayResp, received.path, header.sequence_id);
         response.correction = header.correction;
-        response.flags = Flags::UNICAST;
+        let to = match self.config.profile {
+            Profile::Tunnel { .. } => {
+                response.flags = Flags::UNICAST;
+                Target::Unicast(received.source)
+            }
+            Profile::Open { .. } => Target::Multicast,
+        };
         let message = Message {
             header: response,
             body: Body::DelayResp {
@@ -1070,7 +1201,7 @@ impl ClockMachine {
         };
         self.push(Output::Transmit(Transmit {
             path: received.path,
-            to: Target::Unicast(received.source),
+            to,
             class: MessageClass::General,
             bytes: message.encode(),
             timestamp: None,
@@ -1165,7 +1296,7 @@ impl ClockMachine {
     /// intervals are fixed (02 section 4, [TIME-09]), and for 0x7F, which
     /// gives none (clause 13.3.2.14).
     fn parent_interval(&self, header: &Header) -> Option<Duration> {
-        (matches!(self.config.profile, Profile::Open) && header.log_message_interval != 0x7F)
+        (matches!(self.config.profile, Profile::Open { .. }) && header.log_message_interval != 0x7F)
             .then(|| log_interval(header.log_message_interval))
     }
 
@@ -1404,7 +1535,7 @@ impl ClockMachine {
     /// Rows 5, 8, 14, 16 and 17: select `identity` as parent.
     fn follow(&mut self, now: Instant, identity: DeviceId) {
         let from = self.state;
-        if from == ClockState::Master {
+        if self.master_epoch().is_some() {
             self.push(Output::Authority(Authority::Stop));
         }
         if matches!(from, ClockState::Listening | ClockState::Master)
@@ -1438,7 +1569,8 @@ impl ClockMachine {
         self.set_state(ClockState::Acquiring);
     }
 
-    /// Rows 6 and 13: claim the master role.
+    /// Rows 6 and 13: claim the master role. In the open profile the
+    /// device is master at once, with no epoch and no authority.
     fn claim(&mut self, now: Instant) {
         if !self.time_valid {
             self.push(Output::Clock(ClockAction::SetFromRealTimeClock));
@@ -1448,11 +1580,16 @@ impl ClockMachine {
         self.forget_parent();
         self.hold_frequency();
         self.listen_until = None;
-        self.settle_until = Some(now.saturating_add(T_SETTLE));
         self.announce_due = Some(now);
         self.sync_due = Some(now);
         self.sync_grid = None;
-        self.set_state(ClockState::Claiming);
+        match self.config.profile {
+            Profile::Tunnel { .. } => {
+                self.settle_until = Some(now.saturating_add(T_SETTLE));
+                self.set_state(ClockState::Claiming);
+            }
+            Profile::Open { .. } => self.set_state(ClockState::Master),
+        }
     }
 
     /// Row 15: take the master role with epoch `E_s` + 1. At `E_s` = 2^32 − 1
@@ -1491,7 +1628,7 @@ impl ClockMachine {
     /// or Sync. A better or newer master makes it follow (rows 16 and 17).
     fn listen(&mut self, now: Instant) {
         self.stop_master_duties();
-        self.listen_until = Some(now.saturating_add(T_LISTEN));
+        self.listen_until = Some(now.saturating_add(self.config.profile.listen_time()));
         if self.state == ClockState::Master {
             return;
         }
@@ -1583,7 +1720,8 @@ impl ClockMachine {
     // ------------------------------------------------------------ sending
 
     /// Sends Announce on every port that is up ([TIME-21], [TIME-27],
-    /// [TIME-28], [AB-17]).
+    /// [TIME-28], [AB-17]): with the Tunnel TLV, or in the open profile a
+    /// plain Announce with no TLV.
     fn send_announces(&mut self, clock: PtpTimestamp) {
         let established = self.state == ClockState::Master;
         let epoch = if established {
@@ -1608,30 +1746,29 @@ impl ClockMachine {
                 continue;
             }
             let sequence_id = next_sequence(&mut self.ports[index(path)].announce_sequence);
-            let mut header = Header::new(
-                MessageType::Announce,
-                self.config.domain,
-                self.port_identity(path),
-                sequence_id,
-            );
+            let mut header = self.header(MessageType::Announce, path, sequence_id);
             header.flags = flags;
-            // Only a master-capable device of the Tunnel profile is master.
-            let Profile::Tunnel {
-                system_id,
-                key,
-                control,
-                ..
-            } = &self.config.profile
-            else {
-                return;
+            let bytes = match &self.config.profile {
+                Profile::Tunnel {
+                    system_id,
+                    key,
+                    control,
+                    ..
+                } => {
+                    let tlv = TunnelTlv {
+                        system_id: *system_id,
+                        epoch,
+                        established,
+                        control: *control,
+                    };
+                    seal_announce(&header, &announce, &tlv, key).into_bytes()
+                }
+                Profile::Open { .. } => Message {
+                    header,
+                    body: Body::Announce(announce),
+                }
+                .encode(),
             };
-            let tlv = TunnelTlv {
-                system_id: *system_id,
-                epoch,
-                established,
-                control: *control,
-            };
-            let bytes = seal_announce(&header, &announce, &tlv, key).into_bytes();
             self.push(Output::Transmit(Transmit {
                 path,
                 to: Target::Multicast,
@@ -1649,12 +1786,10 @@ impl ClockMachine {
             if !self.port_up(path) {
                 continue;
             }
-            let source = self.port_identity(path);
             let port = &mut self.ports[index(path)];
             let sequence_id = next_sequence(&mut port.sync_sequence);
             port.follow_up = Some(sequence_id);
-            let mut header =
-                Header::new(MessageType::Sync, self.config.domain, source, sequence_id);
+            let mut header = self.header(MessageType::Sync, path, sequence_id);
             header.flags = Flags::TWO_STEP;
             let message = Message {
                 header,
@@ -1678,12 +1813,7 @@ impl ClockMachine {
 
     fn send_follow_up(&mut self, path: Path, sequence_id: u16, sent: PtpTimestamp) {
         let message = Message {
-            header: Header::new(
-                MessageType::FollowUp,
-                self.config.domain,
-                self.port_identity(path),
-                sequence_id,
-            ),
+            header: self.header(MessageType::FollowUp, path, sequence_id),
             body: Body::FollowUp {
                 precise_origin_timestamp: sent,
             },
@@ -1732,7 +1862,7 @@ impl ClockMachine {
                     header.flags = Flags::UNICAST;
                     Target::Unicast(master)
                 }
-                Profile::Open => Target::Multicast,
+                Profile::Open { .. } => Target::Multicast,
             };
             let message = Message {
                 header,
@@ -1774,6 +1904,19 @@ impl ClockMachine {
     }
 
     // ------------------------------------------------------------ helpers
+
+    /// Returns a header from the port on `path`, with the logMessageInterval
+    /// that the profile sends.
+    fn header(&self, message_type: MessageType, path: Path, sequence_id: u16) -> Header {
+        let mut header = Header::new(
+            message_type,
+            self.config.domain,
+            self.port_identity(path),
+            sequence_id,
+        );
+        header.log_message_interval = self.config.profile.log_message_interval(message_type);
+        header
+    }
 
     fn push(&mut self, output: Output) {
         self.outputs.push_back(output);

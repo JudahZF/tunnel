@@ -16,6 +16,7 @@ path = "src/main.rs"
 tunnel-core.workspace = true
 tunnel-types.workspace = true
 tunnel-host.workspace = true
+tunnel-ptp.workspace = true
 tunnel-device.workspace = true
 clap.workspace = true
 thiserror = { workspace = true, features = ["std"] }

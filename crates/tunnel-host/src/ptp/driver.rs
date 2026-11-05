@@ -71,7 +71,9 @@ pub struct PtpSetup {
 /// system's PTP TTL (`system-config` keys 3 and 6, [TIME-08]); unicast uses
 /// TTL 64 (the network layer's rule). The open profile
 /// (`tunnel_ptp::Profile::Open`) runs on the same sockets; its `Delay_Req`
-/// messages go to the group.
+/// and `Delay_Resp` messages go to the group. An open master sets the
+/// clock from the host's real-time clock as TAI and runs it free, so its
+/// [`PtpClockWriter`] mapping is a media timeline as a follower's is.
 pub struct PtpDriver {
     ports: Ports,
     paths: Vec<PathSockets>,
@@ -289,12 +291,12 @@ impl PtpDriver {
     }
 
     /// Emits `Authority::Stop` when the machine that is about to go is the
-    /// Tunnel master ([ROUTE-16]).
+    /// Tunnel master ([ROUTE-16]). An open master has no authority.
     fn end_authority(&self) {
         if self
             .machine
             .as_ref()
-            .is_some_and(|run| run.machine.state() == ClockState::Master)
+            .is_some_and(|run| run.machine.master_epoch().is_some())
         {
             self.emit(PtpEvent::Authority(Authority::Stop));
         }
