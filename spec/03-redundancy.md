@@ -1,12 +1,12 @@
 # 03 A/B redundancy
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Protected flows (section 9) added 5 November 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
 
 A/B redundancy sends each media packet over two independent networks, path A and path B. A receiver keeps the first valid copy that arrives in time. If one path fails, audio and DMX continue on the other with no gap. A/B applies to audio and DMX flows. Video flows are never A/B in v0 (section 8).
 
 A/B is part of the v0 specification and is optional to build. Each device declares whether it supports A/B. Path A always exists. A device without A/B support uses path A only.
 
-Section 9 (protected flows: a main flow and a backup flow from two senders) is **proposed, not in force**. It waits for acceptance of the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html).
+Section 9 defines protected flows: a main flow and a backup flow from two senders. It comes from the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html), accepted 5 November 2026. Protected flows are optional to build: a device declares protected receive and protected send ([09-device-profiles.md](09-device-profiles.md) section 2.3).
 
 Related documents:
 
@@ -115,9 +115,7 @@ If the master has only path A, A/B followers take time from path A only, and PTP
 
 **[AB-22]** A video flow is never an A/B flow in v0. The master MUST set `flow-tx` key 5 to false for every video flow, and MUST NOT give it a path B destination address or a `flow-rx` key 8. A device MUST reject a Stage that breaks this. A video receiver reports a path B count of 0 (AB-11). For a video flow, the path A count (`rx-more` key 0) counts the packets that pass steps 1 to 6 of [01-wire-format.md](01-wire-format.md) WIRE-37. Video redundancy over two paths (SMPTE ST 2022-7) is deferred.
 
-## 9. Protected flows (proposed)
-
-> **Proposed, not in force.** This section is part of the protected flows proposal ([plans/2026-11-05-tunnel-protected-flows-proposal.html](../plans/2026-11-05-tunnel-protected-flows-proposal.html)). It waits for acceptance. Every rule here is marked *Proposed*. A draft 0.1 implementation does not implement it.
+## 9. Protected flows
 
 A/B (sections 1 to 8) merges two copies of the packets of one sender. Protected flows join two senders. A receiver plays a main flow. At the first main slot that is missing at its play time, it cuts to a backup flow from the other sender, and it stays there. The use is redundant Lambda servers: two engines that render the same show. [05-authority-and-routing.md](05-authority-and-routing.md) section 8.8 says how the master builds protected flows and runs the switch command.
 
@@ -129,37 +127,37 @@ A/B (sections 1 to 8) merges two copies of the packets of one sender. Protected 
 - Each protected flow first merges its own path A and path B copies, as section 4 says. A protected flow can be A/B or not, independent of the other flow of its group.
 - A receiver keeps two values per group: its **side** (main or backup) and whether the group is **armed**. They are not in the committed table, so a switch is not a commit, and [05](05-authority-and-routing.md) ROUTE-04 does not apply to them.
 
-**[AB-23]** *Proposed.* These definitions apply to one group G on one receiver R. Every RX half of G on R has the same packet time N and declared latency L (05 ROUTE-88, ROUTE-52). So, for each media time t that is a multiple of N, the slots with timestamp t of these halves have one deadline ([02-timing.md](02-timing.md) TIME-43). They form the **group slot** t. Its **main slot** is valid when every main RX half of G on R has accepted a copy for its slot t (AB-09) by that deadline. Its **backup slot** is valid when every backup RX half of G on R has done so. A slot that is not valid is missing.
+**[AB-23]** These definitions apply to one group G on one receiver R. Every RX half of G on R has the same packet time N and declared latency L (05 ROUTE-88, ROUTE-52). So, for each media time t that is a multiple of N, the slots with timestamp t of these halves have one deadline ([02-timing.md](02-timing.md) TIME-43). They form the **group slot** t. Its **main slot** is valid when every main RX half of G on R has accepted a copy for its slot t (AB-09) by that deadline. Its **backup slot** is valid when every backup RX half of G on R has done so. A slot that is not valid is missing.
 
 ### 9.2 Capability
 
 [09-device-profiles.md](09-device-profiles.md) section 2.3 says when a device declares protected receive (capabilities key 12) and protected send (key 13).
 
-**[AB-24]** *Proposed.* A device that does not declare key 12 MUST reject a Stage that gives an RX half `flow-rx` key 10. A device that does not declare key 13 MUST reject a Stage that sets `flow-tx` key 7. The error is `CAPABILITY`. A device MUST also reject, with `CAPABILITY`, a protected half whose essence is not audio.
+**[AB-24]** A device that does not declare key 12 MUST reject a Stage that gives an RX half `flow-rx` key 10. A device that does not declare key 13 MUST reject a Stage that sets `flow-tx` key 7. The error is `CAPABILITY`. A device MUST also reject, with `CAPABILITY`, a protected half whose essence is not audio.
 
 A device of draft 0.1 ignores these unknown keys (README, Conventions). So only the master check (05 ROUTE-86, ROUTE-87) keeps protected flows away from devices that do not declare the capability.
 
 ### 9.3 Sender withhold
 
-**[AB-25]** *Proposed.* The app of a device that declares key 13 can mark media times as not rendered: on a host-class device, whole cycles ([09-device-profiles.md](09-device-profiles.md) PROF-38 step 4); on a hardware-class device, a range of samples. For each TX half with `flow-tx` key 7 = true, the device MUST NOT send a packet that holds a sample with a marked media time, on either path. It MUST still send the other packets of that flow, and every packet of its other TX halves. This is an exception to [02-timing.md](02-timing.md) TIME-37 and TIME-39. Receivers count a withheld slot as lost (TIME-47).
+**[AB-25]** The app of a device that declares key 13 can mark media times as not rendered: on a host-class device, whole cycles ([09-device-profiles.md](09-device-profiles.md) PROF-38 step 4); on a hardware-class device, a range of samples. For each TX half with `flow-tx` key 7 = true, the device MUST NOT send a packet that holds a sample with a marked media time, on either path. It MUST still send the other packets of that flow, and every packet of its other TX halves. This is an exception to [02-timing.md](02-timing.md) TIME-37 and TIME-39. Receivers count a withheld slot as lost (TIME-47).
 
 So an app that did not render a cycle (a missed deadline, a fault, no loaded show) makes the slot missing at every receiver, and receivers do not play valid silence from it.
 
 ### 9.4 Receiver: play, switch and stay
 
-**[AB-26]** *Proposed.* On side main, R MUST present each protected sink of G from its main RX half. On side backup, it MUST present it from its backup RX half. A missing sample on the side that R plays is zero (TIME-48). Sinks that are not protected do not change.
+**[AB-26]** On side main, R MUST present each protected sink of G from its main RX half. On side backup, it MUST present it from its backup RX half. A missing sample on the side that R plays is zero (TIME-48). Sinks that are not protected do not change.
 
-**[AB-27]** *Proposed.* While G is on side main and armed, R MUST check each group slot at its deadline. If the main slot is missing and the backup slot is valid, R MUST present the backup slot and every later group slot from the backup halves: G is now on side backup. R MUST then send ProtectReport for G to the master at once ([04-control-protocol.md](04-control-protocol.md) section 7). If the main slot and the backup slot are both missing, R MUST NOT switch: it presents zeros (TIME-48) and checks the next group slot.
+**[AB-27]** While G is on side main and armed, R MUST check each group slot at its deadline. If the main slot is missing and the backup slot is valid, R MUST present the backup slot and every later group slot from the backup halves: G is now on side backup. R MUST then send ProtectReport for G to the master at once ([04-control-protocol.md](04-control-protocol.md) section 7). If the main slot and the backup slot are both missing, R MUST NOT switch: it presents zeros (TIME-48) and checks the next group slot.
 
-**[AB-28]** *Proposed.* A cut is hard. Every protected sink of G on R changes side at the same media time: the first sample of one group slot. Sample t − 1 comes from the old side and sample t from the new side. R MUST NOT insert zeros, fade or cross-fade at a cut. So when the new side's slot is valid, a cut loses 0 samples. The two sides can carry different audio (for example, two engines whose reverb modulation is not in phase), so a cut can click.
+**[AB-28]** A cut is hard. Every protected sink of G on R changes side at the same media time: the first sample of one group slot. Sample t − 1 comes from the old side and sample t from the new side. R MUST NOT insert zeros, fade or cross-fade at a cut. So when the new side's slot is valid, a cut loses 0 samples. The two sides can carry different audio (for example, two engines whose reverb modulation is not in phase), so a cut can click.
 
-**[AB-29]** *Proposed.* On side backup, R MUST stay on the backup, also when the main is valid again. It MUST return to the main only on a ProtectSwitch with side main (AB-31), which the master sends on an operator command ([05](05-authority-and-routing.md) ROUTE-92).
+**[AB-29]** On side backup, R MUST stay on the backup, also when the main is valid again. It MUST return to the main only on a ProtectSwitch with side main (AB-31), which the master sends on an operator command ([05](05-authority-and-routing.md) ROUTE-92).
 
 ### 9.5 Arming
 
 Slots that are missing because of a transaction of the master (for example a change of the host cycle size of the main sender, which restarts its audio app) must never cause a switch.
 
-**[AB-30]** *Proposed.* R MUST disarm G at T of each commit that puts or removes a main RX half of G on R. This includes the commit that creates the first halves of G on R, and the put that the master makes when it raises the arm count (05 ROUTE-89). R MUST arm G again at the first of these two events:
+**[AB-30]** R MUST disarm G at T of each commit that puts or removes a main RX half of G on R. This includes the commit that creates the first halves of G on R, and the put that the master makes when it raises the arm count (05 ROUTE-89). R MUST arm G again at the first of these two events:
 
 1. R has presented a group slot at or after T whose main slot is valid.
 2. Media time reaches T + 1 s (T plus the system rate, in samples).
@@ -175,15 +173,15 @@ A disarm does not change the side. A group on side backup stays there (AB-29).
 
 ### 9.6 The switch command at a device
 
-**[AB-31]** *Proposed.* When R accepts a ProtectSwitch for G (05 ROUTE-90), it MUST reply Ack. If the side in the command differs from its side, R MUST cut to that side (AB-28) at the first group slot whose deadline is after it accepts the command. It does not check that the slot is valid. A command with side main also arms G. A command with side backup clears the split-mix alarm (AB-33). A command for a group that has no RX half on R gets Ack and has no effect.
+**[AB-31]** When R accepts a ProtectSwitch for G (05 ROUTE-90), it MUST reply Ack. If the side in the command differs from its side, R MUST cut to that side (AB-28) at the first group slot whose deadline is after it accepts the command. It does not check that the slot is valid. A command with side main also arms G. A command with side backup clears the split-mix alarm (AB-33). A command for a group that has no RX half on R gets Ack and has no effect.
 
-**[AB-32]** *Proposed.* When a device that sends a protected flow of G accepts a ProtectSwitch for G, it MUST reply Ack and give the group and the side to its app. It changes nothing in Tunnel. The app decides what to do, for example a backup engine that now accepts edits.
+**[AB-32]** When a device that sends a protected flow of G accepts a ProtectSwitch for G, it MUST reply Ack and give the group and the side to its app. It changes nothing in Tunnel. The app decides what to do, for example a backup engine that now accepts edits.
 
 ### 9.7 Split mix and status
 
-**[AB-33]** *Proposed.* When R cuts G to the backup by itself (AB-27, also after an arm at T + 1 s), it MUST start a 1 s timer. If the timer expires before R accepts a ProtectSwitch for G with side backup, R MUST raise the **split-mix** alarm for G. Other receivers of G can still play the main. R stays on side backup. It clears the alarm when it accepts a ProtectSwitch for G. It SHOULD show the alarm to the operator on the device.
+**[AB-33]** When R cuts G to the backup by itself (AB-27, also after an arm at T + 1 s), it MUST start a 1 s timer. If the timer expires before R accepts a ProtectSwitch for G with side backup, R MUST raise the **split-mix** alarm for G. Other receivers of G can still play the main. R stays on side backup. It clears the alarm when it accepts a ProtectSwitch for G. It SHOULD show the alarm to the operator on the device.
 
-**[AB-34]** *Proposed.* In each Status, R MUST report each group that has RX halves on it: the group ID, its side, whether it is armed, and the split-mix alarm (`status` key 7, `protect-state`). The side is the side that R plays, or the side that it must play from its next group slot after an accepted ProtectSwitch.
+**[AB-34]** In each Status, R MUST report each group that has RX halves on it: the group ID, its side, whether it is armed, and the split-mix alarm (`status` key 7, `protect-state`). The side is the side that R plays, or the side that it must play from its next group slot after an accepted ProtectSwitch.
 
 ### 9.8 Known limits (informative)
 

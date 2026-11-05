@@ -96,7 +96,7 @@ capabilities = {
                                      ; always supported, so the list contains audio.
   ? 9 => [a: u32, ? b: u32],         ; link rate per interface in Mbit/s; absent means 1000
                                      ; on each interface (05 §8.7, ROUTE-83)
-  ; PROPOSED, protected flows (not in force). Keys 10 and 11 are left free
+  ; Protected flows. Keys 10 and 11 are left free
   ; for the Phonon proposal (plans/2026-10-20-tunnel-phonon-change-proposal.html).
   ? 12 => true,                      ; protected receive (03 §9, 09 PROF-58). Omitted when false.
   ? 13 => true,                      ; protected send: sender withhold (03 AB-25, 09 PROF-59).
@@ -119,7 +119,7 @@ flow-tx = {
   4 => [+ destination],              ; one multicast group or 1..n unicast receivers
   5 => bool,                         ; send on path B as well (audio and DMX only)
   ? 6 => essence,                    ; absent means audio
-  ? 7 => true,                       ; PROPOSED (not in force): protected flow, so sender
+  ? 7 => true,                       ; protected flow, so sender
                                      ; withhold applies (03 AB-25). Omitted when false.
 }
 
@@ -135,7 +135,7 @@ flow-rx = {
   ? 7 => ipv4,                       ; multicast group to join on path A
   ? 8 => ipv4,                       ; multicast group to join on path B (A/B flows only)
   ? 9 => essence,                    ; absent means audio
-  ? 10 => protect-ref,               ; PROPOSED (not in force): the protected group and role
+  ? 10 => protect-ref,               ; the protected group and role
                                      ; of this half (03 §9, 05 ROUTE-88). Absent: not protected.
 }
 ; A unicast RX half does not say whether its flow is A/B. An A/B device
@@ -144,7 +144,7 @@ flow-rx = {
 rx-map = [position: uint .size 2, sink: channel-ref]
 
 ; ------------------------------------------------------------------ protected flows
-; PROPOSED, protected flows (not in force). 03 §9, 05 §8.8.
+; 03 §9, 05 §8.8.
 
 protect-group-id = 1..65535          ; chosen by the client that sets the groups (05 ROUTE-85)
 protect-role     = &( main: 0, backup: 1 )

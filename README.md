@@ -8,7 +8,7 @@ Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and 
 | --- | --- |
 | [Plan](plans/2026-10-02-tunnel-v0-protocol-plan.html) | Targets, the design review of 2 October 2026, phases |
 | [DMX, video and 256×256 plan](plans/2026-10-19-tunnel-v0-dmx-video-256.html) | Decisions of 19 October 2026: DMX and video under the Tunnel control plane, per-system queues, link admission, 256×256 mode. Research in [docs/research](docs/research/) |
-| [Protected flows proposal](plans/2026-11-05-tunnel-protected-flows-proposal.html) | **Proposed: waiting for acceptance.** Main and backup flows from two senders for redundant Lambda servers. Its draft rules are in the spec, marked proposed |
+| [Protected flows](plans/2026-11-05-tunnel-protected-flows-proposal.html) | **Accepted 5 November 2026** (as drafted). Main and backup flows from two senders for redundant Lambda servers. Its rules are in the spec (03 section 9, 05 section 8.8) |
 | [Specification](spec/README.md) | Normative v0 spec: wire format, timing, A/B, control, routing, discovery, product channel, network, device profiles, conformance, CDDL, test vectors |
 | [Architecture](docs/architecture.md) | Design of the Rust library and host runtime |
 

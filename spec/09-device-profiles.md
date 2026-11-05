@@ -1,6 +1,6 @@
 # 09 Device profiles
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026.
+Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Protected flows (keys 12 and 13, section 2.3) added 5 November 2026.
 
 This document defines the two latency classes, the capability declaration, the rules for DMX and video devices, persistence, the host OS requirements and the named device profiles. Terms, conventions, identifiers and constants are in [README.md](README.md). The `capabilities` type is in [cddl/common.cddl](cddl/common.cddl).
 
@@ -76,10 +76,10 @@ A device sends its capabilities when it registers with the master (04-control-pr
 | 7 | maximum unicast destinations per TX flow | At least 1. | The master never gives a TX flow more unicast destinations. |
 | 8 | essences | Contains audio. Contains dmx only if the device meets section 2.1, and video only if it meets section 2.2. Absent means [audio]. | A route needs its essence in key 8 of the host devices of both endpoints, else `CAPABILITY` (05). |
 | 9 | link rate per interface, Mbit/s | [PROF-52]. Absent means 1000 on each interface. | Link admission: the on-wire load of each interface stays at or below 90 % of this rate, else `LIMIT` (05 §8.7). |
-| 12 (proposed) | protected receive | [PROF-58]. Absent means false. | The master builds protected flows only to a receiver that declares it (05 ROUTE-86, ROUTE-87). |
-| 13 (proposed) | protected send | [PROF-59]. Absent means false. | The master accepts a protected group only when both senders declare it (05 ROUTE-86). |
+| 12 | protected receive | [PROF-58]. Absent means false. | The master builds protected flows only to a receiver that declares it (05 ROUTE-86, ROUTE-87). |
+| 13 | protected send | [PROF-59]. Absent means false. | The master accepts a protected group only when both senders declare it (05 ROUTE-86). |
 
-> **Proposed amendment (protected flows, not in force).** Rows 12 and 13 above are proposed. Keys 10 and 11 stay free for the Phonon proposal ([plans/2026-10-20-tunnel-phonon-change-proposal.html](../plans/2026-10-20-tunnel-phonon-change-proposal.html)).
+Keys 10 and 11 stay free for the Phonon proposal ([plans/2026-10-20-tunnel-phonon-change-proposal.html](../plans/2026-10-20-tunnel-phonon-change-proposal.html)).
 
 **[PROF-17]** A device MUST NOT change its capabilities while it is registered. A new value takes effect when the device registers again after a restart.
 
@@ -111,13 +111,13 @@ The buffer holds about *L*<sub>v</sub> of the stream plus one frame. For example
 
 **[PROF-57]** Each video endpoint MUST declare one `video-format` per stream (`endpoint-decl` key 6). A video sender MUST send each stream in its declared format, at or below its key 4 rate, counted with the bytes that 08 §6.1 counts on the wire (preamble, SFD and inter-frame gap included). A video receiver MUST accept a stream in the declared format of each of its sink streams. Tunnel never converts a format: a route needs equal formats at both ends (05).
 
-### 2.3 Protected flows (proposed)
+### 2.3 Protected flows
 
-> **Proposed, not in force.** Part of the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html). [03-redundancy.md](03-redundancy.md) section 9 has the device rules.
+From the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html), accepted 5 November 2026. [03-redundancy.md](03-redundancy.md) section 9 has the device rules.
 
-**[PROF-58]** *Proposed.* A device MUST declare protected receive (key 12) only if it meets every receiver rule of 03 section 9 (AB-23, AB-24, AB-26 to AB-31, AB-33, AB-34) for every protected RX half that it accepts, up to its declared RX flow limit (key 5). Each main and each backup RX half counts as one RX flow. The receiver holds both halves of a group in buffers of L + 2 × N samples per channel, as [TIME-45] says for each half.
+**[PROF-58]** A device MUST declare protected receive (key 12) only if it meets every receiver rule of 03 section 9 (AB-23, AB-24, AB-26 to AB-31, AB-33, AB-34) for every protected RX half that it accepts, up to its declared RX flow limit (key 5). Each main and each backup RX half counts as one RX flow. The receiver holds both halves of a group in buffers of L + 2 × N samples per channel, as [TIME-45] says for each half.
 
-**[PROF-59]** *Proposed.* A device MUST declare protected send (key 13) only if it meets the sender rules of 03 section 9 (AB-24, AB-25, AB-32). Its app API MUST let the app mark media times as not rendered (AB-25): on a host-class device, the app marks the cycle that it is given in [PROF-38] step 4. The mark MUST NOT need a lock, an allocation or a system call ([PROF-36]). A protected sender MUST NOT be master-capable (key 1 false), because the master refuses a protected group with a master-capable sender (05 ROUTE-86).
+**[PROF-59]** A device MUST declare protected send (key 13) only if it meets the sender rules of 03 section 9 (AB-24, AB-25, AB-32). Its app API MUST let the app mark media times as not rendered (AB-25): on a host-class device, the app marks the cycle that it is given in [PROF-38] step 4. The mark MUST NOT need a lock, an allocation or a system call ([PROF-36]). A protected sender MUST NOT be master-capable (key 1 false), because the master refuses a protected group with a master-capable sender (05 ROUTE-86).
 
 ## 3. Persistence
 
@@ -127,9 +127,7 @@ The buffer holds about *L*<sub>v</sub> of the stream plus one frame. For example
 
 **[PROF-20]** A device MUST write every stored item atomically: after a power loss during a write, the device MUST restore either the old value or the new value of each item, never a mix. For example, a hardware device keeps two copies, each with a sequence number and a CRC-32. A host writes a new file, flushes it, renames it over the old file and flushes the directory.
 
-**[PROF-21]** A device MUST NOT store staged transactions, the control response cache, product lane state, the location cache or telemetry.
-
-> **Proposed amendment (protected flows, not in force).** A device MUST also not store the side, the arm state or the split-mix alarm of a protected group ([03](03-redundancy.md) AB-30).
+**[PROF-21]** A device MUST NOT store staged transactions, the control response cache, product lane state, the location cache or telemetry. It MUST also not store the side, the arm state or the split-mix alarm of a protected group ([03](03-redundancy.md) AB-30).
 
 ### 3.2 When a device writes
 
@@ -213,13 +211,11 @@ The network thread drives the audio cycle. The cycle size *B* is the smallest pa
 **[PROF-38]** For each cycle, the network thread MUST take these steps in order:
 
 1. Wait until PTP time reaches *c* / rate.
-2. Read every queued media datagram without blocking. Put each packet in the receive ring of its flow by timestamp. Apply the drop rules (01 §7.2, [WIRE-28]) and record each arrival margin. The deadline is the start of the cycle that hands off the packet's first sample ([PROF-15]).
-3. Give the app, for each sink channel, the samples with presentation times *c* to *c* + *B* − 1. The sample with presentation time *p* comes from flow sample *p* − *L*. A missing sample is zero (02 §9.4, [TIME-48]).
-4. Take from the app, for each source channel, *B* samples. They have media timestamps *c* to *c* + *B* − 1.
-5. For each TX flow, build and send each packet whose samples are now complete. Send the audio packets before the DMX packets where the platform allows it ([NET-27] (08 §4.1) makes this a SHOULD for hosts).
+2. Read every queued media datagram without blocking. Put each packet in the receive ring of its flow by timestamp. Apply the drop rules (01 §7.2, [WIRE-28]) and record each arrival margin. The deadline is the start of the cycle that hands off the packet's first sample ([PROF-15]). The deadline of a protected group slot is the same cycle start, so the receiver decides the group slots of step 3 there ([03](03-redundancy.md) AB-27).
+3. Give the app, for each sink channel, the samples with presentation times *c* to *c* + *B* − 1. The sample with presentation time *p* comes from flow sample *p* − *L*. A missing sample is zero (02 §9.4, [TIME-48]). A protected sink takes its samples from the side that its group plays (03 AB-26).
+4. Take from the app, for each source channel, *B* samples. They have media timestamps *c* to *c* + *B* − 1. The app MAY mark the cycle as not rendered (03 AB-25, [PROF-59]).
+5. For each TX flow, build and send each packet whose samples are now complete. Send no packet of a protected TX half that holds a sample of a marked cycle. Send the audio packets before the DMX packets where the platform allows it ([NET-27] (08 §4.1) makes this a SHOULD for hosts).
 6. Record the cycle lateness: the actual start time minus *c* / rate.
-
-> **Proposed amendment (protected flows, not in force).** Step 2: the deadline of a protected group slot is the same cycle start, so the receiver decides the group slots of step 3 there ([03](03-redundancy.md) AB-27). Step 3: a protected sink takes its samples from the side that its group plays (AB-26). Step 4: the app MAY mark the cycle as not rendered (AB-25, [PROF-59]). Step 5: the device sends no packet of a protected TX half that holds a sample of a marked cycle.
 
 DMX flows use the same steps. In step 3 the app gets, for each DMX sink universe, the data of each tick *t* with *t* + *L* in *c* to *c* + *B* − 1, or holds the last data ([PROF-54]). In step 4 it gives, for each DMX source universe, the state at each tick start in *c* to *c* + *B* − 1. The DMX tick is a multiple of 24 samples, so each tick start is a cycle start.
 
@@ -289,7 +285,7 @@ The host library is the Rust library on Tunnel core with UDP sockets, the softwa
 | Maximum TX flows | 64 |
 | Maximum RX flows | 64 |
 | A/B | false until 03-redundancy.md is built in the host library |
-| Protected receive and send (proposed) | false (keys 12 and 13 absent) until 03 section 9 is built in the host library. An app that sends protected flows sets master-capable false ([PROF-59]). |
+| Protected receive and send | false (keys 12 and 13 absent) until 03 section 9 is built in the host library. An app that sends protected flows sets master-capable false ([PROF-59]). |
 | Maximum unicast destinations per TX flow | 8 |
 | Essences | audio, dmx. It does not send or receive video in v0. |
 | Link rate | The nominal rate of each interface ([PROF-52]) |

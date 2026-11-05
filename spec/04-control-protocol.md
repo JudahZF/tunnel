@@ -223,10 +223,10 @@ Auth column: **P** pre-adoption (null system, no tag), **T** tagged, **M** maste
 | 69 | CommitAck | response | device → master | T | | | | 05 |
 | 70 | Cancel | request | master → device | M | Ack, Error | short | yes | 05 |
 | 71 | ReadTable | request | master → device | M | Chunk, Error | short | no | 05 |
-| 73 | ProtectReport (proposed) | request | device → master | R | Ack, Error | short | yes | 03, 05 |
-| 74 | ProtectSwitch (proposed) | request | master → device | M | Ack, Error | short | yes | 03, 05 |
-| 92 | ProtectSelect (proposed) | request | client → master | R | Ack, Error | short | yes | 05 |
-| 93 | SetProtection (proposed) | request | client → master | R | TxnReply, Error | long | yes | 05 |
+| 73 | ProtectReport | request | device → master | R | Ack, Error | short | yes | 03, 05 |
+| 74 | ProtectSwitch | request | master → device | M | Ack, Error | short | yes | 03, 05 |
+| 92 | ProtectSelect | request | client → master | R | Ack, Error | short | yes | 05 |
+| 93 | SetProtection | request | client → master | R | TxnReply, Error | long | yes | 05 |
 | 95 | SetRoutePolicy | request | client → master | R | TxnReply, Error | long | yes | 05 |
 | 96 | RouteRequest | request | client → master | R | TxnReply, Error | long | yes | 05 |
 | 97 | TxnReply | response | master → client | T | | | | 05 |
@@ -238,9 +238,7 @@ Auth column: **P** pre-adoption (null system, no tag), **T** tagged, **M** maste
 | 103 | ResolveReply | response | master → requester | T | | | | 05 |
 | 104 | RunPreflight | request | client → master | R | Ack, Error | short | yes | 05, 08 |
 
-Types 4 to 15, 29 to 63, 72 to 94 and 105 to 65535 are reserved. SetRoutePolicy takes type 95, below the other client requests, because a v0 test vector uses type 105 as an unknown type.
-
-> **Proposed amendment (protected flows, not in force).** Types 73, 74, 92 and 93 are assigned as the four rows marked "proposed" above. The reserved types become 4 to 15, 29 to 63, 72, 75 to 91, 94 and 105 to 65535. Types 72 and 94 stay reserved, because the registry unit tests of `tunnel-control` use them as reserved types.
+Types 4 to 15, 29 to 63, 72, 75 to 91, 94 and 105 to 65535 are reserved. SetRoutePolicy takes type 95, below the other client requests, because a v0 test vector uses type 105 as an unknown type. The protected-flow messages take types 73, 74, 92 and 93. Types 72 and 94 stay reserved, because the registry unit tests of `tunnel-control` use them as reserved types.
 
 **[CTL-36]** A receiver MUST reply `UNKNOWN_TYPE` to a request with a reserved or unknown type that passes steps 1 to 8 of section 4.
 
@@ -361,9 +359,7 @@ Each entry gives the body rule in [cddl/control.cddl](cddl/control.cddl) and the
 | ResolveReply | `resolve-reply` | Active host device ID and product channel addresses. |
 | RunPreflight | `run-preflight` | Start a network preflight run ([08-network.md](08-network.md) section 10). |
 
-### 10.4 Protected flows (proposed) ([03](03-redundancy.md) section 9, [05](05-authority-and-routing.md) section 8.8)
-
-> **Proposed, not in force.** Part of the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html).
+### 10.4 Protected flows ([03](03-redundancy.md) section 9, [05](05-authority-and-routing.md) section 8.8)
 
 | Message | Body | Purpose |
 | --- | --- | --- |
@@ -372,7 +368,7 @@ Each entry gives the body rule in [cddl/control.cddl](cddl/control.cddl) and the
 | ProtectSelect | `protect-select` | An operator command: return a group to the main, or switch it to the backup. |
 | SetProtection | `set-protection` | Replace the protected groups, as one transaction. |
 
-**[CTL-49]** *Proposed.* ProtectSwitch is a master command (CTL-29), but it is not part of a transaction. A device MUST process it in every state of [05](05-authority-and-routing.md) ROUTE-51, also in COMMIT_WAIT. It MUST NOT reply `BUSY` to it because a transaction is in progress.
+**[CTL-49]** ProtectSwitch is a master command (CTL-29), but it is not part of a transaction. A device MUST process it in every state of [05](05-authority-and-routing.md) ROUTE-51, also in COMMIT_WAIT. It MUST NOT reply `BUSY` to it because a transaction is in progress.
 
 ## 11. Constants
 

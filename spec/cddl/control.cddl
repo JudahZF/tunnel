@@ -45,10 +45,10 @@ message = (
   ( 69,  commit-ack ) //
   ( 70,  cancel ) //
   ( 71,  read-table ) //
-  ( 73,  protect-report ) //         ; PROPOSED (not in force), 05 ROUTE-90
-  ( 74,  protect-switch ) //         ; PROPOSED (not in force), 05 ROUTE-90
-  ( 92,  protect-select ) //         ; PROPOSED (not in force), 05 ROUTE-92
-  ( 93,  set-protection ) //         ; PROPOSED (not in force), 05 ROUTE-86
+  ( 73,  protect-report ) //         ; 05 ROUTE-90
+  ( 74,  protect-switch ) //         ; 05 ROUTE-90
+  ( 92,  protect-select ) //         ; 05 ROUTE-92
+  ( 93,  set-protection ) //         ; 05 ROUTE-86
   ( 95,  set-route-policy ) //
   ( 96,  route-request ) //
   ( 97,  txn-reply ) //
@@ -177,12 +177,12 @@ status = {
   4 => [* rx-stats],
   5 => [a: bool, ? b: bool],         ; link up, per path (AB-15)
   ? 6 => device-counters,            ; WIRE-29, AB-11
-  ? 7 => [+ protect-state],          ; PROPOSED (not in force): each protected group that has
+  ? 7 => [+ protect-state],          ; each protected group that has
                                      ; RX halves on this device, ascending group (03 AB-34).
                                      ; Omitted when there is none.
 }
 
-; PROPOSED (not in force). The state of one protected group on a receiver (03 AB-34).
+; The state of one protected group on a receiver (03 AB-34).
 protect-state = [
   group: protect-group-id,
   side:  protect-role,               ; the side it plays, or must play from its next slot
@@ -240,7 +240,7 @@ change =
   / [5, clock-role]                  ; set PTP priorities
   / [6, system-config]               ; replace system configuration
   / [7, route-policy / null]         ; replace the route policy; null: no route policy
-  / [8, [* protect-group]]           ; PROPOSED (not in force): replace the protected groups;
+  / [8, [* protect-group]]           ; replace the protected groups;
                                      ; [] means none (05 ROUTE-85)
 
 clock-role = [priority1: u8, priority2: u8]
@@ -273,7 +273,7 @@ device-table = {
   5 => system-config,
   ? 6 => route-policy,                ; absent: no route policy. Senders omit the key when
                                      ; there is no policy (05 ROUTE-81).
-  ? 7 => [+ protect-group],          ; PROPOSED (not in force): the protected groups. Absent:
+  ? 7 => [+ protect-group],          ; the protected groups. Absent:
                                      ; none. Senders omit the key when there is none (05 ROUTE-85).
 }
 
@@ -352,7 +352,6 @@ policy-rule = {
 }
 
 ; ------------------------------------------------ protected flows (03 §9, 05 §8.8)
-; PROPOSED, protected flows (not in force).
 
 ; One protected group: every route from the main endpoint is a protected sink,
 ; with an implied backup route from the same channel of the backup endpoint
@@ -392,7 +391,7 @@ query = {
 }
 query-kind = &( system: 0, devices: 1, endpoints: 2, routes: 3, flows: 4, telemetry: 5, preflight: 6,
                 route-policy: 7,
-                protection: 8 )              ; PROPOSED (not in force)
+                protection: 8 )
 
 ; Encoded values returned by Query, per kind.
 query-result-system    = system-record
@@ -403,9 +402,9 @@ query-result-flows     = [* flow-record]
 query-result-telemetry = [* telemetry-record]
 query-result-preflight = preflight-record
 query-result-route-policy = route-policy / null ; null: no route policy
-query-result-protection = [* protect-record]    ; PROPOSED (not in force), ascending group
+query-result-protection = [* protect-record]    ; ascending group
 
-; PROPOSED (not in force). One protected group and the side that the master holds for it.
+; One protected group and the side that the master holds for it.
 protect-record = {
   0 => protect-group,
   1 => protect-role,                 ; master's side (05 ROUTE-91)

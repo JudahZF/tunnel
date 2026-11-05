@@ -410,9 +410,7 @@ Notes:
 
 **[TIME-36]** When a device steps its clock, it MUST discard its buffered RX samples, present zeros until packets of the new timeline arrive, and restart each TX flow at the next packet boundary of the new timeline. Receivers of its flows see a jump in media timestamps and count the gap as lost. The stepping device itself MUST NOT count the slots of its own step as lost: for each RX flow, it restarts lost counting (TIME-47) at the next accepted packet. It keeps its cumulative counters.
 
-**[TIME-37]** A device MUST NOT send media, and MUST present zeros, while time_valid is false. While time_valid is true, it sends and presents media in every state except off.
-
-> **Proposed amendment (protected flows, not in force).** Exception: while time_valid is true, a sender sends no packet of a protected TX half that holds a sample that its app marked as not rendered ([03-redundancy.md](03-redundancy.md) AB-25).
+**[TIME-37]** A device MUST NOT send media, and MUST present zeros, while time_valid is false. While time_valid is true, it sends and presents media in every state except off. Exception: while time_valid is true, a sender sends no packet of a protected TX half that holds a sample that its app marked as not rendered ([03-redundancy.md](03-redundancy.md) AB-25).
 
 ## 9. Media timing
 
@@ -422,9 +420,7 @@ Sections 9.1 to 9.4 define the media timing of audio flows. They apply to DMX fl
 
 **[TIME-38]** The media time of a sample is the media time at which the sender's PTP-locked sample clock hands that sample to the network engine (the send handoff). Exception: a host-class sender hands off one block of B samples at the start of each cycle c ([09-device-profiles.md](09-device-profiles.md) section 4.6, PROF-38 step 4); their media times are c to c + B − 1. Consecutive samples of a source channel have consecutive media times. The media timestamp of a packet is the media time of its first sample.
 
-**[TIME-39]** A sender MUST send the packet that holds samples t to t + N − 1 as soon as sample t + N − 1 has reached its handoff. A hardware-class sender MUST NOT add more delay than its fixed processing time. A host-class sender SHOULD send the packet with as little delay as its scheduler allows. For a host-class sender, sample t + N − 1 reaches its handoff at the start of the cycle that holds it, so the packet MAY leave before instant(t + N − 1).
-
-> **Proposed amendment (protected flows, not in force).** This rule does not apply to a withheld packet of a protected flow ([03-redundancy.md](03-redundancy.md) AB-25).
+**[TIME-39]** A sender MUST send the packet that holds samples t to t + N − 1 as soon as sample t + N − 1 has reached its handoff. A hardware-class sender MUST NOT add more delay than its fixed processing time. A host-class sender SHOULD send the packet with as little delay as its scheduler allows. For a host-class sender, sample t + N − 1 reaches its handoff at the start of the cycle that holds it, so the packet MAY leave before instant(t + N − 1). This rule does not apply to a withheld packet of a protected flow ([03-redundancy.md](03-redundancy.md) AB-25).
 
 A host library assigns media times from its own PTP-locked sample counter. If an application delivers audio late, the timestamps do not move: the packet leaves late, and the receiver can count it late.
 
