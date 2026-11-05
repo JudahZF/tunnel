@@ -1,6 +1,6 @@
 # 05 Authority and routing
 
-This document defines the master role, the epoch, election, handover, master loss, rebuild, flow building for every essence (audio, DMX and video), the route policy, link admission, the staged commit, endpoint relocation, persistence, Status telemetry and client requests. Message layouts are in [04-control-protocol.md](04-control-protocol.md) and [cddl/control.cddl](cddl/control.cddl). PTP details (BMCA, Announce, the Tunnel TLV, listen before claim, lock, and the clock state machine that decides when a device takes the master role) are in [02-timing.md](02-timing.md). Terms are as defined in [README.md](README.md).
+This document defines the master role, the epoch, election, handover, master loss, rebuild, flow building for every essence (audio, DMX and video), the route policy, link admission, protected groups (section 8.8, **proposed, not in force**), the staged commit, endpoint relocation, persistence, Status telemetry and client requests. Message layouts are in [04-control-protocol.md](04-control-protocol.md) and [cddl/control.cddl](cddl/control.cddl). PTP details (BMCA, Announce, the Tunnel TLV, listen before claim, lock, and the clock state machine that decides when a device takes the master role) are in [02-timing.md](02-timing.md). Terms are as defined in [README.md](README.md).
 
 ## 1. Roles
 
@@ -16,6 +16,8 @@ This document defines the master role, the epoch, election, handover, master los
 **[ROUTE-02]** Only a device whose capabilities declare master-capable (`capabilities` key 1) MAY become master or backup master.
 
 **[ROUTE-03]** The master MUST process client requests that change state (RouteRequest, SetActive, SetRoles, SetSystemConfig, SetRoutePolicy, AdoptRequest, ReleaseRequest, RunPreflight) one at a time, in arrival order. It MUST queue at least 16 such requests. When the queue is full, it MUST reply `BUSY`.
+
+> **Proposed amendment (protected flows, not in force).** SetProtection is a request that changes state, so it is in this queue. ProtectReport and ProtectSelect are not: the master processes them at once, also while a transaction is in progress (ROUTE-90, ROUTE-92).
 
 **[ROUTE-04]** A device MUST change its committed table only by a Commit from the current master (section 9), by Release ([06-discovery-and-adoption.md](06-discovery-and-adoption.md)), or by restore after a power cycle (section 7). Exception: the clock state machine also changes priority1 in the clock role ([02-timing.md](02-timing.md) TIME-18). This does not change the table version.
 
@@ -148,11 +150,15 @@ A rebuild makes the master's full table from the devices' committed tables. The 
 5. **Build.** Run flow building (section 8) on the route set. The paired, kept flows are the current flows for the diff.
 6. **Commit.** Run one transaction with the diff, plus every orphan removal and every clock-role, system-config and route-policy correction. Pending halves and pending destinations stay unchanged (ROUTE-23). If the diff is empty, do not run a transaction.
 
+> **Proposed amendment (protected flows, not in force).** Step 4: the master MUST NOT derive routes from an RX half with `flow-rx` key 10 role backup. A backup route follows from its main route and the groups (ROUTE-87). It derives routes from main RX halves as from normal RX halves.
+
 **[ROUTE-23]** The master MUST keep pending halves and pending destinations (ROUTE-25), and MUST treat their flow IDs and multicast groups as in use. When the device on the other side registers, the reconcile (ROUTE-28) pairs them, and their routes return. A put of a TX half that has pending destinations MUST keep them, after the planned destinations, in their old order. The master MUST remove the pending halves and pending destinations that remain 60 s after the rebuild window ends, in one transaction: a remove for a pending half, and a TX put without them for a TX half with pending destinations. In the same way, 60 s after a reconcile that makes a half or a destination pending (ROUTE-28 step 1), the master MUST remove those that are still pending. When a client request routes a sink channel that the map of a pending RX half uses, the master MUST remove that sink's entries from the pending half in the same transaction (a put with the same generation).
 
 So a device that boots more slowly than the master keeps its flows.
 
 **[ROUTE-24]** During the rebuild window and until the rebuild transaction ends, the master MUST reply `BUSY` to requests that change state (ROUTE-03). It MUST answer Query, Status, Register and ResolveEndpoint.
+
+> **Proposed amendment (protected flows, not in force).** The master MUST also answer ProtectReport and ProtectSelect during the rebuild, for each group in a table that it has read. For any other group it replies `BUSY`.
 
 **[ROUTE-25]** Pairing rule. An RX half `r` on device D pairs with the TX half `t` on device S when all of these are true:
 
@@ -172,6 +178,8 @@ A TX unicast destination that no RX half pairs with is an orphan destination. A 
 | Two devices with priority1 = 2 | The one with the lowest device ID | Set `[128, p2]`. |
 | A device other than the master with priority1 = 1 | none | Set `[128, p2]`. |
 | System configs or route policies that differ | The system config and the route policy of one table: the table with the highest table version `(epoch, txn)`. With equal versions, the table of the lowest device ID. | Write the kept config to every device whose config differs (`[6, system-config]`), and the kept policy to every device whose policy differs (`[7, route-policy / null]`). |
+
+> **Proposed amendment (protected flows, not in force).** Add a row after the last row: protected group lists (`device-table` key 7) that differ. Keep the list of the same table as the system config and the route policy. Write it to every device whose list differs (`[8, list]`).
 
 Byte strings compare as unsigned big-endian numbers. Orphan halves are removed in the rebuild transaction. Routes that orphans carried are lost; the flow builder makes new flows only from routes derived in step 4. Pending halves are not orphans.
 
@@ -201,6 +209,8 @@ The master MUST NOT run a reconcile while a transaction is in progress; it runs 
 | Configured master addresses | By the operator ([06-discovery-and-adoption.md](06-discovery-and-adoption.md)). |
 | Device ID, if generated | Once. |
 
+> **Proposed amendment (protected flows, not in force).** The committed table row also holds the protected groups (`device-table` key 7). The side, arm state and split-mix alarm of a group are not stored ([09](09-device-profiles.md) PROF-21).
+
 **[ROUTE-31]** A device MUST write the table so that a power cut leaves either the old table or the new one, not a mix.
 
 **[ROUTE-73]** A device MUST encode its `device-table` with the TX halves (key 1) and the RX halves (key 2) in ascending flow ID order, and the active endpoints (key 3) in ascending endpoint ID order (bytes, unsigned). So one table has one encoding: a chunked read (CTL-44) and the flow-building vectors depend on it.
@@ -221,6 +231,8 @@ The master then reconciles the device if its table version differs from the mast
 ### 8.1 Routes
 
 **[ROUTE-34]** A route connects one source channel to one sink channel of the same essence: a mono audio signal, a DMX universe or a video stream. A sink channel MUST have at most one route. A source channel MAY have many routes. Tunnel never converts between essences or between video formats.
+
+> **Proposed amendment (protected flows, not in force).** Exception: a protected sink has a main route and an implied backup route (ROUTE-87).
 
 **[ROUTE-35]** The master MUST process RouteRequest as follows:
 
@@ -309,6 +321,8 @@ The class rule makes every flow host class under a host-class master ([02-timing
 | hardware | 3, 6, 12, 24 |
 | host | 12, 24, 6, 3 |
 
+> **Proposed amendment (protected flows, not in force).** For the flows of a protected group, the packet time is `Ng` over both senders and every receiver of the group (ROUTE-88).
+
 ### 8.3 Flow halves
 
 **[ROUTE-38]** For each planned flow, the master MUST make one TX half on S and one RX half on each receiver R:
@@ -327,6 +341,8 @@ The class rule makes every flow host class under a host-class master ([02-timing
 | Group | | key 7 = group, multicast only |
 
 An audio half has no essence key, so it has one encoding ([cddl/common.cddl](cddl/common.cddl): absent means audio).
+
+> **Proposed amendment (protected flows, not in force).** Protected flows also get `flow-tx` key 7 and `flow-rx` key 10 (ROUTE-88).
 
 **[ROUTE-39]** A multicast flow MUST use the same group address on path A and path B.
 
@@ -352,6 +368,8 @@ The current flows are the master's paired flows (section 6), each with its TX ha
 | 2 | Same sender, kind, AB, essence and flow period, and the same receiver set. Lowest flow ID first. | P keeps F's flow ID and group. Generation = F's + 1 (mod 2^16). |
 
 For video, both passes also need the same `video-format` for the source stream of F and of P. So a flow ID keeps one format for its life ([01-wire-format.md](01-wire-format.md)).
+
+> **Proposed amendment (protected flows, not in force).** Both passes also need the same P (ROUTE-88): the same group and role, or `none` for both.
 
 A planned flow with no match is new: new flow ID, generation 0, and a new group if multicast. A current flow with no match is removed.
 
@@ -428,11 +446,75 @@ Examples at 96 kHz: an audio flow of 128 channels at N = 3 is 1238 bytes on the 
 
 Admission covers device interfaces only. A sum is exact at a device port or on a direct cable. The master cannot see switch links: preflight checks the network ([08-network.md](08-network.md) section 10).
 
+### 8.8 Protected groups (proposed)
+
+> **Proposed, not in force.** This section is part of the protected flows proposal ([plans/2026-11-05-tunnel-protected-flows-proposal.html](../plans/2026-11-05-tunnel-protected-flows-proposal.html)). It waits for acceptance. Every rule here is marked *Proposed*.
+
+A protected group joins two source endpoints on two senders. Each receiver plays the main, and cuts to the backup with no gap when a main slot is missing ([03-redundancy.md](03-redundancy.md) section 9). The receiver cuts by itself. The master then makes every receiver of the group follow it. The protected groups are system state, like the route policy. A client writes them with SetProtection.
+
+**[ROUTE-85]** *Proposed.* A system has 0 to 64 protected groups (`protect-group` in [cddl/control.cddl](cddl/control.cddl)). Each group has a group ID (1 to 65535, chosen by the client), a main source endpoint and a backup source endpoint. The groups MUST be in ascending group ID order. No two groups have one ID, and no endpoint is in two groups or twice in one group. A list that breaks one of these rules breaks the schema (`MALFORMED`, [04-control-protocol.md](04-control-protocol.md) CTL-20 step 10). The master MUST reply `TOO_LARGE` to a SetProtection with more than 64 groups. The master MUST write the groups to the table of every device: `device-table` key 7, with the change `[8, [* protect-group]]`. A sender MUST omit key 7 when there is no group, so each table has one encoding. A device stores the groups with its committed table (ROUTE-30) and changes them at T (ROUTE-53). A new master takes them from the device tables in its rebuild (ROUTE-26). So the groups stay through a power cycle, a handover and the loss of the master, as the route policy does.
+
+**[ROUTE-86]** *Proposed.* SetProtection replaces every protected group. The master MUST check each group of the new list, in list order. At the first failure it MUST reply with the error and change nothing.
+
+| Check | Error |
+| --- | --- |
+| Both endpoints have an active host that still declares them (ROUTE-56, ROUTE-57). | `UNKNOWN_ENDPOINT` |
+| Both endpoints are audio source endpoints with the same channel count. | `BAD_REFERENCE` |
+| The two endpoints have different active hosts. | `BAD_REFERENCE` |
+| Neither host is master-capable (capabilities key 1 is false). So neither sender can become the master. | `CAPABILITY`, key 2 = that host |
+| Both hosts declare protected send (capabilities key 13). | `CAPABILITY`, key 2 = that host |
+| For each current route from the main endpoint, the host of the sink declares protected receive (key 12). | `CAPABILITY`, key 2 = that host |
+
+If the new list equals the current one, the master MUST reply TxnReply `{0: 0, 1: 0}`. Otherwise it MUST build flows with the new groups (8.2, ROUTE-88), diff them with the current flows (8.5), and run one transaction with `[8, list]` on every device and the flow diff. If flow building or a limit check fails, it replies with that error and changes nothing.
+
+**[ROUTE-87]** *Proposed.* A route from a channel of the main endpoint of a group G is a **protected route**, and its sink is a protected sink of G. The master MUST build it as two routes: the main route, and a backup route to the same sink from the same channel index of G's backup endpoint. This is the only exception to ROUTE-34: a protected sink has a main route and a backup route. The route set and Query routes hold the main route only. A route from the backup endpoint is a normal route. The master MUST reply `CAPABILITY` (key 2 = the device) and change nothing for:
+
+- a RouteRequest add op that routes the main endpoint of a group to a sink whose host does not declare key 12;
+- a SetActive that moves a sink endpoint with a protected route to a device that does not declare key 12;
+- a SetActive that moves the main or backup endpoint of a group to a device that fails a check of ROUTE-86 (`BAD_REFERENCE` when the target hosts the other endpoint of the group).
+
+**[ROUTE-88]** *Proposed.* Flow building for protected routes. It adds to ROUTE-36 to ROUTE-38. For each group G that has protected routes, let `Sm` and `Sb` be the active hosts of its main and backup endpoints, and `Rg` the hosts of its protected sinks. Then:
+
+```
+Cg = host  if class(master) = host,
+           or not subnet(Sm, R) or not subnet(Sb, R) for some R in Rg
+     else the slowest class of Sm, Sb and every R in Rg
+Ng = packet_time(Cg, {Sm, Sb} + Rg, cfg)       # error CAPABILITY, key 2 = Sm
+Lg = cfg.latency[Cg]
+```
+
+In `build`, each need key gets a fifth element P after E: `none` for a normal route, else (G, role). A protected route `src -> snk` of G adds two needs. Main: key `(Sm, Cg, ab(Sm) and ab(R), audio, (G, main))`, channel `src`. Backup: key `(Sb, Cg, ab(Sb) and ab(R), audio, (G, backup))`, channel `[backup endpoint, src.channel]`. Both use `R = host(snk.endpoint)` and add the sink to the map of R. For a key with P other than `none`, `N = Ng` and `L = Lg`. Keys sort by P after E: `none` first, then by group ID, main before backup. The halves of a flow with P other than `none` get `flow-tx` key 7 = true, and `flow-rx` key 10 = `[G, 0, arm count of G]` (main, ROUTE-89) or `[G, 1]` (backup).
+
+So every flow of a group, to every receiver, has one packet time and one declared latency, and a receiver compares its main and backup slots one to one (03 AB-23). A protected flow carries one group and one role, so the sender withhold (03 AB-25) never stops the audio of a normal route.
+
+**[ROUTE-89]** *Proposed.* The master MUST keep an arm count (0 to 65535, wrapping) for each group. It MUST add 1 to it in a transaction that changes the host cycle size of a host-class main sender of the group ([09-device-profiles.md](09-device-profiles.md) section 4.6: the smallest packet time of the device's committed audio flows, else 12). It compares its table copies of the sender before and after the transaction. The new count is in key 10 of every main RX half of the group, so the transaction puts them, and each receiver disarms the group at T (03 AB-30). After a rebuild, the master takes each group's count from the main RX halves of the group: the highest count if they differ, and 0 if the group has no main RX half.
+
+A cycle change restarts the audio app of the main sender, and its slots are missing for a short time. This happens also when the protected flows themselves do not change, so the receivers cannot see the change in their own halves.
+
+**[ROUTE-90]** *Proposed.* When the master accepts a ProtectReport for group G and its side for G (ROUTE-91) is main, it MUST set its side for G to backup. It MUST then send ProtectSwitch(G, backup) at once to every device that hosts a protected sink of G and to the hosts of both endpoints of G. When its side for G is already backup, it MUST send ProtectSwitch(G, backup) to the reporting device only. It replies Ack to the report in both cases. With no control datagram lost, every receiver of G MUST cut to the backup within 100 ms after the cut of the first receiver. ProtectSwitch is not a transaction. The master MUST NOT stage it, give it a commit time (ROUTE-49), or hold it behind the client queue (ROUTE-03) or a transaction in progress (ROUTE-48). It changes no table. The master applies it to its own device locally (CTL-37). The master replies `BAD_REFERENCE` to a report for a group that is not in its list, and `BUSY` while it has not read a table that holds the list (ROUTE-24).
+
+**[ROUTE-91]** *Proposed.* The master MUST keep a side (main or backup) for each group, in volatile memory only. It MUST start each group on side main: when it takes the role, and when a SetProtection adds the group. It MUST use Status key 7 to repair receivers that missed a command. For each group G in the Status of a device D, when the master sent no ProtectSwitch for G to D in the last 2 s:
+
+| Master side | D reports | Action |
+| --- | --- | --- |
+| main | backup | Act as on a ProtectReport for G from D (ROUTE-90). |
+| backup | main | Send ProtectSwitch(G, backup) to D. |
+
+So the receivers of a group come to one side. Once any receiver has cut, that side is the backup until an operator command. A new master learns the side in the same way. A receiver that misses every transmission of a return command (ProtectSelect side main) reports backup, so the repair moves the whole group back to the backup. The backup is the safe side.
+
+**[ROUTE-92]** *Proposed.* ProtectSelect is an operator command for one group G. The master MUST check that G is in its list (`BAD_REFERENCE`). It MUST then set its side for G to the requested side, send ProtectSwitch(G, side) to the same devices as ROUTE-90, and reply Ack. Side main returns the group to the main (03 AB-29). Side backup switches it to the backup by hand. Like ProtectReport, it is not a transaction and is not in the client queue.
+
+**[ROUTE-93]** *Proposed.* A switch MUST NOT change routes, flows or tables. The master MUST NOT remove or change a route of a group because of a switch. A client removes the main routes later with a normal RouteRequest. For example, it routes each protected sink from the backup endpoint: that replaces the protected route, and the sink plays the backup sender as a normal route from T.
+
+Informative: a SetProtection that removes a group, or a RouteRequest that replaces its protected routes, does not look at the side. A sink that plays the backup changes to its new route at T. A client that removes a group while it plays the backup routes the sinks from the backup endpoint first.
+
 ## 9. Staged commit
 
 A transaction changes several devices at one media time T.
 
 **[ROUTE-47]** For each affected device, the master MUST encode the device's changes as one `stage-changes` value in this order: `[4]` endpoint active changes in endpoint ID order, `[1]` removes then `[3]` removes, `[0]` puts then `[2]` puts, each group in flow ID order, then `[5]` clock role, then `[6]` system config, then `[7]` route policy. Each group holds at most one change per endpoint ID or flow ID. A device applies the changes in list order to a copy of its committed table, then validates the result (9.3).
+
+> **Proposed amendment (protected flows, not in force).** After `[7]` route policy comes `[8]` protected groups.
 
 ### 9.1 Master states
 
@@ -452,7 +534,11 @@ The master MUST NOT send Stage to a device that is marked lost (ROUTE-65). It up
 
 A transaction that the master starts by itself (a rebuild, a reconcile, a cleanup or endpoint maintenance) has no client. When it ends in CANCELLING, the master marks each device that sent an Error or did not answer as unsynced. The reconcile of such a device (ROUTE-28) pairs all table copies again (ROUTE-22 steps 2 to 6).
 
+> **Proposed amendment (protected flows, not in force).** ProtectSwitch is not part of this state machine (ROUTE-90). The master sends it in every state, and it does not start or end a transaction.
+
 **[ROUTE-49]** The master MUST compute `T = ceil24(now + lead)`. `now` is its media time when it sends the first Commit. `lead` is 150 ms if every device that gets a Commit (by datagram, or locally on the master's own device) is hardware class, else 250 ms, in samples at the system rate (14 400 or 24 000 samples at 96 kHz, 7 200 or 12 000 at 48 kHz). Lost devices get no Commit, so they do not count. `ceil24` rounds up to a multiple of 24. So the Commit transmissions at 0, 50 and 100 ms (04 section 5.2) all come before T, and one or two lost Commit datagrams do not make the commit late.
+
+> **Proposed amendment (protected flows, not in force).** ProtectSwitch has no commit time: a receiver cuts at its next group slot ([03](03-redundancy.md) AB-31).
 
 **[ROUTE-50]** Once the master has sent one Commit for a transaction, the transaction is committed. The master MUST NOT cancel it.
 
@@ -492,6 +578,13 @@ A device holds at most one staged transaction. Commit is a long request, so the 
 | A clock role other than `[1, x]`, `[2, x]` or `[128, x]` on a master-capable device, or with a priority1 other than 255 on another device (any priority2 is valid, 02 TIME-17). | `CAPABILITY` |
 | The result table does not fit in the device's memory. | `TOO_LARGE` |
 
+> **Proposed amendment (protected flows, not in force).** The check "a sink channel mapped twice in the table" (`BAD_REFERENCE`) does not apply to a sink that is mapped once in a main RX half and once in a backup RX half of the same group. Add these checks:
+>
+> | Check | Error |
+> | --- | --- |
+> | An RX half has `flow-rx` key 10 and the device does not declare capabilities key 12. A TX half has `flow-tx` key 7 and the device does not declare key 13. A protected half is not audio ([03](03-redundancy.md) AB-24). | `CAPABILITY` |
+> | The RX halves of one group on the device have different packet times or declared latencies. A sink is in a main RX half of a group and in no backup RX half of it, or the reverse. A sink is in RX halves of two groups. | `BAD_REFERENCE` |
+
 ### 9.4 Swap at T
 
 **[ROUTE-53]** At T, a device MUST apply the whole transaction at once:
@@ -499,6 +592,8 @@ A device holds at most one staged transaction. Commit is a long request, so the 
 - TX: packets with media timestamp ≥ T use the new table. New flows start, removed flows stop, changed flows use the new channel list and generation. Packets with timestamp < T use the old table. A DMX packet's timestamp is its tick start, so a DMX change applies to the first tick at or after T. A video frame uses the new table when its frame start (02 §2.5) is at or after T, else the old table, and every packet of the frame uses the same table. So a video change applies at the first frame start at or after T.
 - RX: packets with timestamp ≥ T use the new table. Packets with timestamp < T use the old one. For video, the frame start of the packet's frame takes the place of the timestamp (02 §2.5). The device installs the new RX maps when it accepts the Commit, with activation time T, and selects the map of each packet by its timestamp ([01-wire-format.md](01-wire-format.md) section 7.1). So a packet with a timestamp ≥ T that arrives before instant(T) is not dropped.
 - Endpoint active flags, the clock role, the system config and the route policy change at T.
+
+> **Proposed amendment (protected flows, not in force).** The protected groups also change at T.
 
 No packet and no video frame may use a mix of old and new.
 
@@ -523,6 +618,8 @@ No packet and no video frame may use a mix of old and new.
 **[ROUTE-61]** After its Register is acknowledged, a device MUST send Status to the master every 1 s.
 
 **[ROUTE-62]** Status (`status` in control.cddl) MUST carry the device's config version, table version, clock state and offset ([02-timing.md](02-timing.md) TIME-30), RX statistics, and the link state of each path (AB-15). It SHOULD carry the device counters (key 6: WIRE-29, AB-11) and the optional per-flow values (`rx-more`: copies per path, AB-11; the DSCP of the last accepted packet, 08 PF-6). Each `rx-stats` entry has:
+
+> **Proposed amendment (protected flows, not in force).** A receiver with protected RX halves MUST also report each group in Status key 7 ([03](03-redundancy.md) AB-34).
 
 | Field | Meaning |
 | --- | --- |
@@ -572,6 +669,8 @@ So a refused route stops at the same T at which the new policy takes effect, and
 | preflight | `query-result-preflight` | The current or last preflight run, and the current results of PF-2 and PF-4 ([08-network.md](08-network.md) section 10). |
 | route-policy | `query-result-route-policy` | The route policy, or null when the system has none (section 8.6). |
 
+> **Proposed amendment (protected flows, not in force).** Add the kind protection: `query-result-protection`. Every protected group, with the side that the master holds for it (ROUTE-91), in group order.
+
 **[ROUTE-70]** If the query has a device filter (key 3), the master MUST return only records for that device: devices and telemetry for the device, and flows where it is the sender or a receiver. The filter does not apply to the other kinds.
 
 **[ROUTE-71]** RunPreflight starts a preflight run ([08-network.md](08-network.md) section 10) on the listed devices, or on every online device. The master MUST reply `BUSY` while a run is in progress, and Ack when the run starts. It runs the test-flow transactions of the run like client requests (ROUTE-03). Clients read the results with Query kind preflight.
@@ -594,3 +693,6 @@ So a refused route stops at the same T at which the new policy takes effect, and
 | Client request queue | At least 16 |
 | Link load limit | 90 % of the declared link rate per interface (section 8.7) |
 | Route policy limits | 256 rules, 1024 grants (ROUTE-78) |
+| Protected groups (proposed) | At most 64 per system (ROUTE-85) |
+| Switch spread (proposed) | Every receiver of a group cuts within 100 ms after the first, with no datagram lost (ROUTE-90) |
+| Status repair hold-off (proposed) | 2 s after the last ProtectSwitch to the device (ROUTE-91) |

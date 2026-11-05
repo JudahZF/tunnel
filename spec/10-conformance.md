@@ -23,6 +23,8 @@ Terms, conventions, identifiers and constants are in [README.md](README.md). The
 | lc | The Linux sound card profile (09-device-profiles.md section 5.5). |
 | dmx | Devices that list dmx in capabilities key 8 (09-device-profiles.md section 2.1). |
 | video | Devices that list video in capabilities key 8 (09-device-profiles.md section 2.2). |
+| pr (proposed) | Devices that declare protected receive, capabilities key 12 (09-device-profiles.md section 2.3). |
+| ps (proposed) | Devices that declare protected send, capabilities key 13 (09-device-profiles.md section 2.3). |
 
 A test with two codes joined by "and" applies to devices that have both. Tests with the code mc apply to every master-capable device, whatever its capabilities key 8 lists: the master builds and admits flows of every essence for other devices (05-authority-and-routing.md section 8).
 
@@ -36,6 +38,8 @@ Informative: the essence tests that each named profile must pass, from the essen
 | macOS sound card (5.4), Linux sound card (5.5) | audio | No | No |
 
 Qubit 2 and the host library are master-capable, so they pass the mc tests for DMX and video routing (CT-AB-07, CT-ROUTE-20 to CT-ROUTE-22, CT-DISC-12, CT-NET-06). v0 names no video profile. A device that lists video passes the video tests.
+
+> **Proposed amendment (protected flows, not in force).** The codes pr and ps, and the tests CT-AB-08 to CT-AB-14, CT-ROUTE-23 and CT-ROUTE-24, are part of the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html). No named profile of 09 declares keys 12 or 13 yet. Every master-capable device passes CT-ROUTE-23 and CT-ROUTE-24 (code mc).
 
 **[CONF-03]** An implementation MUST pass every test vector set that covers a function it implements (section 5).
 
@@ -83,6 +87,8 @@ The conformance suite runs on the reference peer. It is part of the tunnel repos
 | `impulse` | Channel 0: the marker value 0x7FFFFF when *m* mod rate = 0, else 0. Every other channel: the test pattern *v*(*k*, *m*) (section 2.4). |
 
 So a sample that leaves the reference peer with timestamp *t* comes back from a `loopback` DUT with timestamp *t* + *L*, where *L* is the declared latency of the flow into the DUT.
+
+> **Proposed amendment (protected flows, not in force).** A DUT that declares protected send (key 13) MUST also host, in test mode, a second test source endpoint with the same channel count and settings, and its test sources MUST have a third setting, `withhold`: the app marks as not rendered ([03](03-redundancy.md) AB-25) each cycle (host class) or each block of 12 samples (hardware class) whose start *m* has ⌊*m* / 12⌋ mod 1000 = 0, and every media time in the windows that the test sets. In `withhold`, the test sources otherwise act as `loopback`.
 
 A DUT that lists dmx in capabilities key 8 MUST also host, in test mode, a DMX test sink endpoint and a DMX test source endpoint, each with as many universes as its largest DMX endpoint. A DUT that lists video MUST also host a video test sink endpoint and a video test source endpoint, each with as many streams as its largest video endpoint, with the same `video-format` for stream *k* of both. These test sources always loop back:
 
@@ -266,6 +272,41 @@ Procedure: the DUT is master. Two emulated devices with A/B list audio and video
 Pass: the audio flows are A/B. Every video flow has `flow-tx` key 5 false, no path B destination and no `flow-rx` key 8.
 Covers: [AB-22] (master), [AB-02]; 05: flow building (video).
 
+**CT-AB-08 Protected receive: switch and stay.** *Proposed.* Applies: pr. Network: N2.
+Procedure: the reference peer is master and emulates two senders S_m and S_b that are not master-capable and declare key 13. It sets one group whose main endpoint (on S_m) and backup endpoint (on S_b) have the channel count of the DUT test sink, routes every main channel to the test sink, and routes the DUT test source (`loopback`) back to itself. S_m sends the test pattern *v*(*c*, *t*). S_b sends *v*(*c* + 128, *t*), so each returned sample shows its side. When the DUT reports the group armed: (a) drop every S_m packet from media time *x* on, on both paths; (b) send them again from *x* + 10 s; (c) send ProtectSwitch with side main; (d) drop one single S_m slot while S_b is valid.
+Pass: (a) every channel returns *v*(*c*, *t*) for *t* < *x* and *v*(*c* + 128, *t*) for *t* ≥ *x*: one cut at the same sample on every channel, and no missing or zero sample. The DUT sends ProtectReport with media time *x* ([CONF-11] tolerance). (b) The DUT stays on the backup. (c) The DUT cuts to the main at the first group slot after the command, with no missing sample, and reports side main and armed. (d) As (a), at that slot. Status key 7 shows the side and the arm state in every step.
+Covers: [AB-23], [AB-26] to [AB-29], [AB-31], [AB-34].
+
+**CT-AB-09 No switch without a valid backup.** *Proposed.* Applies: pr. Network: N2; part (c) N3 and ab.
+Procedure: as CT-AB-08. (a) Drop both S_m and S_b for 100 consecutive slots. (b) Drop S_b for 10 s; in that time, drop S_m for 10 slots. (c) Make the main flow A/B and drop all of its path A copies.
+Pass: (a) and (b): zeros where S_m is missing, no cut and no ProtectReport; the main plays again when it returns. (c) No cut, no gap.
+Covers: [AB-23], [AB-27].
+
+**CT-AB-10 Re-arm after a master transaction.** *Proposed.* Applies: pr. Network: N2.
+Procedure: as CT-AB-08. (a) The reference commits a transaction at T that raises the arm count (ROUTE-89), and stops S_m from T to T + 0.5 s. (b) The same, but S_m does not return; S_b stays valid. (c) Restart the DUT while S_m stays stopped and S_b is valid.
+Pass: (a) zeros from T to T + 0.5 s, no cut, no ProtectReport; Status shows the group disarmed, then armed after the first valid main slot. (b) No cut before T + 1 s. A cut at the first group slot at or after T + 1 s, with no missing sample after it, and a ProtectReport. (c) The DUT starts on side main and disarmed. It cuts at most 1 s after it first presents media, or earlier on the reference's ProtectSwitch.
+Covers: [AB-30]; [AB-27].
+
+**CT-AB-11 Switch command.** *Proposed.* Applies: pr. Network: N2.
+Procedure: as CT-AB-08, with both senders valid. (a) Send ProtectSwitch with side backup. (b) Stage a transaction for the DUT with T 1 s ahead, Commit it, and while the DUT waits for T, send ProtectSwitch with side main. (c) Send ProtectSwitch for a group that has no RX half on the DUT.
+Pass: the DUT replies Ack to each command, never `BUSY`. (a) and (b): the cut is at the first group slot whose deadline is after the command's arrival time (reference hardware stamp), with no missing sample. (c) Nothing changes.
+Covers: [AB-31], [AB-28], [CTL-49].
+
+**CT-AB-12 Split-mix alarm.** *Proposed.* Applies: pr. Network: N2.
+Procedure: as CT-AB-08 (a), but the reference drops every ProtectReport and sends no ProtectSwitch. After 5 s it sends ProtectSwitch with side backup.
+Pass: the DUT sends ProtectReport on the short retry schedule ([CTL-24]). From 1 s after the cut ([CONF-11] tolerance), Status shows side backup and the split-mix alarm. The alarm clears after the command. The DUT stays on the backup throughout.
+Covers: [AB-33], [AB-34].
+
+**CT-AB-13 Sender withhold.** *Proposed.* Applies: ps. Network: N2; N3 if ab.
+Procedure: the reference is master. It sets a group whose main endpoint is the DUT's first test source and whose backup endpoint is on an emulated sender, and routes the main endpoint to an emulated receiver that declares key 12. It routes the DUT's second test source to itself as a normal route. It sets both test sources to `withhold`, with one window of 2 s. Then it sends ProtectSwitch for the group.
+Pass: the protected flow has no packet, on either path, that holds a sample of a marked media time, and every other packet is there and passes the pattern check. The normal flow has every packet. The DUT replies Ack to the ProtectSwitch.
+Covers: [AB-25], [AB-32].
+
+**CT-AB-14 Stage checks for protected halves.** *Proposed.* Applies: all; parts (b) and (c) pr. Network: N1.
+Procedure: the reference stages: (a) on a DUT without key 12, an RX half with `flow-rx` key 10; on a DUT without key 13, a TX half with `flow-tx` key 7; (b) on a pr DUT, a main and a backup RX half of one group that map the same sinks; (c) on a pr DUT, the same with different packet times; a sink in a main half and in no backup half; a sink in the halves of two groups; a protected DMX half.
+Pass: (a) `CAPABILITY`. (b) StageAck with the full length. (c) `BAD_REFERENCE`, or `CAPABILITY` for the DMX half.
+Covers: [AB-24]; [ROUTE-52] (protected checks).
+
 ### 3.4 Control (04)
 
 **CT-CTL-01 Envelope and tag.** Applies: all. Network: N1.
@@ -429,6 +470,16 @@ Covers: [ROUTE-83], [ROUTE-46] (halves of every essence); [PROF-52]; [NET-05].
 Procedure: the DUT is master at 96 kHz, with DMX and video flows between emulated devices. A client sends SetSystemConfig with, one at a time: key 8 equal to key 3; key 9 equal to key 3; key 10 = 0; key 10 = 9601. Then, in a system at 48 kHz, key 10 = 4801. Then these valid configs: key 8 equal to key 4; key 9 = 26 and key 10 = 9600; key 1 raised by 24.
 Pass: `BAD_REFERENCE` for each invalid config, and nothing changes. The DUT writes each valid config to every device in one transaction. The config with key 9 = 26 is sent without key 9. After key 10 = 9600, every video RX half has declared latency 9600. After the key 1 change, every DMX RX half has the new key 1 value.
 Covers: [ROUTE-67]; [ROUTE-40]; 08: system network settings (keys 8, 9 and 10); [PROF-56].
+
+**CT-ROUTE-23 Protected groups as master.** *Proposed.* Applies: mc. Network: N2.
+Procedure: the DUT is master. The reference emulates host-class senders S_m and S_b (not master-capable, key 13), receivers R1 and R2 (key 12) with different packet time lists that share 12, a receiver R3 without key 12, and a master-capable sender S_x with key 13. A client sends SetProtection with: (a) S_x as a sender; (b) a sender without key 13; (c) endpoints with different channel counts; (d) both endpoints on S_m; (e) a valid group of S_m and S_b. Then it routes the main endpoint to sinks on R1 and R2, and to a sink on R3. (f) A client adds a normal flow with packet time 6 from S_m, which changes its cycle size. (g) Restart the DUT, so that it rebuilds.
+Pass: (a) to (d) are refused with the errors of [ROUTE-86] and change nothing. (e) One transaction writes the groups to every device. Main flows from S_m and backup flows from S_b reach R1 and R2 with one packet time and one declared latency, `flow-tx` key 7 and `flow-rx` key 10 with the arm count on the main halves. The route to R3 gets `CAPABILITY` with key 2 = R3. Query routes shows the main routes only; Query protection shows the group on side main. (f) The transaction raises the arm count and puts every main RX half. (g) After the rebuild, the groups, the routes, the flows and the arm count are the same.
+Covers: [ROUTE-85] to [ROUTE-89]; [ROUTE-22], [ROUTE-26], [ROUTE-36], [ROUTE-42], [ROUTE-47] (protected amendments).
+
+**CT-ROUTE-24 Switch command as master.** *Proposed.* Applies: mc. Network: N2.
+Procedure: as CT-ROUTE-23 (e). (a) While a client transaction is in STAGING (an emulated device holds its StageAck), R1 sends ProtectReport. (b) Then R2 sends ProtectReport. (c) The reference drops the next ProtectSwitch to R2 and sends a Status from R2 with side main 3 s later. (d) A client sends ProtectSelect with side main. (e) 0.5 s after the ProtectSwitch of (d), R1 sends a Status with side backup.
+Pass: (a) ProtectSwitch with side backup leaves for R1, R2, S_m and S_b within 100 ms after the report arrives, with no Stage or Commit for it, while the client transaction continues. Query protection shows side backup. (b) Ack, and ProtectSwitch to R2 only. (c) ProtectSwitch with side backup to R2. (d) ProtectSwitch with side main to the same four devices; Query protection shows side main. (e) No ProtectSwitch. No step changes a route, a flow or a table.
+Covers: [ROUTE-90] to [ROUTE-93]; [ROUTE-03], [ROUTE-24], [ROUTE-48], [ROUTE-49] (protected amendments).
 
 ### 3.6 Discovery and adoption (06)
 
@@ -647,6 +698,8 @@ Requirements checked by design or code review, not by a test:
 | [NET-26] | A SHOULD on a system setting. The master accepts any range that [ROUTE-67] allows. |
 | [NET-27] (host class) | A SHOULD on the order inside a host cycle; part of the host library design review. |
 | [ROUTE-84] (clients) | A rule for clients: lip sync outside Tunnel. CT-DISC-12 checks the master's part. |
+| [PROF-58], [PROF-59] (proposed) | Declaration rules. The pr and ps tests check the behaviour. [PROF-59] adds a real-time rule for the app API: part of the host library design review. |
+| [AB-32] app hand-off (proposed) | Local API. CT-AB-13 checks the Ack. |
 
 ## 5. Test vectors
 
