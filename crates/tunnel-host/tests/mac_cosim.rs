@@ -475,6 +475,7 @@ const PHY_B: PhySlot = PhySlot {
 /// the C++ model's reset values equal the independent Rust model's.
 #[test]
 #[ignore = "needs the Verilated model: fpga/mac/tests/cosim/run.py"]
+#[expect(clippy::too_many_lines, reason = "one bring-up scenario, step by step")]
 fn phy_bring_up_through_the_rtl() {
     let cosim = Cosim::start();
     // Two independent encodings of the data sheet's reset values agree.

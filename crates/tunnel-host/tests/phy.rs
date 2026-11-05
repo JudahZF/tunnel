@@ -260,7 +260,7 @@ fn reapplies_the_configuration_after_every_reset() {
         phy.plug(Some(Partner {
             leader: true,
             ..GIGABIT
-        }))
+        }));
     });
     rig.run_for(Duration::from_millis(50));
     assert_eq!(
@@ -328,7 +328,7 @@ fn reports_link_changes() {
         phy.plug(Some(Partner {
             skew: 0x0005,
             ..GIGABIT
-        }))
+        }));
     });
     rig.run_for(LINK_POLL * 2);
     assert_eq!(link_up(&rig.take_events()), Some((false, 40)));
