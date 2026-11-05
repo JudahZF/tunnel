@@ -560,9 +560,9 @@ impl Media {
         audio: &mut Audio,
         io: &mut Io,
     ) {
-        if let Some(size) = self
+        if let Some((size, _)) = self
             .next_cycle_size
-            .filter(|size| c.is_packet_aligned(*size))
+            .filter(|&(size, at)| c >= at && c.is_packet_aligned(size))
         {
             self.cycle = size;
             self.next_cycle_size = None;
@@ -982,8 +982,12 @@ impl Media {
                     self.tx[index].remove_retiring(at, &mut |item| retire(Garbage::Retired(item)));
             }
         }
+        // The cycle size is that of the committed flows (09 section 4.6), so
+        // it changes at T, as the TX layouts do. Receivers disarm a
+        // protected group at T (03 AB-30); an earlier change made a main
+        // sender's slots missing while they were still armed.
         if commit.cycle != self.cycle {
-            self.next_cycle_size = Some(commit.cycle);
+            self.next_cycle_size = Some((commit.cycle, at));
         }
         if commit.dscp != self.dscp {
             self.dscp_change = Some((commit.dscp, at));

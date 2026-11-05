@@ -69,8 +69,9 @@ pub(crate) struct Media {
     pub(crate) tx: Vec<TxFlow>,
     /// The cycle size B.
     pub(crate) cycle: PacketTime,
-    /// A new B, from the first cycle start that is a multiple of it.
-    pub(crate) next_cycle_size: Option<PacketTime>,
+    /// A new B and the T of its commit: B changes at the first cycle start
+    /// at or after T that is a multiple of it.
+    pub(crate) next_cycle_size: Option<(PacketTime, MediaTime)>,
     /// The media DSCP in use ([WIRE-04]).
     pub(crate) dscp: Dscp,
     /// A committed media DSCP and its commit time ([NET-04]).
