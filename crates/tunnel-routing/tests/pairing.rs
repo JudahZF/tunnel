@@ -7,7 +7,7 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 
 use common::{addresses, ch, dev, ep, hardware, profile};
 use tunnel_routing::pairing::pair;
-use tunnel_routing::{Allocator, DeviceProfile, Topology, build, diff};
+use tunnel_routing::{Allocator, DeviceProfile, Protection, Topology, build, diff};
 use tunnel_types::{
     ClockRole, Destination, DeviceId, DeviceTable, Epoch, FlowId, FlowRx, FlowTx, Generation,
     PacketTime, Route, RoutePolicy, RxMap, SampleRate, SystemConfig, TableVersion, TxnId,
@@ -39,6 +39,7 @@ fn tx(id: u32, destinations: &[SocketAddrV4]) -> FlowTx {
             .map(|a| Destination { a: *a, b: None })
             .collect(),
         ab: false,
+        protected: false,
     }
 }
 
@@ -56,6 +57,7 @@ fn rx(id: u32, sender: u8, sink: u8) -> FlowRx {
         sender: dev(sender),
         group_a: None,
         group_b: None,
+        protect: None,
     }
 }
 
@@ -74,6 +76,7 @@ fn table(tx: Vec<FlowTx>, rx: Vec<FlowRx>, active: &[u8], priority1: u8) -> Devi
         },
         system_config: SystemConfig::defaults(SampleRate::Hz96000),
         route_policy: RoutePolicy::Open,
+        protection: tunnel_types::ProtectGroups::none(),
     }
 }
 
@@ -249,7 +252,13 @@ fn rebuild_of_consistent_tables_changes_nothing() {
         hosts: pairing.hosts.clone(),
     };
     let config = SystemConfig::defaults(SampleRate::Hz96000);
-    let planned = build(&pairing.routes(), &topology, &config).unwrap();
+    let planned = build(
+        &pairing.routes(),
+        &topology,
+        &config,
+        &Protection::default(),
+    )
+    .unwrap();
     let result = diff(
         planned,
         &pairing.flows,

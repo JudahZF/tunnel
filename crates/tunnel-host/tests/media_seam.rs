@@ -266,6 +266,7 @@ fn flow(id: u32, generation: u16, latency: u64, positions: &[(u16, u16)]) -> Flo
         sender: DeviceId([2; 8]),
         group_a: None,
         group_b: None,
+        protect: None,
     }
 }
 
@@ -281,6 +282,7 @@ fn table(rx: Vec<FlowRx>) -> DeviceTable {
         },
         system_config: SystemConfig::defaults(RATE),
         route_policy: RoutePolicy::Open,
+        protection: tunnel_types::ProtectGroups::none(),
     }
 }
 

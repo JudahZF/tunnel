@@ -20,8 +20,8 @@ use tunnel_types::{
     DeviceInfo, DeviceRecord, DeviceState, Dscp, EndpointDecl, EndpointId, EndpointKind,
     EndpointRecord, ErrorBody, ErrorBodyCode, FlowRecord, FlowTx, Grandmaster, Interface,
     LatencyClass, LinkState, MulticastRange, PacketTime, PreflightRecord, PreflightResult,
-    PreflightState, PreflightVerdict, Route, RoutePolicy, RxStats, SampleRate, Status,
-    SystemConfig, SystemId, SystemRecord, TableVersion, TelemetryRecord, TxnId, TxnReply,
+    PreflightState, PreflightVerdict, ProtectRecord, Route, RoutePolicy, RxStats, SampleRate, Side,
+    Status, SystemConfig, SystemId, SystemRecord, TableVersion, TelemetryRecord, TxnId, TxnReply,
 };
 
 use crate::CliError;
@@ -929,8 +929,42 @@ impl ToJson for QueryValue {
             Self::Telemetry(records) => records.to_json(),
             Self::Preflight(record) => record.to_json(),
             Self::RoutePolicy(policy) => policy.to_json(),
+            Self::Protection(records) => records
+                .iter()
+                .map(|record| {
+                    json!({
+                        "group": record.group.id.get(),
+                        "main": record.group.main.to_json(),
+                        "backup": record.group.backup.to_json(),
+                        "side": side_name(record.side),
+                    })
+                })
+                .collect(),
         }
     }
+}
+
+const fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::Main => "main",
+        Side::Backup => "backup",
+    }
+}
+
+/// Text: one row per protected group, with the master's side.
+fn protection(f: &mut Formatter<'_>, records: &[ProtectRecord]) -> fmt::Result {
+    if records.is_empty() {
+        return writeln!(f, "no protected groups");
+    }
+    let rows = records.iter().map(|record| {
+        vec![
+            record.group.id.to_string(),
+            record.group.main.to_string(),
+            record.group.backup.to_string(),
+            side_name(record.side).to_owned(),
+        ]
+    });
+    table(f, &["GROUP", "MAIN", "BACKUP", "SIDE"], rows)
 }
 
 fn devices(f: &mut Formatter<'_>, records: &[DeviceRecord]) -> fmt::Result {
@@ -1042,6 +1076,7 @@ impl Report for QueryValue {
             Self::Telemetry(records) => telemetry(f, records),
             Self::Preflight(record) => record.human(f),
             Self::RoutePolicy(policy) => route_policy(f, policy),
+            Self::Protection(records) => protection(f, records),
         }
     }
 }

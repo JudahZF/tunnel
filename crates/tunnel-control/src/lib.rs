@@ -75,9 +75,9 @@ pub use adoption::{
 };
 pub use body::{
     AdoptAccept, AdoptKey, AdoptOffer, AdoptRequest, AdoptionState, BodyError, Cancel, Chunk,
-    Commit, CommitAck, CreateSystem, CreateSystemReply, IdentifyReply, Message, Query, ReadRequest,
-    ReleaseRequest, ResolveEndpoint, RouteRequest, RunPreflight, SetActive, SetRoutePolicy,
-    SetSystemConfig, StageAck, StatusAck,
+    Commit, CommitAck, CreateSystem, CreateSystemReply, IdentifyReply, Message, ProtectReport,
+    ProtectSide, Query, ReadRequest, ReleaseRequest, ResolveEndpoint, RouteRequest, RunPreflight,
+    SetActive, SetProtection, SetRoutePolicy, SetSystemConfig, StageAck, StatusAck,
 };
 pub use cache::{CACHE_HOLD, CacheFull, CacheLookup, DuplicateCache};
 pub use chunk::{

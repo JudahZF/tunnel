@@ -9,7 +9,8 @@ use tunnel_types::constants::{MEDIA_PORT, PRODUCT_PORT};
 use tunnel_types::{
     Capabilities, ClockRole, DeviceAddresses, DeviceId, DeviceRecord, DeviceState, EndpointId,
     EndpointRecord, ErrorBody, ErrorCode, FlowRecord, Interface, LatencyClass, PreflightRecord,
-    QueryKind, ResolveReply, Route, RoutePolicy, SystemRecord, TableVersion, TelemetryRecord,
+    ProtectRecord, QueryKind, ResolveReply, Route, RoutePolicy, SystemRecord, TableVersion,
+    TelemetryRecord,
 };
 
 use super::{AdoptedDevice, Master};
@@ -34,6 +35,9 @@ pub enum QueryValue {
     Preflight(PreflightRecord),
     /// `query-result-route-policy`: null for [`RoutePolicy::Open`].
     RoutePolicy(RoutePolicy),
+    /// `query-result-protection`: every group with the master's side, in
+    /// group order ([ROUTE-91]).
+    Protection(Vec<ProtectRecord>),
 }
 
 impl QueryValue {
@@ -49,6 +53,7 @@ impl QueryValue {
             Self::Telemetry(value) => cbor::encode(value),
             Self::Preflight(value) => cbor::encode(value),
             Self::RoutePolicy(value) => cbor::encode(value),
+            Self::Protection(value) => cbor::encode(value),
         }
     }
 }
@@ -159,6 +164,15 @@ impl Master {
             ),
             QueryKind::Preflight => QueryValue::Preflight(self.preflight.record()),
             QueryKind::RoutePolicy => QueryValue::RoutePolicy(self.route_policy.clone()),
+            QueryKind::Protection => QueryValue::Protection(
+                self.protection
+                    .iter()
+                    .map(|group| ProtectRecord {
+                        group: *group,
+                        side: self.side(group.id),
+                    })
+                    .collect(),
+            ),
         })
     }
 
@@ -205,6 +219,7 @@ impl Master {
             QueryKind::Telemetry => r.telemetry,
             QueryKind::Preflight => r.preflight,
             QueryKind::RoutePolicy => r.route_policy,
+            QueryKind::Protection => r.protection,
         }
     }
 

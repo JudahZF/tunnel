@@ -25,8 +25,8 @@ use tunnel_types::cbor;
 use tunnel_types::constants::{MAX_CONTROL_DATAGRAM, TAG_LEN};
 use tunnel_types::{
     ClockRole, ControlAddresses, DeviceAddresses, DeviceId, DeviceTable, EndpointDecl, EndpointId,
-    Epoch, ErrorBody, ErrorCode, Instant, MediaTime, Registration as RegisterBody, SenderId,
-    Status, SystemKey, TxnId,
+    Epoch, ErrorBody, ErrorCode, GroupId, Instant, MediaTime, Registration as RegisterBody,
+    SenderId, Side, Status, SystemKey, TxnId,
 };
 
 use super::{ControlDriver, Member, Purpose};
@@ -566,6 +566,13 @@ impl ControlDriver {
     }
 
     /// An output of the device routing.
+    /// `ProtectSwitch` from the master ([CTL-49], 03 AB-31, AB-32): accepted
+    /// in every staging state, never `BUSY`, answered with Ack.
+    #[expect(clippy::unused_self, reason = "the media and app hand-off follow")]
+    pub(super) fn on_protect_switch(&mut self, _group: GroupId, _side: Side) -> Message {
+        Message::Ack
+    }
+
     pub(super) fn on_device_output(&mut self, now: Instant, output: DeviceOutput) {
         match output {
             // Group changes follow the table. They run on this thread; a
@@ -755,6 +762,7 @@ impl ControlDriver {
             rx_stats: Vec::new(),
             links: status.links,
             counters: self.media_stats.as_ref().map(|stats| stats.counters),
+            protection: Vec::new(),
         };
         let rx = self
             .media_stats

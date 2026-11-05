@@ -969,6 +969,8 @@ fn capabilities(caps: &Value) -> Capabilities {
         max_rx_flows: caps.int("max_rx_flows"),
         ab: caps.flag("ab"),
         max_unicast_destinations: caps.int("max_unicast_destinations"),
+        protected_receive: false,
+        protected_send: false,
     }
 }
 

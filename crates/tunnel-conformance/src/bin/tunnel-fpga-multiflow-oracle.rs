@@ -59,6 +59,7 @@ fn receivers() -> [Receiver; 4] {
                 sender: DeviceId([2; 8]),
                 group_a: None,
                 group_b: None,
+                protect: None,
             },
             MediaTime(BASE),
         )
@@ -78,6 +79,7 @@ fn tx_flow(f: usize) -> TxFlow {
                 b: None,
             }],
             ab: false,
+            protected: false,
         },
         MediaTime(BASE),
     )

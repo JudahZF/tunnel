@@ -14,9 +14,10 @@ use tunnel_routing::table::{
 use tunnel_routing::{DeviceChanges, Now};
 use tunnel_types::cbor;
 use tunnel_types::{
-    Change, ClockRole, Destination, DeviceTable, EndpointDecl, EndpointKind, Epoch, ErrorBody,
-    ErrorCode, FlowId, FlowRx, FlowTx, Generation, Instant, MediaTime, PacketTime, Path,
-    RoutePolicy, RxMap, SampleRate, Stage, StageChanges, SystemConfig, TableVersion, TxnId,
+    Capabilities, Change, ClockRole, Destination, DeviceTable, EndpointDecl, EndpointKind, Epoch,
+    ErrorBody, ErrorCode, FlowId, FlowRx, FlowTx, Generation, GroupId, Instant, MediaTime,
+    PacketTime, Path, ProtectRef, RoutePolicy, RxMap, SampleRate, Side, Stage, StageChanges,
+    SystemConfig, TableVersion, TxnId,
 };
 
 const SOURCE: u8 = 0x21;
@@ -50,6 +51,7 @@ fn rx(id: u32, group: Ipv4Addr, sink: u16) -> FlowRx {
         sender: dev(1),
         group_a: Some(group),
         group_b: None,
+        protect: None,
     }
 }
 
@@ -64,6 +66,7 @@ fn tx(id: u32) -> FlowTx {
             b: None,
         }],
         ab: false,
+        protected: false,
     }
 }
 
@@ -91,6 +94,109 @@ fn check(changes: &[Change], max_table_bytes: usize) -> Result<DeviceTable, Stag
         max_table_bytes,
     };
     validate_stage(&committed(), changes, &ctx)
+}
+
+/// [`check`] with the protected-flow capabilities of the device: key 12
+/// (protected receive) and key 13 (protected send).
+fn check_protected(
+    changes: &[Change],
+    receive: bool,
+    send: bool,
+) -> Result<DeviceTable, StageError> {
+    let caps = Capabilities {
+        protected_receive: receive,
+        protected_send: send,
+        ..hardware()
+    };
+    let endpoints = endpoints();
+    let ctx = DeviceContext {
+        capabilities: &caps,
+        has_path_b: false,
+        endpoints: &endpoints,
+        rx_buffer_samples: required_rx_buffer(SampleRate::Hz96000),
+        max_table_bytes: 65_536,
+    };
+    validate_stage(&committed(), changes, &ctx)
+}
+
+/// RX half `id` of group 1 with `side`, mapping position i to sink i.
+fn protected_rx(id: u32, side: Side, sinks: &[u16]) -> FlowRx {
+    let group = GroupId::new(1).unwrap();
+    FlowRx {
+        channel_count: 4,
+        map: sinks
+            .iter()
+            .enumerate()
+            .map(|(position, sink)| RxMap {
+                position: u16::try_from(position).unwrap(),
+                sink: ch(ep(SINK), *sink),
+            })
+            .collect(),
+        protect: Some(match side {
+            Side::Main => ProtectRef::Main { group, arm: 0 },
+            Side::Backup => ProtectRef::Backup { group },
+        }),
+        ..rx(id, GROUP_8, 0)
+    }
+}
+
+/// CT-AB-14, [AB-24] and the protected rows of [ROUTE-52]: a protected half
+/// needs its capability; a main and a backup half of one group may map the
+/// same sinks; group halves share N and L, map the same sinks, and a sink
+/// is in one group only. (Part (c)'s DMX half does not apply: this library
+/// has audio halves only.)
+#[test]
+fn stage_checks_for_protected_halves() {
+    let main = protected_rx(8, Side::Main, &[1, 2]);
+    let backup = protected_rx(9, Side::Backup, &[1, 2]);
+    let mut protected_tx = tx(10);
+    protected_tx.protected = true;
+
+    // (a) Without keys 12 and 13.
+    assert_eq!(
+        check_protected(&[Change::PutRx(main.clone())], false, true),
+        Err(StageError::Capability)
+    );
+    assert_eq!(
+        check_protected(&[Change::PutTx(protected_tx.clone())], true, false),
+        Err(StageError::Capability)
+    );
+    assert!(check_protected(&[Change::PutTx(protected_tx)], false, true).is_ok());
+
+    // (b) Main and backup of one group on the same sinks.
+    let both = [Change::PutRx(main.clone()), Change::PutRx(backup.clone())];
+    let table = check_protected(&both, true, false).unwrap();
+    assert_eq!(table.rx.len(), 3);
+
+    // (c) Different packet times; a sink in the main half only; a sink in
+    // two groups; a sink of a normal half in a protected half.
+    let mut slower = backup.clone();
+    slower.packet_time = PacketTime::N6;
+    let only_main = protected_rx(9, Side::Backup, &[1]);
+    let mut other_group = backup.clone();
+    other_group.protect = Some(ProtectRef::Backup {
+        group: GroupId::new(2).unwrap(),
+    });
+    let on_normal_sink = [
+        Change::PutRx(protected_rx(8, Side::Main, &[0])),
+        Change::PutRx(protected_rx(9, Side::Backup, &[0])),
+    ];
+    for changes in [
+        [Change::PutRx(main.clone()), Change::PutRx(slower)],
+        [Change::PutRx(main.clone()), Change::PutRx(only_main)],
+        [Change::PutRx(main.clone()), Change::PutRx(other_group)],
+        on_normal_sink,
+    ] {
+        assert_eq!(
+            check_protected(&changes, true, false),
+            Err(StageError::BadReference),
+            "{changes:?}"
+        );
+    }
+    assert_eq!(
+        check_protected(&[Change::PutRx(main)], true, false),
+        Err(StageError::BadReference)
+    );
 }
 
 /// Each row of the [ROUTE-52] table gives its error.
@@ -274,6 +380,7 @@ fn stage_order() {
             Change::SetClockRole(_) => 5,
             Change::SetSystemConfig(_) => 6,
             Change::SetRoutePolicy(_) => 7,
+            Change::SetProtection(_) => 8,
         })
         .collect();
     assert_eq!(kinds, [4, 1, 3, 0, 2, 5, 6, 7]);

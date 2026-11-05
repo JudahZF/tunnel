@@ -12,8 +12,8 @@ use common::{
     with_packet_times,
 };
 use tunnel_routing::{
-    Allocator, CurrentFlow, FlowTables, PlanError, RouteSet, Topology, build, check_routes, diff,
-    plan_tables,
+    Allocator, CurrentFlow, FlowTables, PlanError, Protection, RouteSet, Topology, build,
+    check_routes, diff, plan_tables,
 };
 use tunnel_types::cbor;
 use tunnel_types::{
@@ -100,6 +100,7 @@ fn rx(id: u32, packet_time: PacketTime, count: u16, map: Vec<RxMap>, latency: u3
         sender: dev(A),
         group_a: None,
         group_b: None,
+        protect: None,
     }
 }
 
@@ -122,6 +123,7 @@ fn one_receiver_is_unicast() {
         channels: vec![ch(ep(0xa1), 0)],
         destinations: vec![unicast([10, 0, 0, 2])],
         ab: false,
+        protected: false,
     };
     assert_eq!(tables[&dev(A)].tx, std::slice::from_ref(&tx));
     assert_eq!(
@@ -445,7 +447,13 @@ fn run_diff(
     list: Vec<Route>,
     allocator: &Allocator,
 ) -> tunnel_routing::FlowDiff {
-    let planned = build(&RouteSet::from_iter(list), topology, &config()).unwrap();
+    let planned = build(
+        &RouteSet::from_iter(list),
+        topology,
+        &config(),
+        &Protection::default(),
+    )
+    .unwrap();
     diff(planned, old, topology, &config().multicast_range, allocator).unwrap()
 }
 
@@ -543,7 +551,13 @@ fn flow_ids_and_groups() {
 
     let mut list = routes(ep(0xa1), ep(0xb1), 0, 1);
     list.extend(routes(ep(0xa1), ep(0xc1), 0, 1));
-    let planned = build(&RouteSet::from_iter(list), &topology, &config()).unwrap();
+    let planned = build(
+        &RouteSet::from_iter(list),
+        &topology,
+        &config(),
+        &Protection::default(),
+    )
+    .unwrap();
     let wide = MulticastRange {
         base: Ipv4Addr::new(239, 0, 0, 0),
         prefix: 8,

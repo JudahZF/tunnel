@@ -169,6 +169,10 @@ enum Purpose {
     Adopt(master::Adopting),
     /// Master: Release, step 3 of [DISC-34].
     Release(master::Releasing),
+    /// Master: `ProtectSwitch` to a device ([ROUTE-90]). Its answer
+    /// changes nothing: the Status repair catches a device that missed it
+    /// ([ROUTE-91]).
+    Switch,
 }
 
 /// The control sockets ([CTL-01]).
@@ -516,6 +520,10 @@ impl ControlDriver {
                 self.sync_rx(Discard::Cancel);
                 Some(Message::Ack)
             }
+            // CTL-49: in every staging state, never BUSY.
+            Message::ProtectSwitch(switch) => {
+                Some(self.on_protect_switch(switch.group, switch.side))
+            }
             Message::Register(_)
             | Message::Status(_)
             | Message::AdoptRequest(_)
@@ -527,7 +535,10 @@ impl ControlDriver {
             | Message::SetRoutePolicy(_)
             | Message::Query(_)
             | Message::ResolveEndpoint(_)
-            | Message::RunPreflight(_) => self.on_master_request(now, request),
+            | Message::RunPreflight(_)
+            | Message::ProtectReport(_)
+            | Message::ProtectSelect(_)
+            | Message::SetProtection(_) => self.on_master_request(now, request),
             // Responses never reach step 13.
             Message::Ack
             | Message::Error(_)
@@ -558,6 +569,7 @@ impl ControlDriver {
             Purpose::Release(releasing) => {
                 self.on_release_response(now, releasing, Some(response));
             }
+            Purpose::Switch => {}
         }
     }
 
@@ -572,7 +584,7 @@ impl ControlDriver {
     fn fail(&mut self, now: Instant, purpose: Purpose) {
         match purpose {
             Purpose::Register => self.on_register_failed(now),
-            Purpose::Status => {}
+            Purpose::Status | Purpose::Switch => {}
             Purpose::Resolve(endpoint) => self.on_resolve_response(endpoint, None),
             Purpose::Command(command) => self.on_command_response(now, command, None),
             Purpose::Adopt(adopting) => self.on_adopt_response(now, adopting, None),

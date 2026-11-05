@@ -189,6 +189,7 @@ fn downstream(payload: &[u8], path: Path, arrival: u128, dscp: u8) -> (u8, u64) 
                 sender: DeviceId([2; 8]),
                 group_a: None,
                 group_b: None,
+                protect: None,
             },
             MediaTime(96_000),
         )

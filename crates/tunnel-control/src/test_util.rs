@@ -55,6 +55,8 @@ pub fn capabilities() -> Capabilities {
         max_rx_flows: 32,
         ab: true,
         max_unicast_destinations: 4,
+        protected_receive: false,
+        protected_send: false,
     }
 }
 

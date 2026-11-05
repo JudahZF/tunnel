@@ -65,6 +65,8 @@ impl DeviceConfig {
                 max_rx_flows: 1,
                 ab: false,
                 max_unicast_destinations: 1,
+                protected_receive: false,
+                protected_send: false,
             },
             endpoints,
             ..Self::host(name, interfaces)

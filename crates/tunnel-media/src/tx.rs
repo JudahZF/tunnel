@@ -450,6 +450,7 @@ mod tests {
             channels: (0..channels).map(channel).collect(),
             destinations: vec![destination(20)],
             ab,
+            protected: false,
         }
     }
 

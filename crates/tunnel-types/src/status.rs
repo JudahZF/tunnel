@@ -11,6 +11,7 @@ use minicbor::{Decode, Encode};
 use crate::common::ClockState;
 use crate::config::Dscp;
 use crate::id::FlowId;
+use crate::protect::ProtectState;
 use crate::table::TableVersion;
 
 /// The liveness and telemetry report that a device sends every 1 s. CDDL
@@ -40,6 +41,15 @@ pub struct Status {
     /// Key 6: device counters ([WIRE-29], AB-11).
     #[n(6)]
     pub counters: Option<DeviceCounters>,
+    /// Key 7: each protected group that has RX halves on this device, in
+    /// group order ([AB-34]). Absent when there is none.
+    #[cbor(
+        n(7),
+        default,
+        skip_if = "Vec::is_empty",
+        decode_with = "crate::cbor::non_empty"
+    )]
+    pub protection: Vec<ProtectState>,
 }
 
 /// Link up, per path. CDDL `[a: bool, ? b: bool]`.
@@ -233,6 +243,7 @@ mod tests {
             rx_stats: vec![stats(None, None)],
             links: LinkState { a: true, b: None },
             counters: None,
+            protection: Vec::new(),
         };
         let expected = bytes(
             "a6 00 09 01 82 07 03 02 02 03 3877 \

@@ -338,6 +338,8 @@ fn capabilities() -> Capabilities {
         max_rx_flows: 32,
         ab: true,
         max_unicast_destinations: 8,
+        protected_receive: false,
+        protected_send: false,
     }
 }
 
@@ -579,6 +581,7 @@ fn messages() -> Vec<(&'static str, &'static str, Message)> {
                     wrong_generation: 3,
                     path_mismatch: 4,
                 }),
+                protection: Vec::new(),
             }),
         ),
         (

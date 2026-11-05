@@ -9,6 +9,7 @@ use core::time::Duration;
 use minicbor::{Decode, Encode};
 
 use crate::id::{DeviceId, EndpointId, FlowId, Generation};
+use crate::protect::ProtectRef;
 use crate::time::{PacketTime, SampleRate};
 
 /// Latency class of a device or a flow. CDDL `latency-class`.
@@ -147,6 +148,10 @@ pub struct EndpointDecl {
 /// What a device can do. Sent at registration. CDDL `capabilities`.
 #[derive(Clone, Debug, PartialEq, Eq, Encode, Decode)]
 #[cbor(map)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is one capabilities key"
+)]
 pub struct Capabilities {
     /// Key 0: latency class.
     #[n(0)]
@@ -172,6 +177,24 @@ pub struct Capabilities {
     /// Key 7: maximum unicast destinations per TX flow.
     #[n(7)]
     pub max_unicast_destinations: u16,
+    /// Key 12: protected receive (03 section 9, [PROF-58]). Omitted when
+    /// false.
+    #[cbor(
+        n(12),
+        default,
+        skip_if = "crate::protect::is_false",
+        decode_with = "crate::protect::only_true"
+    )]
+    pub protected_receive: bool,
+    /// Key 13: protected send, with sender withhold (03 AB-25, [PROF-59]).
+    /// Omitted when false.
+    #[cbor(
+        n(13),
+        default,
+        skip_if = "crate::protect::is_false",
+        decode_with = "crate::protect::only_true"
+    )]
+    pub protected_send: bool,
 }
 
 /// Where a flow is sent on each path. CDDL `destination`.
@@ -209,6 +232,15 @@ pub struct FlowTx {
     /// Key 5: also send on path B.
     #[n(5)]
     pub ab: bool,
+    /// Key 7: a protected flow, so sender withhold applies (03 AB-25).
+    /// Omitted when false.
+    #[cbor(
+        n(7),
+        default,
+        skip_if = "crate::protect::is_false",
+        decode_with = "crate::protect::only_true"
+    )]
+    pub protected: bool,
 }
 
 /// The receiver half of a flow. CDDL `flow-rx`.
@@ -242,6 +274,10 @@ pub struct FlowRx {
     /// Key 8: multicast group to join on path B. Multicast A/B flows only.
     #[n(8)]
     pub group_b: Option<Ipv4Addr>,
+    /// Key 10: the protected group and role of this half (03 section 9,
+    /// [ROUTE-88]). Absent: not protected.
+    #[n(10)]
+    pub protect: Option<ProtectRef>,
 }
 
 /// One entry of an RX map: flow position to sink channel. CDDL `rx-map`:
@@ -291,6 +327,7 @@ mod tests {
                 b: Some(SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 10), 5140)),
             }],
             ab: true,
+            protected: false,
         };
         let expected = bytes(
             "a6 \
@@ -326,6 +363,7 @@ mod tests {
             sender: DeviceId([2, 0, 0, 0xff, 0xfe, 0, 0, 1]),
             group_a: Some(Ipv4Addr::new(239, 84, 0, 1)),
             group_b: None,
+            protect: None,
         };
         let expected = bytes(
             "a8 \
@@ -340,6 +378,45 @@ mod tests {
         );
         assert_eq!(cbor::encode(&flow), expected);
         assert_eq!(cbor::decode::<FlowRx>(&expected), Ok(flow));
+    }
+
+    /// Capabilities keys 12 and 13 and `flow-tx` key 7 are `? key => true`:
+    /// omitted when false, so `false` on the wire breaks the schema. A
+    /// `flow-rx` key 10 decodes to its group and role.
+    #[test]
+    fn protected_flow_keys() {
+        // {0: 0, 1: false, 2: [96000], 3: [3], 4: 1, 5: 1, 6: false, 7: 1}
+        let plain = "a8 0000 01f4 02811a00017700 038103 0401 0501 06f4 0701";
+        let mut capabilities = cbor::decode::<Capabilities>(&bytes(plain)).unwrap();
+        assert!(!capabilities.protected_receive && !capabilities.protected_send);
+        capabilities.protected_receive = true;
+        capabilities.protected_send = true;
+        let both = bytes("aa 0000 01f4 02811a00017700 038103 0401 0501 06f4 0701 0cf5 0df5");
+        assert_eq!(cbor::encode(&capabilities), both);
+        assert_eq!(cbor::decode::<Capabilities>(&both), Ok(capabilities));
+        let false_12 = bytes("a9 0000 01f4 02811a00017700 038103 0401 0501 06f4 0701 0cf4");
+        assert_eq!(
+            cbor::decode::<Capabilities>(&false_12),
+            Err(CborError::Malformed)
+        );
+
+        let rx = FlowRx {
+            id: FlowId::new(1).unwrap(),
+            generation: Generation(0),
+            packet_time: PacketTime::N12,
+            channel_count: 1,
+            map: Vec::new(),
+            declared_latency: 144,
+            sender: DeviceId([2; 8]),
+            group_a: None,
+            group_b: None,
+            protect: Some(crate::ProtectRef::Backup {
+                group: crate::GroupId::new(9).unwrap(),
+            }),
+        };
+        let encoded = cbor::encode(&rx);
+        assert!(encoded.ends_with(&bytes("0a 82 09 01")));
+        assert_eq!(cbor::decode::<FlowRx>(&encoded), Ok(rx));
     }
 
     /// Receivers ignore unknown keys, reject unknown enum values, and reject

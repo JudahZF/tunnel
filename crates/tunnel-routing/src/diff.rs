@@ -7,10 +7,13 @@ use core::cmp::Reverse;
 use core::net::Ipv4Addr;
 
 use tunnel_types::{
-    Destination, DeviceId, FlowId, FlowRx, FlowTx, Generation, MulticastRange, SystemConfig,
+    Destination, DeviceId, FlowId, FlowRx, FlowTx, Generation, GroupId, MulticastRange, Side,
+    SystemConfig,
 };
 
-use crate::build::{AssignedFlow, Delivery, FlowKind, PlanError, PlannedFlow, Topology, build};
+use crate::build::{
+    AssignedFlow, Delivery, FlowKind, PlanError, PlannedFlow, Protection, Topology, build,
+};
 use crate::routes::RouteSet;
 use crate::table::DeviceChanges;
 
@@ -36,6 +39,15 @@ impl CurrentFlow {
     /// Returns the multicast group, or `None` for a unicast flow.
     pub fn group(&self) -> Option<Ipv4Addr> {
         tx_group(&self.tx)
+    }
+
+    /// Returns the group and role of a protected flow, from `flow-rx` key
+    /// 10 of its RX halves ([ROUTE-88]); `None` for a normal flow.
+    pub fn protect(&self) -> Option<(GroupId, Side)> {
+        self.receivers
+            .values()
+            .find_map(|rx| rx.protect)
+            .map(|p| (p.group(), p.side()))
     }
 
     /// Returns unicast or multicast.
@@ -140,6 +152,7 @@ fn same_shape(p: &PlannedFlow, f: &CurrentFlow) -> bool {
         && f.kind() == p.kind
         && f.tx.ab == p.ab
         && f.tx.packet_time == p.packet_time
+        && f.protect() == p.protect.map(|r| (r.group(), r.side()))
 }
 
 /// The number of receivers that a planned and a current flow share.
@@ -381,7 +394,7 @@ pub fn plan_tables(
     config: &SystemConfig,
     allocator: &Allocator,
 ) -> Result<BTreeMap<DeviceId, FlowTables>, PlanError> {
-    let planned = build(routes, topology, config)?;
+    let planned = build(routes, topology, config, &Protection::default())?;
     let diff = diff(planned, &[], topology, &config.multicast_range, allocator)?;
     let mut tables: BTreeMap<DeviceId, FlowTables> = topology
         .devices

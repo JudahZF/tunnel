@@ -10,8 +10,9 @@ use std::task::Waker;
 use std::time::Duration;
 
 use tunnel_control::{
-    AdoptRequest, CreateSystem, IdentifyReply, Message, ReleaseRequest, ResolveEndpoint,
-    RouteRequest, RunPreflight, SetActive, SetRoutePolicy, SetSystemConfig,
+    AdoptRequest, CreateSystem, IdentifyReply, Message, ProtectSide, ReleaseRequest,
+    ResolveEndpoint, RouteRequest, RunPreflight, SetActive, SetProtection, SetRoutePolicy,
+    SetSystemConfig,
 };
 use tunnel_host::driver::DriverClass;
 use tunnel_host::net::NetError;
@@ -21,8 +22,8 @@ use tunnel_host::store::{FileStore, Store, StoreError, StoreKey};
 use tunnel_routing::master::QueryValue;
 use tunnel_types::cbor::{self, CborError};
 use tunnel_types::{
-    DeviceId, EndpointId, ErrorBody, QueryKind, ResolveReply, RoleChanges, RouteOp, RoutePolicy,
-    SampleRate, SystemConfig, SystemId, SystemKey, TxnReply,
+    DeviceId, EndpointId, ErrorBody, GroupId, ProtectGroups, QueryKind, ResolveReply, RoleChanges,
+    RouteOp, RoutePolicy, SampleRate, Side, SystemConfig, SystemId, SystemKey, TxnReply,
 };
 
 use self::driver::{Answer, Call, ClientDriver, Request, Target};
@@ -343,6 +344,23 @@ impl Client {
         self.ask_txn(Message::SetRoutePolicy(SetRoutePolicy { policy }))
     }
 
+    /// `SetProtection`: replace every protected group ([ROUTE-86]). One
+    /// transaction writes the groups to every device and builds the main and
+    /// backup flows of their protected routes ([ROUTE-87], [ROUTE-88]).
+    /// [`ProtectGroups::none`] removes them all.
+    pub fn set_protection(&self, groups: ProtectGroups) -> Pending<TxnReply> {
+        self.ask_txn(Message::SetProtection(SetProtection { groups }))
+    }
+
+    /// `ProtectSelect`: an operator command for one protected group
+    /// ([ROUTE-92]). [`Side::Main`] returns the group to the main;
+    /// [`Side::Backup`] switches it to the backup by hand. The master
+    /// answers at once and sends `ProtectSwitch` to every receiver and both
+    /// senders of the group; this is not a transaction.
+    pub fn protect_select(&self, group: GroupId, side: Side) -> Pending<()> {
+        self.ask_ack(Message::ProtectSelect(ProtectSide { group, side }))
+    }
+
     /// `Query`, as a whole chunked read ([ROUTE-69], [ROUTE-70]). Kind
     /// telemetry gives every device's last Status; kind route policy gives
     /// [`QueryValue::RoutePolicy`].
@@ -387,6 +405,7 @@ fn decode_query(kind: QueryKind, value: &[u8]) -> Result<QueryValue, CborError> 
         QueryKind::Telemetry => QueryValue::Telemetry(cbor::decode(value)?),
         QueryKind::Preflight => QueryValue::Preflight(cbor::decode(value)?),
         QueryKind::RoutePolicy => QueryValue::RoutePolicy(cbor::decode(value)?),
+        QueryKind::Protection => QueryValue::Protection(cbor::decode(value)?),
     })
 }
 

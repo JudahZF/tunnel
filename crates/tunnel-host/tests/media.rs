@@ -62,6 +62,7 @@ fn table(tx: Vec<FlowTx>, rx: Vec<FlowRx>) -> DeviceTable {
         },
         system_config: SystemConfig::defaults(RATE),
         route_policy: RoutePolicy::Open,
+        protection: tunnel_types::ProtectGroups::none(),
     }
 }
 
@@ -79,6 +80,7 @@ fn flows(receiver: Ipv4Addr) -> (DeviceTable, DeviceTable) {
             b: None,
         }],
         ab: false,
+        protected: false,
     };
     let rx = |id: u32, first: u16, group: Option<Ipv4Addr>| FlowRx {
         id: FlowId::new(id).unwrap(),
@@ -95,6 +97,7 @@ fn flows(receiver: Ipv4Addr) -> (DeviceTable, DeviceTable) {
         sender: device_id(1),
         group_a: group,
         group_b: None,
+        protect: None,
     };
     (
         table(vec![tx(1, 0, receiver), tx(2, 2, GROUP)], Vec::new()),

@@ -20,10 +20,11 @@ use tunnel_types::cbor;
 use tunnel_types::{
     BackupChange, Capabilities, ClockRole, ClockState, Destination, DeviceAddresses, DeviceId,
     DeviceState, DeviceTable, EndpointDecl, EndpointId, EndpointKind, Epoch, ErrorBody, ErrorCode,
-    FlowId, FlowRx, FlowTx, Generation, Instant, LatencyClass, LinkState, MediaTime,
+    FlowId, FlowRx, FlowTx, Generation, GroupId, Instant, LatencyClass, LinkState, MediaTime,
     MulticastRange, PacketTime, PolicyRules, PreflightRecord, PreflightState, PreflightVerdict,
-    QueryKind, RoleChanges, RouteOp, RouteOpKind, RoutePolicy, RouteRange, RxMap, RxMore, RxStats,
-    SampleRate, SinkGrant, Stage, Status, SystemId, TableVersion, TxnId, TxnReply,
+    ProtectGroup, ProtectGroups, ProtectRef, ProtectState, QueryKind, RoleChanges, RouteOp,
+    RouteOpKind, RoutePolicy, RouteRange, RxMap, RxMore, RxStats, SampleRate, Side, SinkGrant,
+    Stage, Status, SystemId, TableVersion, TxnId, TxnReply,
 };
 
 const M: u8 = 1;
@@ -32,6 +33,7 @@ const E: u8 = 3;
 const PREFLIGHT: u8 = 0xff;
 
 /// One emulated device.
+#[expect(clippy::struct_excessive_bools, reason = "one switch per fault")]
 struct Node {
     device: DeviceRouting,
     capabilities: Capabilities,
@@ -49,6 +51,10 @@ struct Node {
     fail_commits: bool,
     /// Every `ReadEndpoints` of it fails.
     fail_endpoint_reads: bool,
+    /// Holds its Stage in `deferred` instead of answering it.
+    hold_stage: bool,
+    /// Status key 7 ([AB-34]).
+    protection: Vec<ProtectState>,
 }
 
 struct Sim {
@@ -66,6 +72,8 @@ struct Sim {
     deferred: Vec<MasterAction>,
     adoptions: Vec<Ticket>,
     releases: Vec<(Ticket, DeviceId)>,
+    /// `ProtectSwitch` commands in order: device, group, side, time (ms).
+    switches: Vec<(DeviceId, GroupId, Side, u64)>,
 }
 
 fn node(
@@ -86,6 +94,8 @@ fn node(
         reject: None,
         fail_commits: false,
         fail_endpoint_reads: false,
+        hold_stage: false,
+        protection: Vec::new(),
     }
 }
 
@@ -139,6 +149,7 @@ impl Sim {
             deferred: Vec::new(),
             adoptions: Vec::new(),
             releases: Vec::new(),
+            switches: Vec::new(),
         };
         sim.run();
         sim
@@ -246,38 +257,7 @@ impl Sim {
                     device,
                     txn,
                     changes,
-                } => {
-                    self.stages.push((device, txn));
-                    let epoch = self.master.epoch();
-                    let node = self.nodes.get_mut(&device).unwrap();
-                    if node.silent {
-                        continue;
-                    }
-                    if let Some(code) = node.reject {
-                        self.master.on_stage_failed(now, device, txn, Some(code));
-                        continue;
-                    }
-                    let bytes = cbor::encode(&changes);
-                    let chunk = Stage {
-                        txn,
-                        total: u32::try_from(bytes.len()).unwrap(),
-                        offset: 0,
-                        data: bytes,
-                    };
-                    let capabilities = node.capabilities.clone();
-                    let endpoints = node.endpoints.clone();
-                    let ctx = DeviceContext {
-                        capabilities: &capabilities,
-                        has_path_b: false,
-                        endpoints: &endpoints,
-                        rx_buffer_samples: required_rx_buffer(SampleRate::Hz96000),
-                        max_table_bytes: 65_536,
-                    };
-                    match node.device.on_stage(now, epoch, &chunk, &ctx) {
-                        Ok(_) => self.master.on_stage_ack(now, device, txn),
-                        Err(code) => self.master.on_stage_failed(now, device, txn, Some(code)),
-                    }
-                }
+                } => self.stage(device, txn, changes),
                 MasterAction::Commit { device, txn, at } => {
                     self.commits.push((device, txn, at));
                     if self.nodes[&device].fail_commits {
@@ -304,7 +284,55 @@ impl Sim {
                 MasterAction::StoreEpoch(epoch) => self.epochs.push(epoch),
                 MasterAction::Adopt { ticket, .. } => self.adoptions.push(ticket),
                 MasterAction::Release { ticket, device } => self.releases.push((ticket, device)),
+                MasterAction::ProtectSwitch {
+                    device,
+                    group,
+                    side,
+                } => self.switches.push((device, group, side, self.millis)),
             }
+        }
+    }
+
+    /// Carries a Stage to its device and the result back.
+    fn stage(&mut self, device: DeviceId, txn: TxnId, changes: tunnel_types::StageChanges) {
+        let now = self.now;
+        if self.nodes[&device].hold_stage {
+            self.deferred.push(MasterAction::Stage {
+                device,
+                txn,
+                changes,
+            });
+            return;
+        }
+        self.stages.push((device, txn));
+        let epoch = self.master.epoch();
+        let node = self.nodes.get_mut(&device).unwrap();
+        if node.silent {
+            return;
+        }
+        if let Some(code) = node.reject {
+            self.master.on_stage_failed(now, device, txn, Some(code));
+            return;
+        }
+        let bytes = cbor::encode(&changes);
+        let chunk = Stage {
+            txn,
+            total: u32::try_from(bytes.len()).unwrap(),
+            offset: 0,
+            data: bytes,
+        };
+        let capabilities = node.capabilities.clone();
+        let endpoints = node.endpoints.clone();
+        let ctx = DeviceContext {
+            capabilities: &capabilities,
+            has_path_b: false,
+            endpoints: &endpoints,
+            rx_buffer_samples: required_rx_buffer(SampleRate::Hz96000),
+            max_table_bytes: 65_536,
+        };
+        match node.device.on_stage(now, epoch, &chunk, &ctx) {
+            Ok(_) => self.master.on_stage_ack(now, device, txn),
+            Err(code) => self.master.on_stage_failed(now, device, txn, Some(code)),
         }
     }
 
@@ -323,36 +351,7 @@ impl Sim {
                     .map(|(d, _)| *d)
                     .collect();
                 for d in senders {
-                    let node = &self.nodes[&d];
-                    let table = node.device.table();
-                    // Every RX half delivers each slot with a 100 µs margin
-                    // and the system's media DSCP.
-                    let rx_stats = table
-                        .rx
-                        .iter()
-                        .map(|rx| RxStats {
-                            flow: rx.id,
-                            received: 1_000,
-                            late: 0,
-                            lost: 0,
-                            duplicate: 0,
-                            margin_us: Some(100),
-                            more: Some(RxMore {
-                                copies_a: None,
-                                copies_b: None,
-                                dscp: Some(table.system_config.dscp_media),
-                            }),
-                        })
-                        .collect();
-                    let status = Status {
-                        config_version: node.config_version,
-                        table_version: table.version,
-                        clock_state: node.clock_state,
-                        offset_ns: node.offset_ns,
-                        rx_stats,
-                        links: LinkState { a: true, b: None },
-                        counters: None,
-                    };
+                    let status = self.status_of(d);
                     let epoch = self.master.epoch();
                     // After a handover the old master answers NOT_MASTER
                     // ([ROUTE-20]).
@@ -375,6 +374,43 @@ impl Sim {
                 }
             }
             self.run();
+        }
+    }
+
+    /// The Status of device `d` now ([ROUTE-62]): every RX half delivers
+    /// each slot with a 100 µs margin, and key 7 is the node's protected
+    /// state.
+    fn status_of(&self, d: DeviceId) -> Status {
+        let node = &self.nodes[&d];
+        let table = node.device.table();
+        // Every RX half delivers each slot with a 100 µs margin
+        // and the system's media DSCP.
+        let rx_stats = table
+            .rx
+            .iter()
+            .map(|rx| RxStats {
+                flow: rx.id,
+                received: 1_000,
+                late: 0,
+                lost: 0,
+                duplicate: 0,
+                margin_us: Some(100),
+                more: Some(RxMore {
+                    copies_a: None,
+                    copies_b: None,
+                    dscp: Some(table.system_config.dscp_media),
+                }),
+            })
+            .collect();
+        Status {
+            config_version: node.config_version,
+            table_version: table.version,
+            clock_state: node.clock_state,
+            offset_ns: node.offset_ns,
+            rx_stats,
+            links: LinkState { a: true, b: None },
+            counters: None,
+            protection: node.protection.clone(),
         }
     }
 
@@ -1045,6 +1081,7 @@ fn rebuild_orphans_and_pending_halves() {
         sender: dev(sender),
         group_a: None,
         group_b: None,
+        protect: None,
     };
     let mut table = empty_table(SampleRate::Hz96000, true);
     table.active_endpoints = vec![ep(0x21)];
@@ -1108,6 +1145,7 @@ fn pending_after_reconcile_is_cleaned_up_later() {
         sender: dev(sender),
         group_a: None,
         group_b: None,
+        protect: None,
     };
     let mut d_table = empty_table(SampleRate::Hz96000, true);
     d_table.active_endpoints = vec![ep(0x21)];
@@ -1139,6 +1177,7 @@ fn pending_after_reconcile_is_cleaned_up_later() {
             .map(|a| Destination { a, b: None })
             .to_vec(),
         ab: false,
+        protected: false,
     }];
     e_table.rx = vec![rx_half(52, 9, ep(0x42))];
     sim.add(
@@ -1196,6 +1235,7 @@ fn a_running_cleanup_is_not_due_again() {
         sender: dev(9),
         group_a: None,
         group_b: None,
+        protect: None,
     }];
     sim.add(
         D,
@@ -1664,4 +1704,377 @@ fn route_policy_survives_a_master_restart() {
     sim.register(E);
     sim.advance(1_000);
     assert_eq!(sim.table(E).route_policy, grant_d);
+}
+
+// ------------------------------------------------------------ protected groups
+
+const SM: u8 = 4;
+const SB: u8 = 5;
+const R1: u8 = 6;
+const R2: u8 = 7;
+const R3: u8 = 8;
+const SX: u8 = 9;
+const SY: u8 = 10;
+const R4: u8 = 11;
+
+/// A host-class device with the protected-flow keys and packet times.
+fn protected_caps(master_capable: bool, receive: bool, send: bool, packets: &[u8]) -> Capabilities {
+    Capabilities {
+        master_capable,
+        protected_receive: receive,
+        protected_send: send,
+        ..common::with_packet_times(host(), packets)
+    }
+}
+
+fn group_id(n: u16) -> GroupId {
+    GroupId::new(n).unwrap()
+}
+
+fn groups(list: &[(u16, u8, u8)]) -> ProtectGroups {
+    ProtectGroups::new(
+        list.iter()
+            .map(|&(id, main, backup)| ProtectGroup {
+                id: group_id(id),
+                main: ep(main),
+                backup: ep(backup),
+            })
+            .collect(),
+    )
+    .unwrap()
+}
+
+/// The devices of CT-ROUTE-23 after the rebuild: host-class senders `S_m`
+/// (sources 0x41, 0x42) and `S_b` (sources 0x51, and 0x52 with 2 channels),
+/// receivers R1 and R2 (key 12) with packet time lists that share 12, R3
+/// without key 12, a master-capable sender `S_x` (0x91, key 13), a sender
+/// `S_y` without key 13 (0xa1), and R4 that takes packet time 6 only.
+fn protected_system() -> Sim {
+    let mut sim = Sim::new();
+    let source = |n, channels| decl(ep(n), EndpointKind::Source, channels);
+    let sink = |n| decl(ep(n), EndpointKind::Sink, 4);
+    let devices = [
+        (
+            SM,
+            protected_caps(false, false, true, &[6, 12, 24]),
+            vec![source(0x41, 4), source(0x42, 4)],
+            false,
+        ),
+        (
+            SB,
+            protected_caps(false, false, true, &[12, 24]),
+            vec![source(0x51, 4), source(0x52, 2)],
+            false,
+        ),
+        (
+            R1,
+            protected_caps(true, true, false, &[12, 24]),
+            vec![sink(0x61)],
+            true,
+        ),
+        (
+            R2,
+            protected_caps(true, true, false, &[6, 12]),
+            vec![sink(0x71)],
+            true,
+        ),
+        (
+            R3,
+            protected_caps(true, false, false, &[12, 24]),
+            vec![sink(0x81)],
+            true,
+        ),
+        (
+            SX,
+            protected_caps(true, false, true, &[12, 24]),
+            vec![source(0x91, 4)],
+            true,
+        ),
+        (
+            SY,
+            protected_caps(false, false, false, &[12, 24]),
+            vec![source(0xa1, 4)],
+            false,
+        ),
+        (
+            R4,
+            protected_caps(true, false, false, &[6]),
+            vec![sink(0xb1)],
+            true,
+        ),
+    ];
+    for (n, caps, endpoints, master_capable) in devices {
+        sim.add(
+            n,
+            node(
+                caps,
+                [10, 0, 0, n],
+                endpoints,
+                empty_table(SampleRate::Hz96000, master_capable),
+            ),
+        );
+        sim.register(n);
+    }
+    sim.advance(2_500);
+    sim
+}
+
+fn txn_reply(sim: &mut Sim, request: ClientRequest) -> Result<TxnReply, ErrorBody> {
+    let ticket = sim.submit(request)?;
+    sim.advance(500);
+    sim.reply(ticket).unwrap()
+}
+
+/// The main and backup routes of CT-ROUTE-23: 0x41 to R1 and R2.
+fn protected_routes(sim: &mut Sim) {
+    sim.master
+        .submit(sim.now, Ticket(900), route(ep(0x41), 0, ep(0x61), 0, 4))
+        .unwrap();
+    sim.run();
+    sim.advance(500);
+    txn_reply(sim, route(ep(0x41), 0, ep(0x71), 0, 4)).unwrap();
+}
+
+/// CT-ROUTE-23, [ROUTE-85] to [ROUTE-89]: `SetProtection` checks, protected
+/// flows to receivers that declare key 12, the arm count on a cycle
+/// change of the main sender, and the groups after a rebuild.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one conformance procedure, step by step"
+)]
+fn protected_groups_as_master() {
+    let mut sim = protected_system();
+    let stages = sim.stages.len();
+
+    // (a) to (d): refused with the errors of ROUTE-86, nothing changes.
+    let cases = [
+        (
+            groups(&[(1, 0x91, 0x51)]),
+            ErrorBody::caused_by(ErrorCode::Capability, dev(SX)),
+        ),
+        (
+            groups(&[(1, 0xa1, 0x51)]),
+            ErrorBody::caused_by(ErrorCode::Capability, dev(SY)),
+        ),
+        (
+            groups(&[(1, 0x41, 0x52)]),
+            ErrorBody::from(ErrorCode::BadReference),
+        ),
+        (
+            groups(&[(1, 0x41, 0x42)]),
+            ErrorBody::from(ErrorCode::BadReference),
+        ),
+    ];
+    for (list, error) in cases {
+        assert_eq!(
+            txn_reply(&mut sim, ClientRequest::SetProtection(list)),
+            Err(error)
+        );
+    }
+    assert!(sim.master.protection().is_empty());
+    assert_eq!(sim.stages.len(), stages);
+
+    // (e) One transaction writes the groups to every device.
+    let list = groups(&[(1, 0x41, 0x51)]);
+    txn_reply(&mut sim, ClientRequest::SetProtection(list.clone())).unwrap();
+    for n in [M, SM, SB, R1, R2, R3, SX, SY, R4] {
+        assert_eq!(sim.table(n).protection, list, "device {n}");
+    }
+    protected_routes(&mut sim);
+    assert_eq!(
+        txn_reply(&mut sim, route(ep(0x41), 0, ep(0x81), 0, 4)),
+        Err(ErrorBody::caused_by(ErrorCode::Capability, dev(R3)))
+    );
+
+    let main = |sim: &Sim, n: u8| -> FlowRx {
+        sim.table(n)
+            .rx
+            .iter()
+            .find(|rx| rx.protect.is_some_and(|p| p.side() == Side::Main))
+            .unwrap()
+            .clone()
+    };
+    for n in [R1, R2] {
+        let table = sim.table(n);
+        assert_eq!(table.rx.len(), 2, "device {n}");
+        let backup = table
+            .rx
+            .iter()
+            .find(|rx| rx.protect == Some(ProtectRef::Backup { group: group_id(1) }))
+            .unwrap();
+        let main = main(&sim, n);
+        assert_eq!(
+            main.protect,
+            Some(ProtectRef::Main {
+                group: group_id(1),
+                arm: 0
+            })
+        );
+        assert_eq!(main.sender, dev(SM));
+        assert_eq!(backup.sender, dev(SB));
+        assert_eq!(
+            (main.packet_time, main.declared_latency),
+            (backup.packet_time, backup.declared_latency)
+        );
+        assert_eq!(main.packet_time, PacketTime::N12);
+    }
+    assert!(sim.table(SM).tx.iter().all(|tx| tx.protected));
+    assert!(sim.table(SB).tx.iter().all(|tx| tx.protected));
+    let Ok(QueryValue::Routes(routes)) = sim.master.query(sim.now, QueryKind::Routes, None) else {
+        panic!("routes");
+    };
+    assert_eq!(routes.len(), 8);
+    assert!(routes.iter().all(|r| r.source.endpoint == ep(0x41)));
+    let Ok(QueryValue::Protection(records)) =
+        sim.master.query(sim.now, QueryKind::Protection, None)
+    else {
+        panic!("protection");
+    };
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].side, Side::Main);
+
+    // (f) A normal flow with packet time 6 from S_m changes its cycle: the
+    // transaction raises the arm count and puts every main RX half.
+    let before = sim.stages.len();
+    txn_reply(&mut sim, route(ep(0x42), 0, ep(0xb1), 0, 4)).unwrap();
+    assert_eq!(sim.master.arm_count(group_id(1)), 1);
+    for n in [R1, R2] {
+        assert_eq!(
+            main(&sim, n).protect,
+            Some(ProtectRef::Main {
+                group: group_id(1),
+                arm: 1
+            })
+        );
+        assert!(sim.stages[before..].iter().any(|(d, _)| *d == dev(n)));
+    }
+
+    // (g) After a rebuild: the same groups, routes, flows and arm count.
+    let tables: Vec<DeviceTable> = [SM, SB, R1, R2, R4].map(|n| sim.table(n).clone()).into();
+    let routes = sim.master.routes().clone();
+    sim.restart_master(Epoch(2));
+    for n in [SM, SB, R1, R2, R3, SX, SY, R4] {
+        sim.register_with_epoch(n, Epoch(2)).unwrap();
+    }
+    sim.advance(3_000);
+    assert!(!sim.master.is_rebuilding());
+    assert_eq!(*sim.master.protection(), list);
+    assert_eq!(*sim.master.routes(), routes);
+    assert_eq!(sim.master.arm_count(group_id(1)), 1);
+    for (n, before) in [SM, SB, R1, R2, R4].into_iter().zip(tables) {
+        assert_eq!(sim.table(n).tx, before.tx, "device {n}");
+        assert_eq!(sim.table(n).rx, before.rx, "device {n}");
+    }
+}
+
+fn state(group: u16, side: Side) -> ProtectState {
+    ProtectState {
+        group: group_id(group),
+        side,
+        armed: true,
+        split: false,
+    }
+}
+
+/// CT-ROUTE-24, [ROUTE-90] to [ROUTE-93]: `ProtectSwitch` at once, in a
+/// transaction; later reports; the Status repair and its hold-off;
+/// `ProtectSelect`; no route, flow or table change.
+#[test]
+fn switch_command_as_master() {
+    let mut sim = protected_system();
+    txn_reply(
+        &mut sim,
+        ClientRequest::SetProtection(groups(&[(1, 0x41, 0x51)])),
+    )
+    .unwrap();
+    protected_routes(&mut sim);
+    let four = [SM, SB, R1, R2].map(dev);
+    let sent = |sim: &Sim, from: usize| -> Vec<(DeviceId, Side)> {
+        sim.switches[from..]
+            .iter()
+            .map(|(d, _, side, _)| (*d, *side))
+            .collect()
+    };
+
+    // (a) A client transaction is in STAGING: R4 holds its StageAck.
+    sim.nodes.get_mut(&dev(R4)).unwrap().hold_stage = true;
+    let ticket = sim.submit(route(ep(0x42), 0, ep(0xb1), 0, 4)).unwrap();
+    let stages = sim.stages.len();
+    let commits = sim.commits.len();
+    sim.master
+        .on_protect_report(sim.now, dev(R1), group_id(1))
+        .unwrap();
+    sim.run();
+    assert_eq!(sent(&sim, 0), four.map(|d| (d, Side::Backup)));
+    assert!(sim.switches.iter().all(|s| s.3 == sim.millis));
+    assert_eq!((sim.stages.len(), sim.commits.len()), (stages, commits));
+    assert_eq!(sim.master.side(group_id(1)), Side::Backup);
+    // The client transaction goes on.
+    sim.nodes.get_mut(&dev(R4)).unwrap().hold_stage = false;
+    for action in std::mem::take(&mut sim.deferred) {
+        let MasterAction::Stage { device, txn, .. } = action else {
+            continue;
+        };
+        sim.master.on_stage_ack(sim.now, device, txn);
+    }
+    sim.run();
+    sim.advance(500);
+    assert!(sim.reply(ticket).unwrap().is_ok());
+    let tables: Vec<DeviceTable> = [SM, SB, R1, R2].map(|n| sim.table(n).clone()).into();
+    let routes = sim.master.routes().clone();
+
+    // (b) A later report: ProtectSwitch to the reporter only.
+    let from = sim.switches.len();
+    sim.master
+        .on_protect_report(sim.now, dev(R2), group_id(1))
+        .unwrap();
+    sim.run();
+    assert_eq!(sent(&sim, from), [(dev(R2), Side::Backup)]);
+
+    // (c) R2 missed it and reports main 3 s later: repaired.
+    sim.advance(3_000);
+    let from = sim.switches.len();
+    sim.nodes.get_mut(&dev(R2)).unwrap().protection = vec![state(1, Side::Main)];
+    let status = sim.status_of(dev(R2));
+    let epoch = sim.master.epoch();
+    sim.master
+        .on_status(sim.now, dev(R2), epoch, status)
+        .unwrap();
+    sim.run();
+    assert_eq!(sent(&sim, from), [(dev(R2), Side::Backup)]);
+    sim.nodes.get_mut(&dev(R2)).unwrap().protection = Vec::new();
+
+    // (d) The operator returns the group to the main.
+    let from = sim.switches.len();
+    sim.master
+        .protect_select(sim.now, group_id(1), Side::Main)
+        .unwrap();
+    sim.run();
+    assert_eq!(sent(&sim, from), four.map(|d| (d, Side::Main)));
+    assert_eq!(sim.master.side(group_id(1)), Side::Main);
+
+    // (e) 0.5 s later R1's Status in flight still shows the backup: held off.
+    sim.advance(500);
+    let from = sim.switches.len();
+    sim.nodes.get_mut(&dev(R1)).unwrap().protection = vec![state(1, Side::Backup)];
+    let status = sim.status_of(dev(R1));
+    sim.master
+        .on_status(sim.now, dev(R1), epoch, status)
+        .unwrap();
+    sim.run();
+    assert_eq!(sent(&sim, from), []);
+    assert_eq!(sim.master.side(group_id(1)), Side::Main);
+
+    // ROUTE-93: no switch changed a route, a flow or a table.
+    assert_eq!(*sim.master.routes(), routes);
+    for (n, before) in [SM, SB, R1, R2].into_iter().zip(tables) {
+        assert_eq!(*sim.table(n), before, "device {n}");
+    }
+
+    // ROUTE-90: a group that is not in the list.
+    assert_eq!(
+        sim.master.on_protect_report(sim.now, dev(R1), group_id(9)),
+        Err(ErrorBody::from(ErrorCode::BadReference))
+    );
 }

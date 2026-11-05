@@ -130,6 +130,7 @@ pub fn ab_merge(input: &MergeInput<'_>) -> Result<MergeOutput, MergeError> {
         sender: DeviceId([0; 8]),
         group_a: None,
         group_b: None,
+        protect: None,
     };
     let mut receiver = Receiver::new(
         input.rate,

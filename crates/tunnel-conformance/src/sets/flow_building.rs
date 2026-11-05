@@ -322,6 +322,8 @@ fn capabilities(class: LatencyClass) -> Capabilities {
         max_rx_flows: 32,
         ab: false,
         max_unicast_destinations: 8,
+        protected_receive: false,
+        protected_send: false,
     }
 }
 

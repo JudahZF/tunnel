@@ -16,7 +16,8 @@
 //! - Master planning, pure functions:
 //!   - [`RouteSet`] and [`check_routes`]: routes and route checks
 //!     ([ROUTE-34], [ROUTE-35]).
-//!   - [`build()`]: the flow building algorithm ([ROUTE-36], [ROUTE-37]).
+//!   - [`build()`]: the flow building algorithm ([ROUTE-36], [ROUTE-37]),
+//!     with protected routes ([ROUTE-88]).
 //!   - [`AssignedFlow`]: flow halves ([ROUTE-38]).
 //!   - [`diff()`]: the diff, flow IDs and multicast groups ([ROUTE-42] to
 //!     [ROUTE-45]).
@@ -59,7 +60,7 @@ mod time;
 
 pub use build::{
     AssignedFlow, Delivery, DeviceProfile, FlowKind, PlanError, PlannedFlow, PlannedReceiver,
-    Topology, build, lan, packet_time, subnet,
+    Protection, Topology, build, lan, packet_time, subnet,
 };
 pub use diff::{
     Allocator, Changes, CurrentFlow, FlowDiff, FlowTables, check_limits, diff, plan_tables,

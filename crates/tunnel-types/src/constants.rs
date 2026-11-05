@@ -127,3 +127,17 @@ pub const COMMIT_ALIGNMENT: u64 = 24;
 pub const COMMIT_LEAD_HARDWARE: Duration = Duration::from_millis(150);
 /// Commit lead when an affected device is host class ([ROUTE-49]).
 pub const COMMIT_LEAD_HOST: Duration = Duration::from_millis(250);
+
+// ------------------------------------------------------------------ protected flows
+
+/// Most protected groups of a system ([ROUTE-85]).
+pub const MAX_PROTECT_GROUPS: usize = 64;
+/// A receiver arms a group again at the latest this long after T (03
+/// AB-30): the system rate in samples.
+pub const PROTECT_REARM: Duration = Duration::from_secs(1);
+/// A receiver raises the split-mix alarm this long after it cut a group by
+/// itself with no `ProtectSwitch` with side backup (03 AB-33).
+pub const SPLIT_MIX_TIME: Duration = Duration::from_secs(1);
+/// The master ignores a device's Status side for a group this long after
+/// its last `ProtectSwitch` for the group to the device ([ROUTE-91]).
+pub const PROTECT_HOLD_OFF: Duration = Duration::from_secs(2);

@@ -194,6 +194,7 @@ fn rx_flow(profile: Profile, flow: u32, generation: u16, channels: u16) -> FlowR
         sender: DeviceId([2; 8]),
         group_a: None,
         group_b: None,
+        protect: None,
     }
 }
 
@@ -208,6 +209,7 @@ fn tx_flow(profile: Profile, flow: u32, generation: u16, channels: u16) -> FlowT
             b: None,
         }],
         ab: false,
+        protected: false,
     }
 }
 

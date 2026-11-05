@@ -1369,6 +1369,7 @@ mod tests {
             sender: DeviceId([2; 8]),
             group_a: None,
             group_b: None,
+            protect: None,
         };
         let t = first + 24;
         let media = driver.media.as_deref_mut().unwrap();

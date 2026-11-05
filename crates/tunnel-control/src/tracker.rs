@@ -335,6 +335,7 @@ mod tests {
             rx_stats: Vec::new(),
             links: tunnel_types::LinkState { a: true, b: None },
             counters: None,
+            protection: Vec::new(),
         });
         assert_eq!(schedule(&status), (Vec::new(), 1000));
     }

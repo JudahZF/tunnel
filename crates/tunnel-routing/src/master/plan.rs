@@ -4,11 +4,13 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use core::net::Ipv4Addr;
 
-use tunnel_types::{DeviceId, DeviceTable, EndpointId, ErrorBody, FlowId};
+use tunnel_types::{
+    DeviceId, DeviceTable, EndpointId, ErrorBody, FlowId, GroupId, LatencyClass, PacketTime,
+};
 
 use super::{Entry, Master, Plan, PlanInput, TestFlows, merge};
 use crate::budget::{largest_budget, reported_budget};
-use crate::build::{Delivery, DeviceProfile, Topology, build};
+use crate::build::{Delivery, DeviceProfile, Protection, Topology, build};
 use crate::diff::{Allocator, Changes, CurrentFlow, check_limits, diff, tx_group};
 use crate::pairing::{Pairing, pair};
 use crate::routes::RouteSet;
@@ -50,6 +52,8 @@ impl Master {
             routes,
             config: self.config,
             route_policy: self.route_policy.clone(),
+            protection: self.protection.clone(),
+            arms: self.arms.clone(),
             extra,
             next_flow_id: self.next_flow_id,
             test_flows: TestFlows::Keep,
@@ -60,11 +64,69 @@ impl Master {
         flow.sender == self.own && self.test_flows.contains(&flow.tx.id)
     }
 
-    /// Plans one transaction: build ([ROUTE-36]), diff ([ROUTE-42] to
-    /// [ROUTE-45]), test flows ([ROUTE-60]), pending map entries
-    /// ([ROUTE-23]), limits ([ROUTE-46]) and the budget check ([NET-21]).
-    pub(super) fn plan(&self, input: PlanInput) -> Result<Plan, ErrorBody> {
-        let topology = self.topology(input.hosts);
+    /// Plans one transaction: build ([ROUTE-36], [ROUTE-88]), diff
+    /// ([ROUTE-42] to [ROUTE-45]), test flows ([ROUTE-60]), pending map
+    /// entries ([ROUTE-23]), limits ([ROUTE-46]) and the budget check
+    /// ([NET-21]).
+    ///
+    /// When the transaction changes the host cycle size of a host-class
+    /// main sender of a group, it raises the group's arm count and plans
+    /// again, so that it puts every main RX half of the group ([ROUTE-89]).
+    /// A new arm count changes only RX halves, so no cycle size changes
+    /// again.
+    pub(super) fn plan(&self, input: &PlanInput) -> Result<Plan, ErrorBody> {
+        let plan = self.plan_with(input, &input.arms)?;
+        let arms = self.raised_arms(input, &plan.changes);
+        if arms == input.arms {
+            Ok(plan)
+        } else {
+            self.plan_with(input, &arms)
+        }
+    }
+
+    /// [ROUTE-89]: the arm counts of `input`, each raised by 1 (wrapping)
+    /// for a group whose main sender is host class and whose cycle size
+    /// `changes` change. The cycle size is the smallest packet time of the
+    /// device's flows, or 12 (09 section 4.6).
+    fn raised_arms(&self, input: &PlanInput, changes: &Changes) -> BTreeMap<GroupId, u16> {
+        let cycle = |table: &DeviceTable| {
+            table
+                .tx
+                .iter()
+                .map(|t| t.packet_time)
+                .chain(table.rx.iter().map(|r| r.packet_time))
+                .min()
+                .unwrap_or(PacketTime::N12)
+        };
+        let mut arms = input.arms.clone();
+        for group in &input.protection {
+            let Some(sender) = input.hosts.get(&group.main) else {
+                continue;
+            };
+            let Some(entry) = self.devices.get(sender) else {
+                continue;
+            };
+            let (Some(before), Some(change)) = (entry.table.as_ref(), changes.get(sender)) else {
+                continue;
+            };
+            let mut after = before.clone();
+            change.apply(&mut after);
+            if entry.registration.capabilities.latency_class == LatencyClass::Host
+                && cycle(before) != cycle(&after)
+            {
+                let arm = arms.entry(group.id).or_insert(0);
+                *arm = arm.wrapping_add(1);
+            }
+        }
+        arms
+    }
+
+    fn plan_with(
+        &self,
+        input: &PlanInput,
+        arms: &BTreeMap<GroupId, u16>,
+    ) -> Result<Plan, ErrorBody> {
+        let topology = self.topology(input.hosts.clone());
         let current: Vec<CurrentFlow> = input
             .pairing
             .flows
@@ -79,10 +141,14 @@ impl Master {
             reserved_groups,
         };
         let range = &input.config.multicast_range;
-        let planned = build(&input.routes, &topology, &input.config)?;
+        let protection = Protection {
+            groups: input.protection.clone(),
+            arms: arms.clone(),
+        };
+        let planned = build(&input.routes, &topology, &input.config, &protection)?;
         let flow_diff = diff(planned, &current, &topology, range, &allocator)?;
         let mut changes = flow_diff.changes;
-        merge(&mut changes, input.extra);
+        merge(&mut changes, input.extra.clone());
         allocator.next_flow_id = flow_diff.next_flow_id;
         for flow in &flow_diff.flows {
             allocator.reserved_flow_ids.insert(flow.id);
@@ -91,7 +157,7 @@ impl Master {
             }
         }
 
-        let test_flows = match input.test_flows {
+        let test_flows = match input.test_flows.clone() {
             TestFlows::Keep => self.test_flows.clone(),
             TestFlows::Start(planned) => {
                 let tests = diff(planned, &[], &topology, range, &allocator)?;
@@ -127,9 +193,11 @@ impl Master {
         );
         Ok(Plan {
             changes,
-            routes: input.routes,
+            routes: input.routes.clone(),
             config: input.config,
-            route_policy: input.route_policy,
+            route_policy: input.route_policy.clone(),
+            protection: protection.groups,
+            arms: protection.arms,
             next_flow_id: allocator.next_flow_id,
             budget: reported_budget(largest, &input.config),
             test_flows,

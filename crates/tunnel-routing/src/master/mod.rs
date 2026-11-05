@@ -10,6 +10,7 @@
 //! with no datagrams ([CTL-37]).
 
 mod plan;
+mod protect;
 mod query;
 mod requests;
 mod txn;
@@ -22,9 +23,9 @@ use core::time::Duration;
 
 use tunnel_types::{
     Capabilities, ClockRole, DeviceId, DeviceInfo, DeviceTable, EndpointDecl, EndpointId, Epoch,
-    ErrorBody, ErrorCode, FlowId, Instant, MediaTime, Registration, RoleChanges, RouteOp,
-    RoutePolicy, SampleRate, StageChanges, Status, SystemConfig, SystemId, TableVersion, TxnId,
-    TxnReply,
+    ErrorBody, ErrorCode, FlowId, GroupId, Instant, MediaTime, ProtectGroups, Registration,
+    RoleChanges, RouteOp, RoutePolicy, SampleRate, Side, StageChanges, Status, SystemConfig,
+    SystemId, TableVersion, TxnId, TxnReply,
 };
 
 use crate::build::{DeviceProfile, PlannedFlow};
@@ -86,6 +87,8 @@ pub enum ClientRequest {
     SetSystemConfig(SystemConfig),
     /// `SetRoutePolicy` ([ROUTE-82]).
     SetRoutePolicy(RoutePolicy),
+    /// `SetProtection` ([ROUTE-86]): replace every protected group.
+    SetProtection(ProtectGroups),
     /// `AdoptRequest` ([DISC-18]): the caller runs the adoption steps when
     /// [`MasterAction::Adopt`] comes.
     Adopt {
@@ -190,6 +193,18 @@ pub enum MasterAction {
     /// Store the new epoch as `E_s` and `E_acc`, and announce it as `E_m`
     /// ([ROUTE-12]).
     StoreEpoch(Epoch),
+    /// Send `ProtectSwitch(group, side)` to the device at once (a short
+    /// request), or apply it locally on the own device ([CTL-37]). Not a
+    /// transaction: no Stage, no commit time ([ROUTE-90]). The device's
+    /// answer changes nothing in the master.
+    ProtectSwitch {
+        /// The device.
+        device: DeviceId,
+        /// The group.
+        group: GroupId,
+        /// The side to play from the next group slot.
+        side: Side,
+    },
 }
 
 /// What the master needs to start authority ([ROUTE-15]).
@@ -351,6 +366,8 @@ struct Plan {
     routes: RouteSet,
     config: SystemConfig,
     route_policy: RoutePolicy,
+    protection: ProtectGroups,
+    arms: BTreeMap<GroupId, u16>,
     next_flow_id: FlowId,
     budget: Option<u32>,
     test_flows: BTreeSet<FlowId>,
@@ -366,6 +383,8 @@ struct PlanInput {
     hosts: BTreeMap<EndpointId, DeviceId>,
     config: SystemConfig,
     route_policy: RoutePolicy,
+    protection: ProtectGroups,
+    arms: BTreeMap<GroupId, u16>,
     extra: Changes,
     next_flow_id: FlowId,
     test_flows: TestFlows,
@@ -410,6 +429,7 @@ struct Revisions {
     telemetry: u32,
     preflight: u32,
     route_policy: u32,
+    protection: u32,
 }
 
 /// The master: registry, routes, rebuild, reconcile, transactions and
@@ -440,6 +460,10 @@ struct Revisions {
 /// - [ROUTE-75] to [ROUTE-82]: the route policy: `DENIED` for
 ///   `RouteRequest` and `SetActive`, `SetRoutePolicy`, refused routes
 ///   removed by the master, the policy in every table.
+/// - [ROUTE-85] to [ROUTE-93]: protected groups: `SetProtection` and its
+///   checks, protected routes as main and backup flows, the arm count,
+///   `ProtectReport` and `ProtectSelect` at once, outside the queue and any
+///   transaction, the side of each group and its repair from Status.
 /// - [NET-21]: `TxnReply` key 2. [DISC-21] and [DISC-33] on Register.
 /// - [DISC-34]: release. [NET-23], [NET-24]: preflight checks PF-1 to
 ///   PF-8.
@@ -453,6 +477,19 @@ pub struct Master {
     stored_epoch: Epoch,
     config: SystemConfig,
     route_policy: RoutePolicy,
+    /// The protected groups ([ROUTE-85]).
+    protection: ProtectGroups,
+    /// The arm count of each group ([ROUTE-89]).
+    arms: BTreeMap<GroupId, u16>,
+    /// The side of each group, in volatile memory only; absent means main
+    /// ([ROUTE-91]).
+    sides: BTreeMap<GroupId, Side>,
+    /// When the master last sent `ProtectSwitch` for a group to a device:
+    /// the Status repair holds off for [`PROTECT_HOLD_OFF`] after it
+    /// ([ROUTE-91]).
+    ///
+    /// [`PROTECT_HOLD_OFF`]: tunnel_types::constants::PROTECT_HOLD_OFF
+    switched: BTreeMap<(DeviceId, GroupId), Instant>,
     devices: BTreeMap<DeviceId, Entry>,
     routes: RouteSet,
     next_flow_id: FlowId,
@@ -488,6 +525,7 @@ impl Master {
         table.clock_role.priority1 = ClockRole::PRIORITY1_MASTER;
         let config = table.system_config;
         let route_policy = table.route_policy.clone();
+        let protection = table.protection.clone();
         let mut own = Entry::new(setup.registration, now.mono);
         own.endpoints = Some(setup.endpoints);
         own.table = Some(table);
@@ -500,6 +538,10 @@ impl Master {
             stored_epoch: setup.stored_epoch.max(setup.epoch),
             config,
             route_policy,
+            protection,
+            arms: BTreeMap::new(),
+            sides: BTreeMap::new(),
+            switched: BTreeMap::new(),
             devices: BTreeMap::from([(setup.own, own)]),
             routes: RouteSet::new(),
             next_flow_id: FlowId::MIN,
@@ -600,6 +642,7 @@ impl Master {
         if let Some(run) = &mut self.preflight.run {
             run.record(self.own, &status);
         }
+        self.repair_sides(now, self.own, &status.protection);
         if let Some(entry) = self.devices.get_mut(&self.own) {
             entry.status = Some((status, now.mono));
             self.revisions.telemetry = self.revisions.telemetry.wrapping_add(1);
@@ -746,6 +789,7 @@ impl Master {
         if let Some(run) = &mut self.preflight.run {
             run.record(device, &status);
         }
+        let protection = status.protection.clone();
         entry.status = Some((status, now.mono));
         self.revisions.telemetry = self.revisions.telemetry.wrapping_add(1);
         let unknown_endpoints = entry.endpoints.is_none();
@@ -755,6 +799,7 @@ impl Master {
         } else if !rebuilding && unknown_endpoints {
             self.read(device, ReadKind::Endpoints);
         }
+        self.repair_sides(now, device, &protection);
         self.drive(now);
         Ok(true)
     }

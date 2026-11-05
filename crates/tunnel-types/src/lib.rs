@@ -25,6 +25,10 @@
 //!   other bodies stay in `tunnel-control`.
 //! - [`RoutePolicy`]: the optional route policy of 05 section 8.6, which
 //!   the master checks and every device stores with its table.
+//! - Protected flows of 03 section 9 and 05 section 8.8: [`GroupId`],
+//!   [`Side`], [`ProtectRef`] (`flow-rx` key 10), [`ProtectGroups`]
+//!   (`device-table` key 7), [`ProtectState`] (`status` key 7) and
+//!   [`ProtectRecord`] (Query kind protection).
 //! - [`constants`]: README "Constants" and "Versions".
 //! - [`SystemKey`] and [`Tag`]: HMAC-SHA256 truncated to 16 bytes, with a
 //!   constant-time check.
@@ -63,6 +67,7 @@ mod grandmaster;
 mod id;
 mod instant;
 mod policy;
+mod protect;
 mod registry;
 mod request;
 mod status;
@@ -82,6 +87,9 @@ pub use id::{
 };
 pub use instant::Instant;
 pub use policy::{PolicyRules, RoutePolicy, RuleGrants, SinkGrant};
+pub use protect::{
+    GroupId, ProtectGroup, ProtectGroups, ProtectRecord, ProtectRef, ProtectState, Side,
+};
 pub use registry::{
     DeviceAddresses, DeviceInfo, DeviceRecord, DeviceState, EndpointRecord, FlowRecord, Interface,
     PreflightRecord, PreflightResult, PreflightState, PreflightVerdict, QueryKind, Registration,

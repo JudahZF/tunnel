@@ -58,6 +58,13 @@ impl Master {
             .route_policy
             .clone()
             .unwrap_or_else(|| self.route_policy.clone());
+        // ROUTE-26: the groups of the kept table; ROUTE-89: the arm counts
+        // of the main RX halves.
+        let protection = pairing
+            .protection
+            .clone()
+            .unwrap_or_else(|| self.protection.clone());
+        let arms = pairing.arm_counts();
         let hosts = pairing.hosts.clone();
         let mut routes = pairing.routes();
         routes.retain(|r| {
@@ -76,11 +83,13 @@ impl Master {
             hosts,
             config,
             route_policy,
+            protection,
+            arms,
             extra,
             next_flow_id,
             test_flows: TestFlows::Keep,
         };
-        let plan = self.plan(input)?;
+        let plan = self.plan(&input)?;
         if plan.changes.is_empty() {
             self.adopt_without_txn(plan);
             Ok(false)
@@ -89,9 +98,10 @@ impl Master {
         }
     }
 
-    /// Takes the routes, config and route policy of a plan that needs no
-    /// transaction.
+    /// Takes the routes, config, route policy and protected groups of a
+    /// plan that needs no transaction.
     pub(super) fn adopt_without_txn(&mut self, plan: Plan) {
+        self.take_protection(&plan.protection, &plan.arms);
         self.routes = plan.routes;
         self.config = plan.config;
         self.route_policy = plan.route_policy;
@@ -144,6 +154,8 @@ impl Master {
             routes: self.routes.clone(),
             config: self.config,
             route_policy: self.route_policy.clone(),
+            protection: self.protection.clone(),
+            arms: self.arms.clone(),
             next_flow_id: self.next_flow_id,
             budget: None,
             test_flows: self.test_flows.clone(),
@@ -182,7 +194,7 @@ impl Master {
         }
         let extra = pairing.drop_pending(&due);
         let input = self.input(pairing, self.routes.clone(), extra);
-        match self.plan(input) {
+        match self.plan(&input) {
             Ok(plan) if !plan.changes.is_empty() => self.start(now, Origin::Cleanup, plan),
             // Nothing to remove: forget the items, so the loop does not
             // come back to them.
@@ -200,7 +212,7 @@ impl Master {
         let pairing = self.pairing();
         let mut input = self.input(pairing, self.routes.clone(), Changes::new());
         input.test_flows = TestFlows::Stop;
-        match self.plan(input) {
+        match self.plan(&input) {
             Ok(plan) if !plan.changes.is_empty() => self.start(now, Origin::TestFlows, plan),
             Ok(_) => {
                 self.test_flows.clear();
@@ -267,7 +279,7 @@ impl Master {
         }
         let mut input = self.input(pairing, routes, extra);
         input.hosts = hosts;
-        match self.plan(input) {
+        match self.plan(&input) {
             Ok(plan) if !plan.changes.is_empty() => self.start(now, Origin::Maintenance, plan),
             Ok(plan) => {
                 self.adopt_without_txn(plan);
@@ -325,7 +337,7 @@ impl Master {
         }
         let pairing = self.pairing();
         let input = self.input(pairing, self.routes.clone(), extra);
-        match self.plan(input) {
+        match self.plan(&input) {
             Ok(plan) if !plan.changes.is_empty() => self.start(now, Origin::Reclaim(reclaim), plan),
             Ok(plan) => {
                 self.adopt_without_txn(plan);
@@ -337,8 +349,9 @@ impl Master {
 }
 
 /// The changes that make a device's table equal to the master's copy in
-/// flow halves, active endpoints, system config and route policy (step 2
-/// of [ROUTE-28]). A half whose generation cannot follow the device's one
+/// flow halves, active endpoints, system config, route policy and
+/// protected groups (step 2 of [ROUTE-28]; the groups are in every table,
+/// [ROUTE-85]). A half whose generation cannot follow the device's one
 /// ([ROUTE-52] row 6) is removed and put again.
 fn sync_changes(copy: &DeviceTable, read: &DeviceTable) -> DeviceChanges {
     let mut changes = DeviceChanges::default();
@@ -400,6 +413,9 @@ fn sync_changes(copy: &DeviceTable, read: &DeviceTable) -> DeviceChanges {
     }
     if copy.route_policy != read.route_policy {
         changes.route_policy = Some(copy.route_policy.clone());
+    }
+    if copy.protection != read.protection {
+        changes.protection = Some(copy.protection.clone());
     }
     changes
 }

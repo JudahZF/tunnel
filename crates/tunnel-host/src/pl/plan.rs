@@ -328,6 +328,7 @@ mod tests {
             sender: DeviceId([9; 8]),
             group_a: None,
             group_b: None,
+            protect: None,
         }
     }
 
@@ -342,6 +343,7 @@ mod tests {
                 b: None,
             }],
             ab: false,
+            protected: false,
         }
     }
 
@@ -360,6 +362,7 @@ mod tests {
             },
             system_config: SystemConfig::defaults(SampleRate::Hz96000),
             route_policy: RoutePolicy::Open,
+            protection: tunnel_types::ProtectGroups::none(),
         }
     }
 

@@ -160,6 +160,7 @@ fn test_flow(
         class,
         ab,
         latency: config.latency(class),
+        protect: None,
     })
 }
 

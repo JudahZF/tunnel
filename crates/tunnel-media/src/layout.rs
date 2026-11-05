@@ -179,6 +179,7 @@ pub(crate) mod tests {
             sender: DeviceId([2, 0, 0, 0xff, 0xfe, 0, 0, 1]),
             group_a: None,
             group_b: None,
+            protect: None,
         }
     }
 

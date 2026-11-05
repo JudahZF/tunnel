@@ -6,8 +6,8 @@ use core::time::Duration;
 /// A control message type: the `type` element of the envelope. The registry
 /// of 04 section 7 and CDDL `message`.
 ///
-/// Types 0, 4 to 15, 29 to 63, 72 to 94 and 105 to 65535 are reserved and
-/// have no variant. [`MessageType::from_code`] returns `None` for them.
+/// Types 0, 4 to 15, 29 to 63, 72, 75 to 91, 94 and 105 to 65535 are
+/// reserved and have no variant. [`MessageType::from_code`] returns `None` for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u16)]
 pub enum MessageType {
@@ -59,6 +59,17 @@ pub enum MessageType {
     Cancel = 70,
     /// Chunked read of the device table.
     ReadTable = 71,
+    /// A receiver cut a protected group to the backup by itself
+    /// ([ROUTE-90], 03 AB-27).
+    ProtectReport = 73,
+    /// The master's switch command for a protected group. Not a
+    /// transaction ([ROUTE-90], [CTL-49]).
+    ProtectSwitch = 74,
+    /// An operator command: return a protected group to the main, or switch
+    /// it to the backup ([ROUTE-92]).
+    ProtectSelect = 92,
+    /// Replace the protected groups ([ROUTE-86]).
+    SetProtection = 93,
     /// Replace or remove the route policy. Type 95, not 105: a v0 vector
     /// uses 105 as an unknown type.
     SetRoutePolicy = 95,
@@ -151,7 +162,7 @@ impl DeadlineClass {
 
 impl MessageType {
     /// Every registered type, in code order.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 38] = [
         Self::Ack,
         Self::Error,
         Self::Chunk,
@@ -176,6 +187,10 @@ impl MessageType {
         Self::CommitAck,
         Self::Cancel,
         Self::ReadTable,
+        Self::ProtectReport,
+        Self::ProtectSwitch,
+        Self::ProtectSelect,
+        Self::SetProtection,
         Self::SetRoutePolicy,
         Self::RouteRequest,
         Self::TxnReply,
@@ -221,6 +236,10 @@ impl MessageType {
             69 => Self::CommitAck,
             70 => Self::Cancel,
             71 => Self::ReadTable,
+            73 => Self::ProtectReport,
+            74 => Self::ProtectSwitch,
+            92 => Self::ProtectSelect,
+            93 => Self::SetProtection,
             95 => Self::SetRoutePolicy,
             96 => Self::RouteRequest,
             97 => Self::TxnReply,
@@ -264,6 +283,10 @@ impl MessageType {
             | Self::Commit
             | Self::Cancel
             | Self::ReadTable
+            | Self::ProtectReport
+            | Self::ProtectSwitch
+            | Self::ProtectSelect
+            | Self::SetProtection
             | Self::RouteRequest
             | Self::SetActive
             | Self::SetRoles
@@ -298,11 +321,15 @@ impl MessageType {
             | Self::Stage
             | Self::Commit
             | Self::Cancel
-            | Self::ReadTable => Auth::MasterCommand,
+            | Self::ReadTable
+            | Self::ProtectSwitch => Auth::MasterCommand,
             Self::AdoptRequest
             | Self::ReleaseRequest
             | Self::Register
             | Self::Status
+            | Self::ProtectReport
+            | Self::ProtectSelect
+            | Self::SetProtection
             | Self::RouteRequest
             | Self::SetActive
             | Self::SetRoles
@@ -327,6 +354,9 @@ impl MessageType {
             | Self::Stage
             | Self::Cancel
             | Self::ReadTable
+            | Self::ProtectReport
+            | Self::ProtectSwitch
+            | Self::ProtectSelect
             | Self::Query
             | Self::ResolveEndpoint
             | Self::RunPreflight => Some(DeadlineClass::Short),
@@ -337,7 +367,8 @@ impl MessageType {
             | Self::SetActive
             | Self::SetRoles
             | Self::SetSystemConfig
-            | Self::SetRoutePolicy => Some(DeadlineClass::Long),
+            | Self::SetRoutePolicy
+            | Self::SetProtection => Some(DeadlineClass::Long),
             Self::Status => Some(DeadlineClass::NoRetry),
             _ => None,
         }
@@ -364,6 +395,10 @@ impl MessageType {
                 | Self::SetRoles
                 | Self::SetSystemConfig
                 | Self::SetRoutePolicy
+                | Self::ProtectReport
+                | Self::ProtectSwitch
+                | Self::ProtectSelect
+                | Self::SetProtection
                 | Self::RunPreflight
         )
     }
@@ -381,6 +416,9 @@ impl MessageType {
             | Self::Release
             | Self::Register
             | Self::Cancel
+            | Self::ProtectReport
+            | Self::ProtectSwitch
+            | Self::ProtectSelect
             | Self::RunPreflight => &[Self::Ack, Self::Error],
             Self::ReadEndpoints | Self::ReadTable | Self::Query => &[Self::Chunk, Self::Error],
             Self::Status => &[Self::StatusAck, Self::Error],
@@ -390,7 +428,8 @@ impl MessageType {
             | Self::SetActive
             | Self::SetRoles
             | Self::SetSystemConfig
-            | Self::SetRoutePolicy => &[Self::TxnReply, Self::Error],
+            | Self::SetRoutePolicy
+            | Self::SetProtection => &[Self::TxnReply, Self::Error],
             Self::ResolveEndpoint => &[Self::ResolveReply, Self::Error],
             _ => &[],
         }

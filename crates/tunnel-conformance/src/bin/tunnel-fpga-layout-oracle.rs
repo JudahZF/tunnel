@@ -59,6 +59,7 @@ fn rx_layout(generation: u16, latency: u32, sinks: [u16; 2]) -> FlowRx {
         sender: DeviceId([2; 8]),
         group_a: None,
         group_b: None,
+        protect: None,
     }
 }
 fn tx_layout(generation: u16, sources: [u16; 2]) -> FlowTx {
@@ -72,6 +73,7 @@ fn tx_layout(generation: u16, sources: [u16; 2]) -> FlowTx {
             b: None,
         }],
         ab: false,
+        protected: false,
     }
 }
 fn packet(time: u64, generation: u16) -> Vec<u8> {

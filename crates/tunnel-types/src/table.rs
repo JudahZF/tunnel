@@ -13,6 +13,7 @@ use crate::config::SystemConfig;
 use crate::constants::MAX_CHUNK_DATA;
 use crate::id::{EndpointId, Epoch, FlowId, TxnId};
 use crate::policy::RoutePolicy;
+use crate::protect::ProtectGroups;
 
 /// The (epoch, txn) of the last commit applied to a device table. CDDL
 /// `table-version`: `[epoch, txn]`.
@@ -83,6 +84,15 @@ pub struct DeviceTable {
     /// ([ROUTE-81]).
     #[cbor(n(6), default, skip_if = "RoutePolicy::is_open")]
     pub route_policy: RoutePolicy,
+    /// Key 7: the protected groups. Absent when there is none
+    /// ([ROUTE-85]).
+    #[cbor(
+        n(7),
+        default,
+        skip_if = "ProtectGroups::is_empty",
+        decode_with = "crate::protect::some_groups"
+    )]
+    pub protection: ProtectGroups,
 }
 
 /// One staged change. CDDL `change`: an array whose first element is the
@@ -119,11 +129,15 @@ pub enum Change {
     /// `[7, route-policy / null]`: replace the route policy ([ROUTE-81]).
     #[n(7)]
     SetRoutePolicy(#[n(0)] RoutePolicy),
+    /// `[8, [* protect-group]]`: replace the protected groups; `[]` means
+    /// none ([ROUTE-85]).
+    #[n(8)]
+    SetProtection(#[n(0)] ProtectGroups),
 }
 
 impl Change {
     /// The change kinds of the CDDL `change` choices.
-    const KINDS: core::ops::RangeInclusive<u64> = 0..=7;
+    const KINDS: core::ops::RangeInclusive<u64> = 0..=8;
 }
 
 /// One element of `stage-changes`: a [`Change`] whose kind is checked
@@ -147,7 +161,7 @@ impl<'b, C> Decode<'b, C> for KnownChange {
 /// `[+ change]`.
 ///
 /// [ROUTE-47] gives the order: endpoint active changes, removes, puts, clock
-/// role, system config, route policy. Decoding rejects an empty list.
+/// role, system config, route policy, protected groups. Decoding rejects an empty list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StageChanges(pub Vec<Change>);
 
@@ -246,6 +260,7 @@ mod tests {
             sender: DeviceId([1; 8]),
             group_a: None,
             group_b: None,
+            protect: None,
         })]));
         // `flow-rx` key 2 (packet time) = 12 becomes 13.
         let key = rx.windows(2).position(|pair| pair == [0x02, 0x0c]).unwrap();
@@ -273,6 +288,7 @@ mod tests {
             },
             system_config: SystemConfig::defaults(SampleRate::Hz48000),
             route_policy: RoutePolicy::Open,
+            protection: ProtectGroups::none(),
         };
         let expected = bytes(
             "a6 00 82 00 00 01 80 02 80 03 80 04 82 18 80 18 80 \

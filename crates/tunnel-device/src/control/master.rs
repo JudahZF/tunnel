@@ -8,8 +8,8 @@ use std::net::SocketAddrV4;
 
 use tunnel_control::{
     AdoptRequest, AdoptingSystem, Cancel, ChunkedRead, Commit, InboundRequest, MasterAdoption,
-    MasterStep, MatchedResponse, Message, ReadProgress, ReadRequest, StageAck, StageWriter,
-    StatusAck, WriteProgress, read_chunk,
+    MasterStep, MatchedResponse, Message, ProtectSide, ReadProgress, ReadRequest, StageAck,
+    StageWriter, StatusAck, WriteProgress, read_chunk,
 };
 use tunnel_host::media::packet::Discard;
 use tunnel_host::ptp::messages::PtpCommand;
@@ -248,6 +248,9 @@ impl ControlDriver {
             Message::Query(_) | Message::ResolveEndpoint(_) => {
                 Some(self.on_read_request(now, request))
             }
+            Message::ProtectReport(_) | Message::ProtectSelect(_) => {
+                Some(self.on_protect_request(now, request))
+            }
             _ => self.submit_client_request(now, request),
         }
     }
@@ -309,6 +312,30 @@ impl ControlDriver {
         result.unwrap_or_else(Message::Error)
     }
 
+    /// `ProtectReport` from a device and `ProtectSelect` from a client:
+    /// answered at once, outside the client queue and any transaction
+    /// ([ROUTE-90], [ROUTE-92]).
+    fn on_protect_request(&mut self, now: Instant, request: &InboundRequest) -> Message {
+        let routing_now = self.routing_now(now);
+        let Some(runtime) = self.master.as_mut() else {
+            return Message::Error(ErrorBody::not_master(None));
+        };
+        let result = match &request.message {
+            Message::ProtectReport(report) => runtime.master.on_protect_report(
+                routing_now,
+                DeviceId::from(request.header.sender),
+                report.group,
+            ),
+            Message::ProtectSelect(select) => {
+                runtime
+                    .master
+                    .protect_select(routing_now, select.group, select.side)
+            }
+            _ => Err(ErrorCode::Internal.into()),
+        };
+        result.map_or_else(Message::Error, |()| Message::Ack)
+    }
+
     /// A client request that changes state: the master queues it and
     /// replies when it ends ([ROUTE-03], [ROUTE-48]). `AdoptRequest` and
     /// `ReleaseRequest` are long requests: their Ack comes at the end
@@ -334,6 +361,7 @@ impl ControlDriver {
             Message::SetRoutePolicy(set) => {
                 (ClientRequest::SetRoutePolicy(set.policy.clone()), txn)
             }
+            Message::SetProtection(set) => (ClientRequest::SetProtection(set.groups.clone()), txn),
             Message::AdoptRequest(AdoptRequest { device, address }) => (
                 ClientRequest::Adopt {
                     device: *device,
@@ -523,6 +551,32 @@ impl ControlDriver {
             } => self.start_adoption(now, ticket, AdoptRequest { device, address }),
             MasterAction::Release { ticket, device } => self.send_release(now, ticket, device),
             MasterAction::Reply { ticket, result } => self.on_master_reply(now, ticket, result),
+            MasterAction::ProtectSwitch {
+                device,
+                group,
+                side,
+            } if device == own => {
+                self.on_protect_switch(group, side);
+            }
+            MasterAction::ProtectSwitch {
+                device,
+                group,
+                side,
+            } => {
+                let address = self
+                    .master
+                    .as_ref()
+                    .and_then(|runtime| runtime.addresses.get(&device).copied());
+                if let Some(address) = address {
+                    self.request(
+                        now,
+                        address,
+                        Some(device.into()),
+                        &Message::ProtectSwitch(ProtectSide { group, side }),
+                        Purpose::Switch,
+                    );
+                }
+            }
             MasterAction::StoreEpoch(epoch) => {
                 // ROUTE-12: E_s is the clock state machine's; E_acc is ours.
                 let _ = records::raise_accepted_epoch(&*self.store, epoch);

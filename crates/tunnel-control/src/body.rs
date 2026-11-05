@@ -19,9 +19,9 @@ use minicbor::{Decode, Encode};
 use tunnel_types::cbor::{self, CborError};
 use tunnel_types::constants::MAX_CHUNK_DATA;
 use tunnel_types::{
-    Capabilities, DeviceId, DeviceInfo, EndpointId, ErrorBody, ErrorCode, MediaTime, QueryKind,
-    Registration, ResolveReply, RoleChanges, RouteOp, RoutePolicy, SampleRate, Stage, Status,
-    SystemConfig, SystemId, TxnId, TxnReply,
+    Capabilities, DeviceId, DeviceInfo, EndpointId, ErrorBody, ErrorCode, GroupId, MediaTime,
+    ProtectGroups, QueryKind, Registration, ResolveReply, RoleChanges, RouteOp, RoutePolicy,
+    SampleRate, Side, Stage, Status, SystemConfig, SystemId, TxnId, TxnReply,
 };
 
 use crate::adoption::X25519Public;
@@ -289,6 +289,42 @@ pub struct SetRoutePolicy {
     pub policy: RoutePolicy,
 }
 
+/// The body of `SetProtection`. CDDL `set-protection` ([ROUTE-86]).
+#[derive(Clone, Debug, PartialEq, Eq, Encode, Decode)]
+#[cbor(map)]
+pub struct SetProtection {
+    /// Key 0: the new protected groups. Empty removes them all.
+    #[n(0)]
+    pub groups: ProtectGroups,
+}
+
+/// The body of `ProtectReport`. CDDL `protect-report` ([ROUTE-90]): a
+/// receiver cut a group to the backup by itself (03 AB-27).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
+#[cbor(map)]
+pub struct ProtectReport {
+    /// Key 0: the group.
+    #[n(0)]
+    pub group: GroupId,
+    /// Key 1: the media time of the first sample that the receiver played
+    /// from the backup.
+    #[n(1)]
+    pub at: MediaTime,
+}
+
+/// The body of `ProtectSwitch` and `ProtectSelect`. CDDL `protect-switch`
+/// and `protect-select` ([ROUTE-90], [ROUTE-92]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
+#[cbor(map)]
+pub struct ProtectSide {
+    /// Key 0: the group.
+    #[n(0)]
+    pub group: GroupId,
+    /// Key 1: the side to play from the next group slot.
+    #[n(1)]
+    pub side: Side,
+}
+
 /// The body of Query: a chunked read of one query kind. CDDL `query`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
@@ -389,6 +425,14 @@ pub enum Message {
     Cancel(Cancel),
     /// Type 71, `read-table`. The encoded value is `device-table`.
     ReadTable(ReadRequest),
+    /// Type 73, `protect-report`.
+    ProtectReport(ProtectReport),
+    /// Type 74, `protect-switch`.
+    ProtectSwitch(ProtectSide),
+    /// Type 92, `protect-select`.
+    ProtectSelect(ProtectSide),
+    /// Type 93, `set-protection`.
+    SetProtection(SetProtection),
     /// Type 95, `set-route-policy`.
     SetRoutePolicy(SetRoutePolicy),
     /// Type 96, `route-request`.
@@ -486,6 +530,10 @@ impl Message {
             Self::CommitAck(_) => MessageType::CommitAck,
             Self::Cancel(_) => MessageType::Cancel,
             Self::ReadTable(_) => MessageType::ReadTable,
+            Self::ProtectReport(_) => MessageType::ProtectReport,
+            Self::ProtectSwitch(_) => MessageType::ProtectSwitch,
+            Self::ProtectSelect(_) => MessageType::ProtectSelect,
+            Self::SetProtection(_) => MessageType::SetProtection,
             Self::SetRoutePolicy(_) => MessageType::SetRoutePolicy,
             Self::RouteRequest(_) => MessageType::RouteRequest,
             Self::TxnReply(_) => MessageType::TxnReply,
@@ -522,6 +570,9 @@ impl Message {
             Self::Commit(body) => cbor::encode(body),
             Self::CommitAck(body) => cbor::encode(body),
             Self::Cancel(body) => cbor::encode(body),
+            Self::ProtectReport(body) => cbor::encode(body),
+            Self::ProtectSwitch(body) | Self::ProtectSelect(body) => cbor::encode(body),
+            Self::SetProtection(body) => cbor::encode(body),
             Self::RouteRequest(body) => cbor::encode(body),
             Self::TxnReply(body) => cbor::encode(body),
             Self::SetActive(body) => cbor::encode(body),
@@ -576,6 +627,10 @@ impl Message {
             MessageType::CommitAck => cbor::decode(body).map(Self::CommitAck),
             MessageType::Cancel => cbor::decode(body).map(Self::Cancel),
             MessageType::ReadTable => cbor::decode(body).map(Self::ReadTable),
+            MessageType::ProtectReport => cbor::decode(body).map(Self::ProtectReport),
+            MessageType::ProtectSwitch => cbor::decode(body).map(Self::ProtectSwitch),
+            MessageType::ProtectSelect => cbor::decode(body).map(Self::ProtectSelect),
+            MessageType::SetProtection => cbor::decode(body).map(Self::SetProtection),
             MessageType::SetRoutePolicy => cbor::decode(body).map(Self::SetRoutePolicy),
             MessageType::RouteRequest => cbor::decode(body).map(Self::RouteRequest),
             MessageType::TxnReply => cbor::decode(body).map(Self::TxnReply),
@@ -728,6 +783,7 @@ mod tests {
                     rx_stats: vec![],
                     links: LinkState { a: true, b: None },
                     counters: None,
+                    protection: Vec::new(),
                 }),
                 "a6 00 07 01 82 01 02 02 02 03 24 04 80 05 81 f5".into(),
             ),
@@ -852,6 +908,38 @@ mod tests {
                     devices: Some(vec![MASTER]),
                 }),
                 format!("a1 00 81 {dev}"),
+            ),
+            (
+                Message::ProtectReport(ProtectReport {
+                    group: GroupId::new(5).unwrap(),
+                    at: MediaTime(96_000),
+                }),
+                "a2 00 05 01 1a 00017700".into(),
+            ),
+            (
+                Message::ProtectSwitch(ProtectSide {
+                    group: GroupId::new(5).unwrap(),
+                    side: Side::Backup,
+                }),
+                "a2 00 05 01 01".into(),
+            ),
+            (
+                Message::ProtectSelect(ProtectSide {
+                    group: GroupId::new(300).unwrap(),
+                    side: Side::Main,
+                }),
+                "a2 00 19 012c 01 00".into(),
+            ),
+            (
+                Message::SetProtection(SetProtection {
+                    groups: ProtectGroups::new(vec![tunnel_types::ProtectGroup {
+                        id: GroupId::new(1).unwrap(),
+                        main: ENDPOINT,
+                        backup: EndpointId([0x22; 16]),
+                    }])
+                    .unwrap(),
+                }),
+                format!("a1 00 81 a3 00 01 01 {ep} 02 50 {}", "22".repeat(16)),
             ),
         ];
         let mut covered: Vec<MessageType> = cases.iter().map(|(m, _)| m.message_type()).collect();

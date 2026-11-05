@@ -6,7 +6,8 @@ use core::net::{Ipv4Addr, SocketAddrV4};
 
 use tunnel_types::{
     Capabilities, ChannelRef, Destination, DeviceAddresses, DeviceId, EndpointId, ErrorBody,
-    ErrorCode, FlowId, FlowRx, FlowTx, Generation, LatencyClass, PacketTime, RxMap, SystemConfig,
+    ErrorCode, FlowId, FlowRx, FlowTx, Generation, GroupId, LatencyClass, PacketTime, ProtectGroup,
+    ProtectGroups, ProtectRef, RxMap, Side, SystemConfig,
 };
 
 use crate::routes::RouteSet;
@@ -191,6 +192,29 @@ impl From<PlanError> for ErrorBody {
     }
 }
 
+/// The protected groups that flow building uses ([ROUTE-88]): the groups,
+/// and the arm count of each ([ROUTE-89]; absent means 0).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Protection {
+    /// The protected groups of the system ([ROUTE-85]).
+    pub groups: ProtectGroups,
+    /// The arm count of each group.
+    pub arms: BTreeMap<GroupId, u16>,
+}
+
+impl Protection {
+    /// The `flow-rx` key 10 of a protected RX half of `group` with `side`.
+    fn reference(&self, group: GroupId, side: Side) -> ProtectRef {
+        match side {
+            Side::Main => ProtectRef::Main {
+                group,
+                arm: self.arms.get(&group).copied().unwrap_or(0),
+            },
+            Side::Backup => ProtectRef::Backup { group },
+        }
+    }
+}
+
 /// Unicast or multicast delivery of a flow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FlowKind {
@@ -230,6 +254,10 @@ pub struct PlannedFlow {
     pub ab: bool,
     /// Declared latency L in samples ([ROUTE-40]).
     pub latency: u32,
+    /// The group and role of a protected flow ([ROUTE-88]): its TX half gets
+    /// `flow-tx` key 7 and its RX halves `flow-rx` key 10. `None` for a
+    /// flow of normal routes.
+    pub protect: Option<ProtectRef>,
 }
 
 impl PlannedFlow {
@@ -273,48 +301,94 @@ pub fn packet_time(
     })
 }
 
-/// Key of the `need` map of [ROUTE-36]: (S, C, AB). Its `Ord` is the build
-/// order: device, then class, then false before true.
-type NeedKey = (DeviceId, LatencyClass, bool);
+/// The protection element P of a need key ([ROUTE-88]): `None` for a normal
+/// route, else the group and role. `Ord` puts `None` first, then group ID
+/// order, main before backup.
+type Protect = Option<(GroupId, Side)>;
+
+/// Key of the `need` map of [ROUTE-36] and [ROUTE-88]: (S, C, AB, P). Its
+/// `Ord` is the build order: device, then class, then false before true,
+/// then P.
+type NeedKey = (DeviceId, LatencyClass, bool, Protect);
+
+/// `need[(S, C, AB, P)][R]`: the sorted source channels.
+type Need = BTreeMap<NeedKey, BTreeMap<DeviceId, BTreeSet<ChannelRef>>>;
+
+/// The class, packet time and latency that every flow of one group has
+/// ([ROUTE-88]): `Cg`, `Ng` and `Lg`.
+#[derive(Clone, Copy)]
+struct GroupTiming {
+    class: LatencyClass,
+    packet_time: PacketTime,
+    latency: u32,
+}
+
+/// `Cg`, `Ng` and `Lg` of [ROUTE-88] for group `group` with the hosts of its
+/// protected sinks `receivers`.
+fn group_timing(
+    group: &ProtectGroup,
+    receivers: &BTreeSet<DeviceId>,
+    topology: &Topology,
+    config: &SystemConfig,
+) -> Result<GroupTiming, PlanError> {
+    let main = topology.host(group.main)?;
+    let backup = topology.host(group.backup)?;
+    let (sm, sb) = (topology.device(main)?, topology.device(backup)?);
+    let profiles = receivers
+        .iter()
+        .map(|&r| topology.device(r))
+        .collect::<Result<Vec<_>, _>>()?;
+    let host_master = topology.device(topology.master)?.class() == LatencyClass::Host;
+    let split = profiles.iter().any(|r| !subnet(sm, r) || !subnet(sb, r));
+    let class = if host_master || split {
+        LatencyClass::Host
+    } else {
+        profiles
+            .iter()
+            .map(|p| p.class())
+            .fold(sm.class().max(sb.class()), LatencyClass::max)
+    };
+    let latency = config.latency(class);
+    let caps: Vec<&Capabilities> = [&sm.capabilities, &sb.capabilities]
+        .into_iter()
+        .chain(profiles.iter().map(|p| &p.capabilities))
+        .collect();
+    let packet_time = packet_time(class, &caps, latency).ok_or(PlanError::Capability(main))?;
+    Ok(GroupTiming {
+        class,
+        packet_time,
+        latency,
+    })
+}
 
 /// Builds flows from routes. Implements the algorithm of [ROUTE-36] step
-/// by step, with the packet time of [ROUTE-37] and the latency of
-/// [ROUTE-40]. The result is in the order the algorithm adds flows.
+/// by step, with the packet time of [ROUTE-37], the latency of [ROUTE-40]
+/// and the protected routes of [ROUTE-88]. The result is in the order the
+/// algorithm adds flows.
+///
+/// A route from the main endpoint of a group of `protection` is a
+/// protected route ([ROUTE-87]): it adds a main need from the main sender
+/// and a backup need from the same channel index of the backup endpoint,
+/// both with the group's `Ng` and `Lg`.
 ///
 /// # Errors
 ///
 /// - [`PlanError::UnknownEndpoint`] when a route's endpoint has no host.
 /// - [`PlanError::UnknownDevice`] when a host is not registered.
 /// - [`PlanError::Capability`] with the sender, when no packet time fits
-///   (key 2 = S), or when the sender declares 0 unicast destinations but
-///   needs one.
+///   (key 2 = S; for a group, its main sender), or when the sender declares
+///   0 unicast destinations but needs one.
 pub fn build(
     routes: &RouteSet,
     topology: &Topology,
     config: &SystemConfig,
+    protection: &Protection,
 ) -> Result<Vec<PlannedFlow>, PlanError> {
-    // need[(S, C, AB)][R] = sorted set of source channels.
-    let mut need: BTreeMap<NeedKey, BTreeMap<DeviceId, BTreeSet<ChannelRef>>> = BTreeMap::new();
-    // The sinks on R of each source channel, for the RX maps.
-    let mut sinks: BTreeMap<(DeviceId, ChannelRef), BTreeSet<ChannelRef>> = BTreeMap::new();
-    for route in routes.iter() {
-        let s = topology.host(route.source.endpoint)?;
-        let r = topology.host(route.sink.endpoint)?;
-        let class = topology.flow_class(s, r)?;
-        let ab = topology.device(s)?.ab() && topology.device(r)?.ab();
-        need.entry((s, class, ab))
-            .or_default()
-            .entry(r)
-            .or_default()
-            .insert(route.source);
-        sinks
-            .entry((r, route.source))
-            .or_default()
-            .insert(route.sink);
-    }
+    let timing = protected_timing(routes, topology, config, protection)?;
+    let (need, sinks) = needs(routes, topology, protection, &timing)?;
 
     let mut planned = Vec::new();
-    for (&(s, class, ab), receivers) in &need {
+    for (&(s, class, ab, p), receivers) in &need {
         let sender = topology.device(s)?;
         // Group receivers by identical channel set X. BTreeMap order is the
         // channel list order of [ROUTE-36]; receivers stay in device order.
@@ -333,8 +407,13 @@ pub fn build(
             let caps: Vec<&Capabilities> = core::iter::once(&sender.capabilities)
                 .chain(profiles.iter().map(|p| &p.capabilities))
                 .collect();
-            let latency = config.latency(class);
-            let n = packet_time(class, &caps, latency).ok_or(PlanError::Capability(s))?;
+            let (n, latency) = if let Some(group) = p.and_then(|(group, _)| timing.get(&group)) {
+                (group.packet_time, group.latency)
+            } else {
+                let latency = config.latency(class);
+                let n = packet_time(class, &caps, latency).ok_or(PlanError::Capability(s))?;
+                (n, latency)
+            };
             let m = usize::from(n.max_channels());
             let mut mc = Vec::new();
             let mut uc = Vec::new();
@@ -351,6 +430,8 @@ pub fn build(
                 class,
                 ab,
                 latency,
+                protect: p,
+                reference: p.map(|(group, side)| protection.reference(group, side)),
                 sinks: &sinks,
             };
             if mc.len() >= 2 {
@@ -375,14 +456,96 @@ pub fn build(
     Ok(planned)
 }
 
-/// The values that every flow of one (S, C, AB, X) group shares.
+/// The sinks on R of each source channel, per protection element P.
+type Sinks = BTreeMap<(DeviceId, Protect, ChannelRef), BTreeSet<ChannelRef>>;
+
+/// The need map of [ROUTE-36] with the protected needs of [ROUTE-88], and
+/// the sinks on R of each source channel of each P.
+fn needs(
+    routes: &RouteSet,
+    topology: &Topology,
+    protection: &Protection,
+    timing: &BTreeMap<GroupId, GroupTiming>,
+) -> Result<(Need, Sinks), PlanError> {
+    // need[(S, C, AB, P)][R] = sorted set of source channels.
+    let mut need: Need = BTreeMap::new();
+    let mut sinks: Sinks = BTreeMap::new();
+    let mut add = |s: DeviceId, class, p: Protect, r: DeviceId, source, sink| {
+        let ab = topology.device(s)?.ab() && topology.device(r)?.ab();
+        need.entry((s, class, ab, p))
+            .or_default()
+            .entry(r)
+            .or_default()
+            .insert(source);
+        sinks.entry((r, p, source)).or_default().insert(sink);
+        Ok::<(), PlanError>(())
+    };
+    for route in routes.iter() {
+        let s = topology.host(route.source.endpoint)?;
+        let r = topology.host(route.sink.endpoint)?;
+        let group = protection.groups.with_main(route.source.endpoint);
+        match group.and_then(|g| Some((g, timing.get(&g.id)?))) {
+            Some((group, timing)) => {
+                let backup = ChannelRef {
+                    endpoint: group.backup,
+                    channel: route.source.channel,
+                };
+                let sb = topology.host(group.backup)?;
+                let main = Some((group.id, Side::Main));
+                add(s, timing.class, main, r, route.source, route.sink)?;
+                let backup_p = Some((group.id, Side::Backup));
+                add(sb, timing.class, backup_p, r, backup, route.sink)?;
+            }
+            None => add(
+                s,
+                topology.flow_class(s, r)?,
+                None,
+                r,
+                route.source,
+                route.sink,
+            )?,
+        }
+    }
+    Ok((need, sinks))
+}
+
+/// `Cg`, `Ng` and `Lg` of each group with protected routes ([ROUTE-88]).
+fn protected_timing(
+    routes: &RouteSet,
+    topology: &Topology,
+    config: &SystemConfig,
+    protection: &Protection,
+) -> Result<BTreeMap<GroupId, GroupTiming>, PlanError> {
+    // Rg of each group with protected routes.
+    let mut protected: BTreeMap<GroupId, (&ProtectGroup, BTreeSet<DeviceId>)> = BTreeMap::new();
+    for route in routes.iter() {
+        if let Some(group) = protection.groups.with_main(route.source.endpoint) {
+            let r = topology.host(route.sink.endpoint)?;
+            protected
+                .entry(group.id)
+                .or_insert((group, BTreeSet::new()))
+                .1
+                .insert(r);
+        }
+    }
+    protected
+        .iter()
+        .map(|(id, (group, receivers))| {
+            Ok((*id, group_timing(group, receivers, topology, config)?))
+        })
+        .collect()
+}
+
+/// The values that every flow of one (S, C, AB, P, X) group shares.
 struct Template<'a> {
     sender: DeviceId,
     packet_time: PacketTime,
     class: LatencyClass,
     ab: bool,
     latency: u32,
-    sinks: &'a BTreeMap<(DeviceId, ChannelRef), BTreeSet<ChannelRef>>,
+    protect: Protect,
+    reference: Option<ProtectRef>,
+    sinks: &'a Sinks,
 }
 
 impl Template<'_> {
@@ -396,7 +559,7 @@ impl Template<'_> {
                     .zip(slice)
                     .flat_map(|(position, source)| {
                         self.sinks
-                            .get(&(device, *source))
+                            .get(&(device, self.protect, *source))
                             .into_iter()
                             .flatten()
                             .map(move |&sink| RxMap { position, sink })
@@ -413,6 +576,7 @@ impl Template<'_> {
             class: self.class,
             ab: self.ab,
             latency: self.latency,
+            protect: self.reference,
         }
     }
 }
@@ -446,7 +610,8 @@ impl AssignedFlow {
     /// Makes the TX half for the sender. Implements the TX column of
     /// [ROUTE-38] and [AB-02]: unicast destinations in device order with a
     /// path B address when AB; one multicast destination
-    /// `[group, S.media port]`, also on path B when AB.
+    /// `[group, S.media port]`, also on path B when AB. A protected flow's
+    /// TX half gets key 7 ([ROUTE-88]).
     ///
     /// # Errors
     ///
@@ -482,12 +647,14 @@ impl AssignedFlow {
             channels: flow.channels.clone(),
             destinations,
             ab: flow.ab,
+            protected: flow.protect.is_some(),
         })
     }
 
     /// Makes the RX half for one receiver. Implements the RX column of
-    /// [ROUTE-38]: channel count, map, latency L, sender S, and the group on
-    /// path A (multicast) and path B (multicast and AB).
+    /// [ROUTE-38]: channel count, map, latency L, sender S, the group on
+    /// path A (multicast) and path B (multicast and AB), and key 10 of a
+    /// protected flow ([ROUTE-88]).
     pub fn rx_half(&self, receiver: &PlannedReceiver) -> FlowRx {
         let flow = &self.flow;
         let group = match self.delivery {
@@ -505,6 +672,7 @@ impl AssignedFlow {
             sender: flow.sender,
             group_a: group,
             group_b: group.filter(|_| flow.ab),
+            protect: flow.protect,
         }
     }
 }

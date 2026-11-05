@@ -114,7 +114,7 @@ impl Master {
         routes.retain_allowed(&self.route_policy, &hosts);
         let mut input = self.input(pairing, routes, extra);
         input.hosts = hosts;
-        let mut plan = self.plan(input)?;
+        let mut plan = self.plan(&input)?;
         plan.changes.remove(&device);
         Ok(plan)
     }
@@ -177,9 +177,10 @@ impl Master {
                 }
                 let mut input = self.input(pairing, self.routes.clone(), extra);
                 input.config = config;
-                self.plan(input)
+                self.plan(&input)
             }
             ClientRequest::SetRoutePolicy(policy) => self.plan_route_policy(pairing, policy),
+            ClientRequest::SetProtection(groups) => self.plan_protection(pairing, groups),
             ClientRequest::RunPreflight(receivers) => {
                 if self.is_preflight_running() || !self.test_flows.is_empty() {
                     return Err(ErrorBody::from(ErrorCode::Busy));
@@ -208,7 +209,7 @@ impl Master {
                 )?;
                 let mut input = self.input(pairing, self.routes.clone(), Changes::new());
                 input.test_flows = TestFlows::Start(planned);
-                let mut plan = self.plan(input)?;
+                let mut plan = self.plan(&input)?;
                 plan.run = Some(receivers);
                 Ok(plan)
             }
@@ -257,11 +258,19 @@ impl Master {
         if denied {
             return Err(ErrorBody::from(ErrorCode::Denied));
         }
+        // ROUTE-87: a protected route needs protected receive at its sink.
+        for op in ops.iter().filter(|op| op.kind == RouteOpKind::Add) {
+            if self.protection.with_main(op.range.source).is_some()
+                && let Some(host) = pairing.hosts.get(&op.range.sink)
+            {
+                self.check_protected_receive(*host)?;
+            }
+        }
         let mut routes = self.routes.clone();
         for op in ops {
             routes.apply(op);
         }
-        self.plan(self.input(pairing, routes, Changes::new()))
+        self.plan(&self.input(pairing, routes, Changes::new()))
     }
 
     /// [ROUTE-58]: move an endpoint to another host.
@@ -310,16 +319,28 @@ impl Master {
         if refused {
             return Err(ErrorBody::from(ErrorCode::Denied));
         }
+        let mut hosts = pairing.hosts.clone();
+        hosts.insert(endpoint, device);
+        // ROUTE-87: a sink with a protected route needs protected receive
+        // on its new host, and a group's endpoints must still pass ROUTE-86.
+        let protected_sink = self.routes.iter().any(|route| {
+            route.sink.endpoint == endpoint
+                && self.protection.with_main(route.source.endpoint).is_some()
+        });
+        if protected_sink {
+            self.check_protected_receive(device)?;
+        }
+        if let Some(group) = self.protection.with_endpoint(endpoint) {
+            self.check_group(group, &hosts, &self.routes)?;
+        }
         extra
             .entry(device)
             .or_default()
             .active
             .insert(endpoint, true);
-        let mut hosts = pairing.hosts.clone();
-        hosts.insert(endpoint, device);
         let mut input = self.input(pairing, self.routes.clone(), extra);
         input.hosts = hosts;
-        self.plan(input)
+        self.plan(&input)
     }
 
     /// [ROUTE-82]: `SetRoutePolicy`. One transaction writes the policy to
@@ -344,7 +365,7 @@ impl Master {
         }
         let mut input = self.input(pairing, routes, extra);
         input.route_policy = policy;
-        self.plan(input)
+        self.plan(&input)
     }
 
     /// [ROUTE-17] to [ROUTE-19]: `SetRoles`. Key 2 (priority2) applies first,
@@ -426,7 +447,7 @@ impl Master {
                 extra.entry(device).or_default().clock_role = Some(role);
             }
         }
-        let mut plan = self.plan(self.input(pairing, self.routes.clone(), extra))?;
+        let mut plan = self.plan(&self.input(pairing, self.routes.clone(), extra))?;
         plan.handover = request.master;
         Ok(plan)
     }
@@ -437,6 +458,8 @@ impl Master {
             routes: self.routes.clone(),
             config: self.config,
             route_policy: self.route_policy.clone(),
+            protection: self.protection.clone(),
+            arms: self.arms.clone(),
             next_flow_id: self.next_flow_id,
             budget: None,
             test_flows: self.test_flows.clone(),

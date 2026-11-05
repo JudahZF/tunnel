@@ -174,6 +174,9 @@ pub enum QueryKind {
     /// [`crate::RoutePolicy`] (`query-result-route-policy`).
     #[n(7)]
     RoutePolicy,
+    /// `[* ProtectRecord]` (`query-result-protection`).
+    #[n(8)]
+    Protection,
 }
 
 /// The system. CDDL `system-record` (`query-result-system`).

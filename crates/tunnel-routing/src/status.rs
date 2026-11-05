@@ -104,6 +104,7 @@ mod tests {
             rx_stats: Vec::new(),
             links: LinkState { a: true, b: None },
             counters: None,
+            protection: Vec::new(),
         }
     }
 

@@ -8,8 +8,8 @@ use alloc::vec::Vec;
 use core::net::{Ipv4Addr, SocketAddrV4};
 
 use tunnel_types::{
-    ClockRole, Destination, DeviceId, DeviceTable, EndpointId, FlowId, FlowRx, FlowTx, Route,
-    RoutePolicy, SystemConfig,
+    ClockRole, Destination, DeviceId, DeviceTable, EndpointId, FlowId, FlowRx, FlowTx, GroupId,
+    ProtectGroups, ProtectRef, Route, RoutePolicy, Side, SystemConfig,
 };
 
 use crate::build::DeviceProfile;
@@ -56,6 +56,9 @@ pub struct Pairing {
     pub system_config: Option<SystemConfig>,
     /// The route policy of the same table as [`Pairing::system_config`].
     pub route_policy: Option<RoutePolicy>,
+    /// The protected groups of the kept table: the table of the system
+    /// config and the route policy (ROUTE-26). `None` with no table.
+    pub protection: Option<ProtectGroups>,
     /// The highest flow ID in any table ([ROUTE-27]).
     pub highest_flow_id: Option<FlowId>,
 }
@@ -70,6 +73,11 @@ impl Pairing {
         let mut routes = RouteSet::new();
         for flow in &self.flows {
             for rx in flow.receivers.values() {
+                // ROUTE-22 step 4: a backup route follows from its main
+                // route and the groups (ROUTE-87).
+                if rx.protect.is_some_and(|p| p.side() == Side::Backup) {
+                    continue;
+                }
                 for entry in &rx.map {
                     let Some(source) = flow.tx.channels.get(usize::from(entry.position)) else {
                         continue;
@@ -84,6 +92,20 @@ impl Pairing {
             }
         }
         routes
+    }
+
+    /// The arm count of each group from the main RX halves of the paired
+    /// flows: the highest when they differ ([ROUTE-89]). A group with no
+    /// main RX half has none here, which means 0.
+    pub fn arm_counts(&self) -> BTreeMap<GroupId, u16> {
+        let mut arms = BTreeMap::new();
+        for rx in self.flows.iter().flat_map(|flow| flow.receivers.values()) {
+            if let Some(ProtectRef::Main { group, arm }) = rx.protect {
+                let held = arms.entry(group).or_insert(arm);
+                *held = (*held).max(arm);
+            }
+        }
+        arms
     }
 
     /// Returns the removal of every orphan half ([ROUTE-26]).
@@ -355,7 +377,7 @@ fn clock_roles(
 fn system_state(
     tables: &BTreeMap<DeviceId, &DeviceTable>,
     corrections: &mut Changes,
-) -> Option<(SystemConfig, RoutePolicy)> {
+) -> Option<(SystemConfig, RoutePolicy, ProtectGroups)> {
     let kept = tables
         .values()
         .fold(None, |best: Option<&DeviceTable>, t| match best {
@@ -369,8 +391,15 @@ fn system_state(
         if table.route_policy != kept.route_policy {
             corrections.entry(d).or_default().route_policy = Some(kept.route_policy.clone());
         }
+        if table.protection != kept.protection {
+            corrections.entry(d).or_default().protection = Some(kept.protection.clone());
+        }
     }
-    Some((kept.system_config, kept.route_policy.clone()))
+    Some((
+        kept.system_config,
+        kept.route_policy.clone(),
+        kept.protection.clone(),
+    ))
 }
 
 /// Pairs flow halves and applies the conflict rules.
@@ -429,8 +458,9 @@ pub fn pair(
         orphan_rx: last.orphan_rx,
         hosts,
         corrections,
-        system_config: kept.as_ref().map(|(config, _)| *config),
-        route_policy: kept.map(|(_, policy)| policy),
+        system_config: kept.as_ref().map(|(config, _, _)| *config),
+        route_policy: kept.as_ref().map(|(_, policy, _)| policy.clone()),
+        protection: kept.map(|(_, _, groups)| groups),
         highest_flow_id,
     }
 }

@@ -6,7 +6,8 @@
 //!
 //! - the committed table, as the deterministic CBOR `device-table`
 //!   (`tunnel_types::cbor::encode(&table)`). It holds the clock role
-//!   (priority1, priority2), the system config and the route policy too. The device writes
+//!   (priority1, priority2), the system config, the route policy and the
+//!   protected groups too. The device writes
 //!   it within 1 s after each commit ([`crate::device::DeviceOutput::Commit`]),
 //!   and on each clock role change of the clock state machine;
 //! - `E_acc`, as a 32-bit number, before the first response to a master
@@ -17,14 +18,16 @@
 //! [`restore_table`]. System membership, `E_s`, the master addresses and
 //! the device ID belong to adoption (06) and PTP (02).
 
+use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use tunnel_types::cbor;
 use tunnel_types::{
     Capabilities, Change, ChannelRef, ClockRole, DeviceTable, EndpointDecl, EndpointId,
-    EndpointKind, ErrorCode, FlowId, FlowRx, FlowTx, Generation, RoutePolicy, SampleRate,
-    StageChanges, SystemConfig, TableVersion,
+    EndpointKind, ErrorCode, FlowId, FlowRx, FlowTx, Generation, GroupId, PacketTime,
+    ProtectGroups, ProtectRef, RoutePolicy, SampleRate, Side, StageChanges, SystemConfig,
+    TableVersion,
 };
 
 /// The changes of one device in one transaction, keyed so that each flow
@@ -47,6 +50,8 @@ pub struct DeviceChanges {
     pub system_config: Option<SystemConfig>,
     /// `[7, route-policy / null]`.
     pub route_policy: Option<RoutePolicy>,
+    /// `[8, [* protect-group]]`.
+    pub protection: Option<ProtectGroups>,
 }
 
 impl DeviceChanges {
@@ -60,6 +65,7 @@ impl DeviceChanges {
             && self.clock_role.is_none()
             && self.system_config.is_none()
             && self.route_policy.is_none()
+            && self.protection.is_none()
     }
 
     /// Adds `other`. A later value for the same key wins.
@@ -74,11 +80,15 @@ impl DeviceChanges {
         if other.route_policy.is_some() {
             self.route_policy = other.route_policy;
         }
+        if other.protection.is_some() {
+            self.protection = other.protection;
+        }
     }
 
     /// Returns the changes in the order of [ROUTE-47]: `[4]` endpoint
     /// active changes, `[1]` and `[3]` removes, `[0]` and `[2]` puts, `[5]`
-    /// clock role, `[6]` system config, `[7]` route policy.
+    /// clock role, `[6]` system config, `[7]` route policy, `[8]` protected
+    /// groups.
     ///
     /// Inside a group the order is: by endpoint ID; `[1]` then `[3]`, each
     /// by flow ID; `[0]` then `[2]`, each by flow ID. ROUTE-47 leaves that
@@ -97,6 +107,7 @@ impl DeviceChanges {
             .chain(self.clock_role.map(Change::SetClockRole))
             .chain(self.system_config.map(Change::SetSystemConfig))
             .chain(self.route_policy.clone().map(Change::SetRoutePolicy))
+            .chain(self.protection.clone().map(Change::SetProtection))
     }
 
     /// Returns the `stage-changes` value of [ROUTE-47], or `None` when there
@@ -136,6 +147,7 @@ pub(crate) fn apply_change(table: &mut DeviceTable, change: Change) -> bool {
         Change::SetClockRole(role) => table.clock_role = role,
         Change::SetSystemConfig(config) => table.system_config = config,
         Change::SetRoutePolicy(policy) => table.route_policy = policy,
+        Change::SetProtection(groups) => table.protection = groups,
     }
     true
 }
@@ -296,11 +308,13 @@ pub fn validate_stage(
                     first.note(StageError::UnknownEndpoint(*endpoint));
                 }
             }
-            // ROUTE-81: a device stores the route policy and does not check
-            // it; row 8 bounds its size.
+            // ROUTE-81 and ROUTE-85: a device stores the route policy and
+            // the protected groups and does not check them; row 8 bounds
+            // their size.
             Change::SetActive(_, false)
             | Change::SetSystemConfig(_)
-            | Change::SetRoutePolicy(_) => {}
+            | Change::SetRoutePolicy(_)
+            | Change::SetProtection(_) => {}
             Change::PutTx(tx) => {
                 if let Ok(at) = table.tx.binary_search_by_key(&tx.id, |t| t.id) {
                     let old = &table.tx[at];
@@ -366,7 +380,9 @@ fn clock_role_ok(role: ClockRole, master_capable: bool) -> bool {
     }
 }
 
-/// ROUTE-52 row 3.
+/// ROUTE-52 row 3, with the protected-flow checks of [AB-24]: a protected
+/// RX half needs capabilities key 12, a protected TX half key 13. Every
+/// half of this library is audio, so the essence check holds.
 fn check_capability(table: &DeviceTable, ctx: &DeviceContext<'_>) -> Result<(), StageError> {
     let declared = &ctx.capabilities.packet_times;
     let packet_times_ok = table
@@ -381,14 +397,20 @@ fn check_capability(table: &DeviceTable, ctx: &DeviceContext<'_>) -> Result<(), 
         .iter()
         .any(|t| t.ab || t.destinations.iter().any(|d| d.b.is_some()))
         || table.rx.iter().any(|r| r.group_b.is_some());
-    if packet_times_ok && (ab_ok || !uses_b) {
+    let protected_ok = (ctx.capabilities.protected_receive
+        || table.rx.iter().all(|r| r.protect.is_none()))
+        && (ctx.capabilities.protected_send || table.tx.iter().all(|t| !t.protected));
+    if packet_times_ok && (ab_ok || !uses_b) && protected_ok {
         Ok(())
     } else {
         Err(StageError::Capability)
     }
 }
 
-/// ROUTE-52 row 4.
+/// ROUTE-52 row 4, with the protected-flow rows: a sink may be mapped once
+/// in a main and once in a backup RX half of one group, and must then be in
+/// both; the RX halves of one group have one packet time and one declared
+/// latency (03 AB-23).
 fn check_references(table: &DeviceTable, ctx: &DeviceContext<'_>) -> Result<(), StageError> {
     let fits = |channel: &ChannelRef, kind: EndpointKind| {
         table
@@ -404,15 +426,45 @@ fn check_references(table: &DeviceTable, ctx: &DeviceContext<'_>) -> Result<(), 
         .iter()
         .flat_map(|t| &t.channels)
         .all(|c| fits(c, EndpointKind::Source));
-    let mut sinks = BTreeSet::new();
+    // For each sink: its group, if protected, and the roles that map it.
+    let mut sinks: BTreeMap<ChannelRef, (Option<GroupId>, [bool; 2])> = BTreeMap::new();
+    let mut timing: BTreeMap<GroupId, (PacketTime, u32)> = BTreeMap::new();
     let rx_ok = table.rx.iter().all(|r| {
-        r.map.iter().all(|m| {
-            m.position < r.channel_count
-                && fits(&m.sink, EndpointKind::Sink)
-                && sinks.insert(m.sink)
-        })
+        let group = r.protect.map(ProtectRef::group);
+        let role = r
+            .protect
+            .map_or(0, |p| usize::from(p.side() == Side::Backup));
+        let same_timing = group.is_none_or(|g| {
+            *timing
+                .entry(g)
+                .or_insert((r.packet_time, r.declared_latency))
+                == (r.packet_time, r.declared_latency)
+        });
+        same_timing
+            && r.map.iter().all(|m| {
+                let mapped = match sinks.entry(m.sink) {
+                    Entry::Vacant(entry) => {
+                        let mut roles = [false; 2];
+                        roles[role] = true;
+                        entry.insert((group, roles));
+                        true
+                    }
+                    // A second map of the sink: only the other role of the
+                    // same group.
+                    Entry::Occupied(mut entry) => {
+                        let (held, roles) = entry.get_mut();
+                        group.is_some()
+                            && *held == group
+                            && !core::mem::replace(&mut roles[role], true)
+                    }
+                };
+                m.position < r.channel_count && fits(&m.sink, EndpointKind::Sink) && mapped
+            })
     });
-    if tx_ok && rx_ok {
+    let paired = sinks
+        .values()
+        .all(|(group, roles)| group.is_none() || roles == &[true, true]);
+    if tx_ok && rx_ok && paired {
         Ok(())
     } else {
         Err(StageError::BadReference)
@@ -489,6 +541,7 @@ pub fn empty_table(rate: SampleRate, master_capable: bool) -> DeviceTable {
         },
         system_config: SystemConfig::defaults(rate),
         route_policy: RoutePolicy::Open,
+        protection: ProtectGroups::none(),
     }
 }
 
