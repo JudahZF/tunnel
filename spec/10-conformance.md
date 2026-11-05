@@ -39,7 +39,7 @@ Informative: the essence tests that each named profile must pass, from the essen
 
 Qubit 2 and the host library are master-capable, so they pass the mc tests for DMX and video routing (CT-AB-07, CT-ROUTE-20 to CT-ROUTE-22, CT-DISC-12, CT-NET-06). v0 names no video profile. A device that lists video passes the video tests.
 
-The codes pr and ps, and the tests CT-AB-08 to CT-AB-14, CT-ROUTE-23 and CT-ROUTE-24, come from the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html). No named profile of 09 declares keys 12 or 13 yet. Every master-capable device passes CT-ROUTE-23 and CT-ROUTE-24 (code mc).
+The codes pr and ps, and the tests CT-AB-08 to CT-AB-14, CT-ROUTE-23 and CT-ROUTE-24, come from the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html). The host library profile (09 section 5.3) declares key 12, so it passes the pr tests; a host library app that sends protected flows declares key 13 and passes the ps tests. Every master-capable device passes CT-ROUTE-23 and CT-ROUTE-24 (code mc).
 
 **[CONF-03]** An implementation MUST pass every test vector set that covers a function it implements (section 5).
 

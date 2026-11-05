@@ -285,7 +285,7 @@ The host library is the Rust library on Tunnel core with UDP sockets, the softwa
 | Maximum TX flows | 64 |
 | Maximum RX flows | 64 |
 | A/B | false until 03-redundancy.md is built in the host library |
-| Protected receive and send | false (keys 12 and 13 absent) until 03 section 9 is built in the host library. An app that sends protected flows sets master-capable false ([PROF-59]). |
+| Protected receive and send | Protected receive true (key 12). Protected send false (key 13 absent); an app that sends protected flows declares it and sets master-capable false ([PROF-59]). |
 | Maximum unicast destinations per TX flow | 8 |
 | Essences | audio, dmx. It does not send or receive video in v0. |
 | Link rate | The nominal rate of each interface ([PROF-52]) |

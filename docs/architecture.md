@@ -32,10 +32,10 @@ on.
 | Crate | Kind | Purpose |
 | --- | --- | --- |
 | tunnel-types | lib, no_std | Shared types and their CBOR: IDs, time, tables, bodies, records, error codes. |
-| tunnel-media | lib, no_std | Media header, payload packing, TX flows, the receiver with A/B merge; a two-phase (prepare, install) API for the real-time thread. |
+| tunnel-media | lib, no_std | Media header, payload packing, TX flows with sender withhold, the receiver with A/B merge and the protected-group rule (03 section 9); a two-phase (prepare, install) API for the real-time thread. |
 | tunnel-ptp | lib, no_std | PTP messages, BMCA, servo, the Tunnel Announce TLV, the clock state machine. |
 | tunnel-control | lib, no_std | Control envelope and tag, every message, the receive procedure, request tracker, duplicate cache, chunked transfer, adoption, TXT records. |
-| tunnel-routing | lib, no_std | Flow building, diff, latency budget, the device staging machine, the routing master (registry, client queue, transactions, release, queries, preflight). |
+| tunnel-routing | lib, no_std | Flow building (with protected routes), diff, latency budget, the device staging machine, the routing master (registry, client queue, transactions, release, queries, preflight, protected groups and the switch command). |
 | tunnel-product | lib, no_std | The product channel. |
 | tunnel-core | lib, no_std | Re-exports the six crates above. Builds for `thumbv7em-none-eabihf` and `armv7a-none-eabi`. |
 | tunnel-host | lib, std | The driver model, `UdpNet` and `SimNet`, the thread runner and the simulation scheduler, the software PTP clock, storage, the PTP, media and product drivers, the app audio API and its bridge for sound cards. |
@@ -304,8 +304,23 @@ impl MediaHandle {   // control thread
     pub fn leave(&mut self, path: Path, group: Ipv4Addr) -> Result<(), MediaError>;  // on this thread, at once
     pub fn joined(&self) -> impl Iterator<Item = (Path, Ipv4Addr)>;
     pub fn stats(&mut self) -> Option<MediaStats>;   // newest report, about 1 per second
+    pub fn protect_switch(&mut self, group: GroupId, side: Side) -> Result<(), MediaError>; // 03 AB-31
+    pub fn cuts(&mut self) -> impl Iterator<Item = (GroupId, MediaTime)>;  // self-made cuts, 03 AB-27
+    pub fn protect_states(&mut self) -> &[ProtectState];                    // status key 7, 03 AB-34
 }
 ```
+
+Protected groups (03 section 9): the network thread decides each group
+slot at the start of the cycle that presents its first sample, which is
+the slot's deadline ([PROF-15]), before it presents the block
+(`Receiver::decide_groups`). A self-made cut goes back through a ring of
+`(group, media time)` and a state change through a ring of fixed-size
+snapshots (`ProtectSnapshot`, 64 groups); both wake the control driver
+through `MediaConfig::cut_waker`, so its `ProtectReport` leaves at once
+and `DeviceStatus::protection` shows the split-mix alarm 1 s after the
+cut. Each telemetry report pushes a snapshot too, in case a change found
+the ring full. `protect_switch` reaches the network thread at its next
+cycle; the receiver cuts at the first group slot decided after it.
 
 Group joins and leaves run on the control thread through the
 `Memberships` of each media socket; the network thread never makes a
@@ -363,13 +378,18 @@ impl Block<'_> {
     pub const fn frames(&self) -> usize;       // B
     pub fn sink(&self, endpoint: usize, channel: u16) -> Option<&[i32]>;          // presented at c..c+B-1
     pub fn source(&mut self, endpoint: usize, channel: u16) -> Option<&mut [i32]>; // timestamps c..c+B-1; starts zeroed
+    pub const fn withhold(&mut self);          // this cycle is not rendered (03 AB-25, [PROF-59])
+    pub const fn is_withheld(&self) -> bool;
 }
 pub fn to_f32(samples: &[i32], out: &mut [f32]);
 pub fn from_f32(samples: &[f32], out: &mut [i32]);   // rounds, clips, NaN -> 0
 ```
 
 `endpoint` is the position in `DeviceConfig::endpoints`. Samples are `i32`
-holding 24-bit values. Example apps (`audio::apps`): `Silence`,
+holding 24-bit values. `withhold` is sender withhold: the device sends no
+packet of a protected TX flow (`flow-tx` key 7) that holds a sample of the
+cycle, on either path, and every other packet. A packet of N > B samples
+is withheld when any of its cycles is. It sets a flag only. Example apps (`audio::apps`): `Silence`,
 `Loopback::new(sink, source)`, `TestPattern::new(source, marker)` (pattern,
 or the [CONF-08] impulse), `Recorder::new(sink, channels, blocks)`.
 
@@ -429,17 +449,23 @@ impl UdpNet { pub fn new(clock: Arc<dyn Clock>, interfaces: Interfaces, waker: W
 ```rust
 pub struct DeviceConfig { pub info: DeviceInfo, pub capabilities: Capabilities, pub interfaces: Interfaces, pub ports: Ports,
                           pub endpoints: Vec<EndpointDecl>, pub master_addresses: Vec<SocketAddrV4>, pub device_id: Option<DeviceId> }
-impl DeviceConfig { pub fn host(name: &str, interfaces: Interfaces) -> Self; }  // 09 section 5.3 profile
+impl DeviceConfig {
+    pub fn host(name: &str, interfaces: Interfaces) -> Self;   // 09 section 5.3 profile, with protected receive (key 12)
+    pub fn protected_sender(self) -> Self;                     // key 13 and not master-capable ([PROF-59])
+}
 
 pub enum Adoption { Unadopted, Adopted { system: SystemId, sample_rate: SampleRate, ptp_domain: u8 } }
 pub struct DeviceStatus { pub device: DeviceId, pub adoption: Adoption, pub clock: Option<ClockState>, pub grandmaster: Option<Grandmaster>,
                           pub master: bool, pub accepted_epoch: Epoch, pub table_version: TableVersion, pub registered: bool,
-                          pub links: LinkState, pub media: Option<MediaStats> }
+                          pub links: LinkState, pub media: Option<MediaStats>,
+                          pub protection: Vec<ProtectState> }        // 03 AB-34: side, armed, split mix
+pub struct ProtectSwitch { pub group: GroupId, pub side: Side }      // 03 AB-32
 pub enum DeviceError { Net(NetError), Store(StoreError), Runtime(RuntimeError), Discovery(DiscoveryError), Client(ClientError), NotAdopted }
 impl Device {
     pub fn start(config: DeviceConfig, state_dir: &Path, app: Box<dyn AudioApp>) -> Result<Self, DeviceError>;
     pub fn id(&self) -> DeviceId; pub fn status(&self) -> DeviceStatus;
     pub fn take_product_port(&mut self) -> Option<ProductPort>;
+    pub fn take_protect_switches(&mut self) -> Option<std::sync::mpsc::Receiver<ProtectSwitch>>; // 03 AB-32, once
     pub fn ptp_clock(&self) -> PtpClock; pub fn host_clock(&self) -> Arc<dyn Clock>;   // for an app with its own audio clock ([PROF-42], [PROF-47])
     pub fn client(&mut self) -> Result<Client, DeviceError>;     // acts as the device ([CTL-12])
     pub fn shutdown(self);
@@ -463,6 +489,8 @@ impl Client {
     pub fn query(&self, kind: QueryKind, device: Option<DeviceId>) -> Pending<QueryValue>;
     pub fn resolve(&self, endpoint: EndpointId) -> Pending<ResolveReply>;
     pub fn run_preflight(&self, devices: Option<Vec<DeviceId>>) -> Pending<()>;
+    pub fn set_protection(&self, groups: ProtectGroups) -> Pending<TxnReply>;  // [ROUTE-86]
+    pub fn protect_select(&self, group: GroupId, side: Side) -> Pending<()>;   // [ROUTE-92], not a transaction
 }
 
 impl SimSystem {
@@ -609,6 +637,9 @@ It has two halves:
 | `DeviceOutput::Join/Leave` | `media.join/leave`. |
 | Commit accepted | `media.commit(..)` per section 3.7. |
 | `DeviceOutput::Commit { table, at }` | Store the table; clock role change → `SetClockRole`; config change → `SetSystemConfig`, `ProductCommand::SetDscp { at }`; active endpoint changes → `SetEndpointActive { at }`. |
+| `ProtectSwitch` ([CTL-49], 03 AB-31, AB-32) | Ack in every staging state, never `BUSY`; `media.protect_switch`; when the device hosts the group's main or backup endpoint, `ProtectSwitch { group, side }` to the app's channel. |
+| A cut from `media.cuts()` (03 AB-27) | `ProtectReport` to the registered master at once; on the master, `master.on_protect_report` locally. |
+| `MasterAction::ProtectSwitch` | `ProtectSwitch` to the device (short, cached); to the own device locally. |
 | `Lookup { endpoint }` | `ResolveEndpoint` to the master (or `master.resolve` on the master) → `ProductCommand::LookupResult` ([ROUTE-68], [PROD-40]). |
 | Release ([DISC-35]) | Reply Ack, `wipe_membership`, stop authority, PTP `Stop`, `media.stop()`, product `Stop`, routing reset, TXT `st=u`. |
 
@@ -643,7 +674,7 @@ The master is sans-IO. The control driver calls its methods with
 ```rust
 pub enum ClientRequest {
     Route(Vec<RouteOp>), SetActive { endpoint, device }, SetRoles(RoleChanges), SetSystemConfig(SystemConfig),
-    SetRoutePolicy(RoutePolicy),
+    SetRoutePolicy(RoutePolicy), SetProtection(ProtectGroups),
     Adopt { device: DeviceId, address: SocketAddrV4 }, Release(DeviceId), RunPreflight(Option<Vec<DeviceId>>),
 }
 pub enum MasterAction {
@@ -653,6 +684,7 @@ pub enum MasterAction {
     Release { ticket, device },             // send Release (DISC-34 step 3), then on_released
     Reply { ticket, result: Result<TxnReply, ErrorBody> },
     StoreEpoch(Epoch),
+    ProtectSwitch { device, group, side },  // at once: no Stage, no commit time ([ROUTE-90])
 }
 ```
 
@@ -666,7 +698,7 @@ The own device takes part like any other device, with no datagrams
 16; `BUSY` when full, during the rebuild [ROUTE-24], and for
 `RunPreflight` while a run is in progress [ROUTE-71]). The work loop runs
 one piece of work at a time, in this order: the rebuild, the end of a
-handover that did not happen (section 7.4), reconciles, the pending
+handover that did not happen (section 7.5), reconciles, the pending
 cleanup, the end of the preflight test flows, endpoint maintenance, then
 the next queued request.
 
@@ -750,7 +782,38 @@ the master runs the run:
 | PF-7 | `late` and the smallest margin of every flow in Status, over the run | Pass when no late copy and each margin is at least max(5 µs, L / 10). |
 | PF-8 | Path mismatch counter (`status` key 6) of each A/B receiver, over the run | Only when the master and a device under test are A/B devices. The run has one test flow for PF-5 and PF-8. |
 
-### 7.4 Handover ([ROUTE-19], [ROUTE-20])
+### 7.4 Protected groups (05 section 8.8)
+
+The groups are system state in every table (`device-table` key 7, change
+`[8]`), like the route policy: `SetProtection` takes its turn in the
+client queue, checks each group ([ROUTE-86]) and runs one transaction
+that writes the list to every device and the flow diff of the new groups.
+A rebuild keeps the list of the kept table and takes each group's arm
+count from its main RX halves ([ROUTE-26], [ROUTE-89]); reconcile step 2
+writes the list too.
+
+- Flow building ([ROUTE-88]): `build` takes a `Protection` (groups and
+  arm counts). A route from a group's main endpoint adds a main need and a
+  backup need with the group's `Cg`, `Ng` and `Lg`; the need key has a
+  fifth element, the group and role. The diff matches only flows of the
+  same group and role. Pairing derives no routes from backup halves.
+- Checks ([ROUTE-87]): a protected route to a host without key 12 and a
+  `SetActive` that breaks a group get `CAPABILITY` or `BAD_REFERENCE`.
+- The arm count ([ROUTE-89]): `plan` compares the cycle size (smallest
+  packet time, else 12) of each host-class main sender before and after
+  the transaction; on a change it raises the count and plans again, so the
+  transaction puts every main RX half.
+- The switch ([ROUTE-90] to [ROUTE-92]): `on_protect_report` and
+  `protect_select` answer at once, in every transaction state, and give
+  `MasterAction::ProtectSwitch` to every device with an RX half of the
+  group and the hosts of both endpoints. The side of each group is
+  volatile (main by default). `on_status` repairs a device whose Status
+  key 7 shows another side, except within 2 s of the last command to it.
+  During the rebuild the master answers for a group in a table that it
+  has read, else `BUSY` ([ROUTE-24]). A switch changes no route, flow or
+  table ([ROUTE-93]).
+
+### 7.5 Handover ([ROUTE-19], [ROUTE-20])
 
 From the commit of a handover the old master answers `NOT_MASTER` with
 the target's control address and starts no transaction. In a working
@@ -784,8 +847,9 @@ exit; the spec issue is noted for the spec owners.
 - **MediaDriver**: one host cycle per poll ([PROF-38]): wait until c/rate;
   read the media datagrams that arrived by the cycle start
   (`Net::recv_until`); `advance` to the cycle start; present c..c+B−1
-  into `AudioBuffers`; `app.process`; `TxFlow::send` per TX flow; record
-  lateness. A late poll runs each missed cycle in turn (up to 64), and each
+  into `AudioBuffers`, after `decide_groups` for the protected groups;
+  `app.process`; `TxFlow::send` per TX flow, with the cycle's withhold
+  mark; record lateness. A late poll runs each missed cycle in turn (up to 64), and each
   takes only its own datagrams: reading all queued datagrams in the first
   one would overwrite RX ring frames (L + 2N) that the later ones had not
   presented, with no counter. B is the smallest committed packet time,
@@ -863,8 +927,10 @@ On the network thread (the `MediaDriver::poll` path and
      skipped (its margins carry over), never allocated.
 4. The PTP clock is read with `PtpClock::mapping()` (two seqlock slots:
    the reader never waits for a preempted writer).
-5. The control thread polls `MediaHandle::stats()`; the network thread
-   wakes nobody.
+5. The control thread polls `MediaHandle::stats()`. The network thread
+   wakes it only for a protected group: a self-made cut or a state change
+   (03 AB-27, AB-33), rare events that need the control thread at once.
+   The wake is a non-blocking unpark.
 6. Control, product, discovery and PTP general traffic never run on this
    thread ([PROF-37]).
 7. Multicast joins and leaves never run on this thread: the control thread
@@ -927,14 +993,15 @@ restore, preflight) is tested with `SimSystem` in
 | system key | `SystemKey` | `SystemKey` (own file, 0600) |
 | E_acc | `AcceptedEpoch` | `AcceptedEpoch` via `raise_accepted_epoch` |
 | E_s, clock role | `Clock` | `StoredClock` |
-| committed table (with system config) | `Table` | `DeviceTable` |
+| committed table (with system config, route policy and protected groups) | `Table` | `DeviceTable` |
 | last master address | `LastMaster` | `LastMaster` |
 | configured masters | `MasterList` | `MasterList` |
 | generated device ID | `DeviceId` | `DeviceId` |
 
 Never stored ([PROF-21]): staged transactions, the response cache, product
 lanes, the location cache, telemetry, the master's registry and preflight
-results.
+results, and the side, arm state and split-mix alarm of a protected group
+(receiver and master).
 
 Copies of the system key in memory are overwritten with zeros when they
 are dropped, best effort ([PROF-27]): `SystemKey`, its HMAC key block and
@@ -1114,6 +1181,20 @@ use Simplified Technical English.
 ---
 
 ## 17. Known gaps and decisions
+
+- Protected flows (03 section 9) run on the CPU receiver of the host
+  class. A table that a packet backend (the PL engine) owns does not run
+  the group rule, and `DeviceConfig::hardware` does not declare key 12.
+  The CLI has no command for `SetProtection` or `ProtectSelect` yet;
+  `Client::set_protection` and `Client::protect_select` do it.
+- Protected flows, readings of the spec: a `ProtectSwitch` stops the
+  split-mix timer whatever its side (AB-33 names side backup; a receiver
+  returned to the main has no split mix). Reconcile step 2 ([ROUTE-28])
+  writes the protected groups, as [ROUTE-85] wants every table to hold
+  them; the step lists only the other system state. A `ProtectSelect`
+  with side main while the main is still missing cuts to zeros for one
+  slot and back to the backup (AB-31 does not check the slot): an
+  operator returns once the main plays again.
 
 - `mlockall` ([PROF-35], Linux) is not done. tunnel-os could make the
   call, but with `MCL_FUTURE` every later allocation fails once locked
