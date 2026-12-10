@@ -207,7 +207,7 @@ The deadline in these vectors is instant(*timestamp* + *declared_latency*): the 
 
 ## 4. Pending sets and changes
 
-The DMX, video and link admission rules of 19 October 2026 need new vectors. This section describes them. The generator does not make them yet: each comes with the code of its implementation phase in the plan ([2026-10-19 plan](../../plans/2026-10-19-tunnel-v0-dmx-video-256.html), section 9). So the VEC-01 check passes on the files that the generator makes today.
+The DMX, video and link admission rules of 19 October 2026 need new vectors. This section describes them. The generator does not make them yet: each comes with the code of its implementation phase in the plan (2026-10-19 plan, section 9). So the VEC-01 check passes on the files that the generator makes today.
 
 **[VEC-13]** A set or change in this section is pending until the generator makes it. When it does, the set or change MUST move to section 3, in the same change as the generator code, and `spec_version` changes (VEC-10). Until then, VEC-12, [CONF-03] and CT-VEC-01 do not require it.
 

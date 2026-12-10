@@ -79,7 +79,7 @@ A device sends its capabilities when it registers with the master (04-control-pr
 | 12 | protected receive | [PROF-58]. Absent means false. | The master builds protected flows only to a receiver that declares it (05 ROUTE-86, ROUTE-87). |
 | 13 | protected send | [PROF-59]. Absent means false. | The master accepts a protected group only when both senders declare it (05 ROUTE-86). |
 
-Keys 10 and 11 stay free for the Phonon proposal ([plans/2026-10-20-tunnel-phonon-change-proposal.html](../plans/2026-10-20-tunnel-phonon-change-proposal.html)).
+Keys 10 and 11 stay free for the Phonon proposal.
 
 **[PROF-17]** A device MUST NOT change its capabilities while it is registered. A new value takes effect when the device registers again after a restart.
 
@@ -113,7 +113,7 @@ The buffer holds about *L*<sub>v</sub> of the stream plus one frame. For example
 
 ### 2.3 Protected flows
 
-From the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html), accepted 5 November 2026. [03-redundancy.md](03-redundancy.md) section 9 has the device rules.
+From the protected flows proposal, accepted 5 November 2026. [03-redundancy.md](03-redundancy.md) section 9 has the device rules.
 
 **[PROF-58]** A device MUST declare protected receive (key 12) only if it meets every receiver rule of 03 section 9 (AB-23, AB-24, AB-26 to AB-31, AB-33, AB-34) for every protected RX half that it accepts, up to its declared RX flow limit (key 5). Each main and each backup RX half counts as one RX flow. The receiver holds both halves of a group in buffers of L + 2 × N samples per channel, as [TIME-45] says for each half.
 

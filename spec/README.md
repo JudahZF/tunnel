@@ -1,6 +1,6 @@
 # Tunnel v0 specification
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and the 256-channel profiles added 19 October 2026 ([plan](../plans/2026-10-19-tunnel-v0-dmx-video-256.html)). Protected flows added 5 November 2026 ([proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html), accepted as drafted). Source of decisions: [Tunnel v0 protocol plan](../plans/2026-10-02-tunnel-v0-protocol-plan.html).
+Status: **draft 0.1**, 2 October 2026. DMX, video and the 256-channel profiles added 19 October 2026. Protected flows added 5 November 2026 (accepted as drafted). Source of decisions: Tunnel v0 protocol plan.
 
 **Protected flows** (a main flow and a backup flow from two senders, for redundant Lambda servers) are part of the spec since 5 November 2026. See [Extensions](#extensions).
 
@@ -169,7 +169,7 @@ These extensions were accepted after draft 0.1 and are part of the spec. Each is
 
 | Extension | Accepted | Proposal | Where |
 | --- | --- | --- | --- |
-| Protected flows | 5 November 2026, as drafted, with the suggested answer to each open question | [2026-11-05](../plans/2026-11-05-tunnel-protected-flows-proposal.html) | 02 TIME-37 and TIME-39; 03 section 9 (AB-23 to AB-34); 04 section 7 and 10.4 (types 73, 74, 92, 93; CTL-49); 05 section 8.8 (ROUTE-85 to ROUTE-93) and the clauses it changes (ROUTE-03, ROUTE-22, ROUTE-24, ROUTE-26, ROUTE-30, ROUTE-34, ROUTE-37, ROUTE-38, ROUTE-42, ROUTE-47 to ROUTE-49, ROUTE-52, ROUTE-53, ROUTE-62, ROUTE-69); 09 capabilities keys 12 and 13, section 2.3 (PROF-58, PROF-59), PROF-21, PROF-38; 10 codes pr and ps, CT-AB-08 to CT-AB-14, CT-ROUTE-23, CT-ROUTE-24; cddl/common.cddl and cddl/control.cddl |
+| Protected flows | 5 November 2026, as drafted, with the suggested answer to each open question | 2026-11-05 | 02 TIME-37 and TIME-39; 03 section 9 (AB-23 to AB-34); 04 section 7 and 10.4 (types 73, 74, 92, 93; CTL-49); 05 section 8.8 (ROUTE-85 to ROUTE-93) and the clauses it changes (ROUTE-03, ROUTE-22, ROUTE-24, ROUTE-26, ROUTE-30, ROUTE-34, ROUTE-37, ROUTE-38, ROUTE-42, ROUTE-47 to ROUTE-49, ROUTE-52, ROUTE-53, ROUTE-62, ROUTE-69); 09 capabilities keys 12 and 13, section 2.3 (PROF-58, PROF-59), PROF-21, PROF-38; 10 codes pr and ps, CT-AB-08 to CT-AB-14, CT-ROUTE-23, CT-ROUTE-24; cddl/common.cddl and cddl/control.cddl |
 
 ## Versions
 

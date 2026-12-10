@@ -4,7 +4,7 @@
 
 Research note, 19 October 2026. Read-only: no code or spec changed. Question: should Tunnel carry lighting control data (DMX512, sACN, Art-Net, RDM, timecode) for Photon, and if so, how?
 
-Context: the [product split](../../../plans/2026-10-02-quanta-product-split.html) puts "control protocols for mixers, intercom or lighting" out of Tunnel scope (section 04). It also asks whether Tunnel carries only audio, or also control and video later (open question 4). The [Photon role plan](../../../qubit/plans/roles/2026-07-15-lighting-console.html) (15 July 2026) has Photon emit sACN and Art-Net to external DMX/RDM gateways, isolated from the real-time audio datapath.
+Context: the product split puts "control protocols for mixers, intercom or lighting" out of Tunnel scope (section 04). It also asks whether Tunnel carries only audio, or also control and video later (open question 4). The [Photon role plan](../../../qubit/plans/roles/2026-07-15-lighting-console.html) (15 July 2026) has Photon emit sACN and Art-Net to external DMX/RDM gateways, isolated from the real-time audio datapath.
 
 Citation keys [S1]–[S10] refer to Sources. Spec links point into this repo.
 
@@ -247,5 +247,5 @@ External (primary unless noted):
 Internal:
 
 - Tunnel spec: [README](../../spec/README.md), [01](../../spec/01-wire-format.md), [02](../../spec/02-timing.md), [03](../../spec/03-redundancy.md), [05](../../spec/05-authority-and-routing.md), [07](../../spec/07-product-channel.md), [08](../../spec/08-network.md), [09](../../spec/09-device-profiles.md), [10](../../spec/10-conformance.md), [common.cddl](../../spec/cddl/common.cddl)
-- [Quanta product split](../../../plans/2026-10-02-quanta-product-split.html), sections 03, 04, 05 and open question 4
+- Quanta product split, sections 03, 04, 05 and open question 4
 - [Photon lighting console role plan](../../../qubit/plans/roles/2026-07-15-lighting-console.html), 15 July 2026

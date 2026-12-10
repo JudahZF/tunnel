@@ -97,7 +97,7 @@ capabilities = {
   ? 9 => [a: u32, ? b: u32],         ; link rate per interface in Mbit/s; absent means 1000
                                      ; on each interface (05 §8.7, ROUTE-83)
   ; Protected flows. Keys 10 and 11 are left free
-  ; for the Phonon proposal (plans/2026-10-20-tunnel-phonon-change-proposal.html).
+  ; for the Phonon proposal.
   ? 12 => true,                      ; protected receive (03 §9, 09 PROF-58). Omitted when false.
   ? 13 => true,                      ; protected send: sender withhold (03 AB-25, 09 PROF-59).
                                      ; Omitted when false.

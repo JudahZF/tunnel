@@ -434,7 +434,7 @@ Admission covers device interfaces only. A sum is exact at a device port or on a
 
 ### 8.8 Protected groups
 
-From the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html), accepted 5 November 2026.
+From the protected flows proposal, accepted 5 November 2026.
 
 A protected group joins two source endpoints on two senders. Each receiver plays the main, and cuts to the backup with no gap when a main slot is missing ([03-redundancy.md](03-redundancy.md) section 9). The receiver cuts by itself. The master then makes every receiver of the group follow it. The protected groups are system state, like the route policy. A client writes them with SetProtection.
 

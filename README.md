@@ -1,18 +1,15 @@
 # Tunnel
 
-Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system. The spec also defines DMX flows (for Photon), ST 2110-22 video streams (for Wavefront) and 256×256 host profiles under the same control plane; the library does not implement them yet ([plan](plans/2026-10-19-tunnel-v0-dmx-video-256.html)).
+Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system. The spec also defines DMX flows (for Photon), ST 2110-22 video streams (for Wavefront) and 256×256 host profiles under the same control plane; the library does not implement them yet (plan).
 
 Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests. A [one-flow FPGA media test target](fpga/README.md) now implements payload RX, scheduled samples and TX, with injected time and a PS-controlled AXI test interface; board and Ethernet/PTP qualification remain open. The PC path has run only on Linux. The Linux sound card (a PipeWire driver) passes isolated release checks up to 128 channels at 48/96 kHz, with WirePlumber policy, plus a five-minute bit-exact stream. Later soak and short-matrix reruns exposed intermittent capture gaps and graph discontinuities. The host was also running unrelated builds during the later matrix reruns; the cause is not isolated. Repeatable qualification under load remains open. A full desktop/DAW session, an eight-hour recording and physical-network timing remain unverified. Protected flows (spec 03 section 9, 05 section 8.8: a main and a backup sender for redundant Lambda servers) are implemented in the library and pass their conformance tests and a simulated-system test; Phonon and Observer firmware for them is open.
 
 | Document | Contents |
 | --- | --- |
-| [Plan](plans/2026-10-02-tunnel-v0-protocol-plan.html) | Targets, the design review of 2 October 2026, phases |
-| [DMX, video and 256×256 plan](plans/2026-10-19-tunnel-v0-dmx-video-256.html) | Decisions of 19 October 2026: DMX and video under the Tunnel control plane, per-system queues, link admission, 256×256 mode. Research in [docs/research](docs/research/) |
-| [Protected flows](plans/2026-11-05-tunnel-protected-flows-proposal.html) | **Accepted 5 November 2026** (as drafted). Main and backup flows from two senders for redundant Lambda servers. Its rules are in the spec (03 section 9, 05 section 8.8) |
 | [Specification](spec/README.md) | Normative v0 spec: wire format, timing, A/B, control, routing, discovery, product channel, network, device profiles, conformance, CDDL, test vectors |
 | [Architecture](docs/architecture.md) | Design of the Rust library and host runtime |
 
-Tunnel replaces RTP/AES67-style audio between Quanta devices and does not interoperate with other protocols. AES67 and ST 2110-30 connect through the Qubit IO role. Qubit System Manager owns stream permissions: it writes an optional route policy, and the Tunnel master refuses routes that the policy does not allow (spec 05 section 8.6). With no policy, every route is allowed. The policy is admission control, not security. See the [product split](../plans/2026-10-02-quanta-product-split.html), sections 04 and 05.
+Tunnel replaces RTP/AES67-style audio between Quanta devices and does not interoperate with other protocols. AES67 and ST 2110-30 connect through the Qubit IO role. Qubit System Manager owns stream permissions: it writes an optional route policy, and the Tunnel master refuses routes that the policy does not allow (spec 05 section 8.6). With no policy, every route is allowed. The policy is admission control, not security. See the product split, sections 04 and 05.
 
 ## Crates
 

@@ -70,7 +70,7 @@ The spec does not budget host-class flows term by term (08 §6.3). It gives one 
 | Host scheduling | Not bounded; cycle lateness is reported | PROF-38, PROF-39 | No |
 | App buffering | Outside the Tunnel handoff (for example PipeWire offset O ≥ 2Q) | PROF-49 | No |
 
-Evidence from the repo: on one Linux machine over UDP loopback (same clock, no NIC), the minimum arrival margin was 1477 µs of the declared 1500 µs ([results.json](../../plans/2026-10-08-tunnel-sandbox/results.json), `latency_check`). So the stack itself used about 23 µs. The rest of the 1.5 ms is reserve for clock error, real NIC stamping and scheduling. The recent observer patches (TIME-53, TIME-54, delay-floor rules) all fight stamping delay, not the wire.
+Evidence from the repo: on one Linux machine over UDP loopback (same clock, no NIC), the minimum arrival margin was 1477 µs of the declared 1500 µs (results.json, `latency_check`). So the stack itself used about 23 µs. The rest of the 1.5 ms is reserve for clock error, real NIC stamping and scheduling. The recent observer patches (TIME-53, TIME-54, delay-floor rules) all fight stamping delay, not the wire.
 
 ## What a faster link changes
 
@@ -195,7 +195,7 @@ Gains are at 96 kHz. "Host" means host class.
 
 ## Sources
 
-Tunnel repo (internal): [spec/02-timing.md](../../spec/02-timing.md) (§8, TIME-38 to TIME-45, TIME-53, TIME-54), [spec/08-network.md](../../spec/08-network.md) (§2 to §8), [spec/09-device-profiles.md](../../spec/09-device-profiles.md) (§1, §4, §5), [spec/10-conformance.md](../../spec/10-conformance.md) (§6), [Linux sandbox results](../../plans/2026-10-08-tunnel-sandbox/results.json), git log patches 10 to 21. Qubit platform plan: `../qubit/plans/2026-10-13-qubit-platform-plan.html` (Qubit 2 is an XC7Z020 with 1000BASE-T PHYs on PL pins).
+Tunnel repo (internal): [spec/02-timing.md](../../spec/02-timing.md) (§8, TIME-38 to TIME-45, TIME-53, TIME-54), [spec/08-network.md](../../spec/08-network.md) (§2 to §8), [spec/09-device-profiles.md](../../spec/09-device-profiles.md) (§1, §4, §5), [spec/10-conformance.md](../../spec/10-conformance.md) (§6), Linux sandbox results, git log patches 10 to 21. Qubit platform plan: `../qubit/plans/2026-10-13-qubit-platform-plan.html` (Qubit 2 is an XC7Z020 with 1000BASE-T PHYs on PL pins).
 
 Linux kernel, mainline at commit `c03c1a14507d`, read 19 October 2026:
 

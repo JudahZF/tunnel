@@ -6,7 +6,7 @@ MAC that timestamps PTP event messages at the RGMII pins and connects the
 existing post-MAC adapters (`../net/`, `../net_tx/`) to a PHY.
 
 Reason: the Zynq-7000 GEM can overwrite an IEEE 1588 event timestamp before
-software reads it (AMD UG585; `plans/2026-10-08-tunnel-zynq-ps-readiness.html`).
+software reads it (AMD UG585).
 Tunnel's hardware class needs hardware timestamps for PTP event messages on
 send and receive (spec 02 TIME-31, section 8) and Qubit 2 must meet PROF-41
 (spec 09 section 5.1). This MAC uses bounded queues that never overwrite a

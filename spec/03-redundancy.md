@@ -6,7 +6,7 @@ A/B redundancy sends each media packet over two independent networks, path A and
 
 A/B is part of the v0 specification and is optional to build. Each device declares whether it supports A/B. Path A always exists. A device without A/B support uses path A only.
 
-Section 9 defines protected flows: a main flow and a backup flow from two senders. It comes from the [protected flows proposal](../plans/2026-11-05-tunnel-protected-flows-proposal.html), accepted 5 November 2026. Protected flows are optional to build: a device declares protected receive and protected send ([09-device-profiles.md](09-device-profiles.md) section 2.3).
+Section 9 defines protected flows: a main flow and a backup flow from two senders. It comes from the protected flows proposal, accepted 5 November 2026. Protected flows are optional to build: a device declares protected receive and protected send ([09-device-profiles.md](09-device-profiles.md) section 2.3).
 
 Related documents:
 
