@@ -35,6 +35,8 @@ The core crates are sans-IO: they take time, random bytes and datagrams as input
 
 On NixOS, build inside the dev shell. It pins Rust 1.95 and the Cortex-M/ARMv7-A targets.
 
+CI (`.github/workflows/ci.yml`) runs these checks on every pull request, plus a clippy check of the CLI for ARM Linux. It uses `nix develop .#rust`: the same Rust and PipeWire inputs without the FPGA and sound-card tools. The FPGA qualification and the tests that need real-time priority do not run in CI.
+
 ```sh
 nix develop
 cargo test --workspace
