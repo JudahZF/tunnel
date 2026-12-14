@@ -31,16 +31,9 @@
         );
     in
     {
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell {
-          # Optional Vivado launcher: supply runtime libraries without changing
-          # the caller's global loader path or installing vendor tools in Nix.
-          TUNNEL_VIVADO_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
-            pkgs.lib.makeLibraryPath [ pkgs.ncurses5 pkgs.ncurses pkgs.libpng ]
-          );
-          TUNNEL_ARM_STATIC_LIBDIR = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
-            "${pkgs.pkgsCross.armv7l-hf-multiplatform.glibc.static}/lib"
-          );
+      devShells = forAllSystems (pkgs: rec {
+        # Rust and the build inputs of the whole workspace: what CI needs.
+        rust = pkgs.mkShell {
           # tunnel-pipewire (Linux sound card): libpipewire, and libclang
           # for the bindgen of pipewire-sys and libspa-sys.
           nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
@@ -62,7 +55,20 @@
                 "armv7-unknown-linux-gnueabihf"
               ];
             })
-          ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+          ];
+        };
+        # The rust shell plus the sound card, FPGA and ARM link tools.
+        default = pkgs.mkShell {
+          inputsFrom = [ rust ];
+          # Optional Vivado launcher: supply runtime libraries without changing
+          # the caller's global loader path or installing vendor tools in Nix.
+          TUNNEL_VIVADO_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
+            pkgs.lib.makeLibraryPath [ pkgs.ncurses5 pkgs.ncurses pkgs.libpng ]
+          );
+          TUNNEL_ARM_STATIC_LIBDIR = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
+            "${pkgs.pkgsCross.armv7l-hf-multiplatform.glibc.static}/lib"
+          );
+          packages = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
             pkgs.wireplumber
             pkgs.python3
             pkgs.iproute2
