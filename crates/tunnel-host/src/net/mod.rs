@@ -383,6 +383,33 @@ pub trait Net {
         datagram: &[u8],
     ) -> Result<Instant, NetError>;
 
+    /// Sends one datagram as [`Net::send`] does, now or at the next
+    /// [`Net::flush`] of the socket: a net may hold consecutive datagrams to
+    /// one address and send the run with one system call. They leave in
+    /// order, each as a datagram of its own with the same bytes. The caller
+    /// flushes in the same cycle, after its last datagram. The default sends
+    /// at once.
+    ///
+    /// # Errors
+    ///
+    /// As [`Net::send`]. The refusal of a held datagram counts at the
+    /// [`Net::flush`].
+    fn send_in_run(
+        &mut self,
+        socket: SocketId,
+        to: SocketAddrV4,
+        datagram: &[u8],
+    ) -> Result<(), NetError> {
+        self.send(socket, to, datagram).map(drop)
+    }
+
+    /// Sends what [`Net::send_in_run`] holds for a socket. Returns how many
+    /// held datagrams the OS refused since the last flush.
+    fn flush(&mut self, socket: SocketId) -> u64 {
+        let _ = socket;
+        0
+    }
+
     /// Takes the next queued datagram of a socket into `buf`, or gives
     /// `None` when none waits. `buf` must hold [`MAX_DATAGRAM`] bytes.
     ///

@@ -628,7 +628,10 @@ impl Media {
         }
 
         // Step 5: every packet whose samples are now complete
-        // ([TIME-39], [PROF-16]), unless the backend sends them.
+        // ([TIME-39], [PROF-16]), unless the backend sends them. The net may
+        // hold them until the flush, one run per path: both runs leave
+        // within this cycle, so the path B copy of a packet follows its path
+        // A copy by less than the shortest packet time ([AB-06]).
         if valid && !(io.sends_tx && owner == RxBackend::Packet) {
             for flow in &mut self.tx {
                 flow.send_block(
@@ -646,12 +649,15 @@ impl Media {
                         for to in packet.addresses() {
                             // A send error loses that datagram only; the
                             // receivers count it as lost.
-                            if net.send(socket, to, packet.datagram).is_err() {
+                            if net.send_in_run(socket, to, packet.datagram).is_err() {
                                 io.send_errors += 1;
                             }
                         }
                     },
                 );
+            }
+            for socket in io.sockets.into_iter().flatten() {
+                io.send_errors += net.flush(socket);
             }
         }
 
