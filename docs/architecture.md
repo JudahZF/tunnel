@@ -848,7 +848,7 @@ exit; the spec issue is noted for the spec owners.
   read the media datagrams that arrived by the cycle start
   (`Net::recv_until`); `advance` to the cycle start; present c..c+B−1
   into `AudioBuffers`, after `decide_groups` for the protected groups;
-  `app.process`; `TxFlow::send` per TX flow, with the cycle's withhold
+  `app.process`; `TxFlow::send_block` per TX flow, with the cycle's withhold
   mark; record lateness. A late poll runs each missed cycle in turn (up to 64), and each
   takes only its own datagrams: reading all queued datagrams in the first
   one would overwrite RX ring frames (L + 2N) that the later ones had not

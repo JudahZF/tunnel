@@ -4,6 +4,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use core::net::SocketAddrV4;
+use core::ops::Range;
 
 use tunnel_types::constants::{BYTES_PER_SAMPLE, MAX_MEDIA_PAYLOAD, MEDIA_HEADER_LEN};
 use tunnel_types::{ChannelRef, Destination, FlowId, FlowTx, MediaTime, PacketTime, Path};
@@ -16,6 +17,16 @@ use crate::sample::Sample;
 /// The layouts that a flow made by [`PreparedTx`] can hold at one time: the
 /// one in use and the committed ones that wait for their activation.
 const HELD_LAYOUTS: usize = 4;
+
+/// The most samples per channel in one packet.
+const MAX_ROWS: usize = PacketTime::N24.samples() as usize;
+
+/// Flow positions that [`TxFlow::send_block`] packs together: four samples
+/// are 12 bytes, one u64 and one u32.
+const LANES: usize = 4;
+
+/// The samples of a channel with no signal ([WIRE-13]).
+const SILENCE: [i32; MAX_ROWS] = [0; MAX_ROWS];
 
 /// One media packet copy to send: the same datagram to every destination
 /// on one path.
@@ -302,15 +313,84 @@ impl TxFlow {
     /// previous block, the packet in progress is dropped and packing starts
     /// again at the next packet boundary ([TIME-36]). Samples before the
     /// flow's first layout and after its end are skipped.
-    pub fn send<S, E>(
+    pub fn send<S, E>(&mut self, start: MediaTime, len: u32, withheld: bool, mut source: S, emit: E)
+    where
+        S: FnMut(&ChannelRef, MediaTime) -> Sample,
+        E: FnMut(TxPacket<'_>),
+    {
+        let fill = |channels: &[ChannelRef], times: Range<u64>, rows: &mut [u8]| {
+            let words = rows.as_chunks_mut::<BYTES_PER_SAMPLE>().0;
+            for (row, time) in words.chunks_exact_mut(channels.len()).zip(times) {
+                for (word, channel) in row.iter_mut().zip(channels) {
+                    *word = source(channel, MediaTime(time)).to_be_bytes();
+                }
+            }
+        };
+        self.send_filled(start, len, withheld, fill, emit);
+    }
+
+    /// Packs and emits exactly as [`Self::send`] does, from whole blocks:
+    /// `source` gives the `len` samples of a source channel at media times
+    /// `start` to `start + len − 1`, or `None` for a channel with no signal
+    /// (zeros, [WIRE-13]; so does a shorter slice). It is called once per
+    /// channel and packet. Samples clip to the 24-bit range ([WIRE-12]).
+    pub fn send_block<'a, S, E>(
         &mut self,
         start: MediaTime,
         len: u32,
         withheld: bool,
         mut source: S,
+        emit: E,
+    ) where
+        S: FnMut(&ChannelRef) -> Option<&'a [i32]>,
+        E: FnMut(TxPacket<'_>),
+    {
+        let fill = |channels: &[ChannelRef], times: Range<u64>, rows: &mut [u8]| {
+            let in_block = |time| usize::try_from(time - start.0).unwrap_or(usize::MAX);
+            let block = in_block(times.start)..in_block(times.end);
+            let silence = &SILENCE[..block.len()];
+            let mut samples = |channel| {
+                source(channel)
+                    .and_then(|samples| samples.get(block.clone()))
+                    .unwrap_or(silence)
+            };
+            let stride = BYTES_PER_SAMPLE * channels.len();
+            let (groups, rest) = channels.as_chunks::<LANES>();
+            let mut at = 0;
+            for group in groups {
+                let lanes = group.each_ref().map(&mut samples);
+                if !pack_lanes(lanes, stride, &mut rows[at..]) {
+                    // Rare: an app gave a sample outside the range.
+                    let clipped = lanes.map(clip);
+                    let lanes = clipped.each_ref().map(|lane| &lane[..block.len()]);
+                    pack_lanes(lanes, stride, &mut rows[at..]);
+                }
+                at += LANES * BYTES_PER_SAMPLE;
+            }
+            for channel in rest {
+                let lane = clip(samples(channel));
+                for (row, sample) in rows[at..].chunks_mut(stride).zip(lane) {
+                    let [_, word @ ..] = sample.to_be_bytes();
+                    row[..BYTES_PER_SAMPLE].copy_from_slice(&word);
+                }
+                at += BYTES_PER_SAMPLE;
+            }
+        };
+        self.send_filled(start, len, withheld, fill, emit);
+    }
+
+    /// The packet loop of [`Self::send`] and [`Self::send_block`]. `fill`
+    /// writes the samples of a range of media times of one packet, for the
+    /// channels of its layout, into their rows of the payload.
+    fn send_filled<F, E>(
+        &mut self,
+        start: MediaTime,
+        len: u32,
+        withheld: bool,
+        mut fill: F,
         mut emit: E,
     ) where
-        S: FnMut(&ChannelRef, MediaTime) -> Sample,
+        F: FnMut(&[ChannelRef], Range<u64>, &mut [u8]),
         E: FnMut(TxPacket<'_>),
     {
         if self.cursor != Some(start.0) {
@@ -344,16 +424,11 @@ impl TxFlow {
             let packet_end = packet.saturating_add(samples);
             let stop = packet_end.min(block_end);
             let row = BYTES_PER_SAMPLE * flow.channels.len();
-            let mut at =
-                MEDIA_HEADER_LEN + row * usize::try_from(time - packet).unwrap_or_default();
-            for sample_time in time..stop {
-                for channel in &flow.channels {
-                    let word = source(channel, MediaTime(sample_time)).to_be_bytes();
-                    if let Some(slot) = self.buffer.get_mut(at..at + BYTES_PER_SAMPLE) {
-                        slot.copy_from_slice(&word);
-                    }
-                    at += BYTES_PER_SAMPLE;
-                }
+            let offset = |time: u64| {
+                MEDIA_HEADER_LEN + row * usize::try_from(time - packet).unwrap_or_default()
+            };
+            if let Some(rows) = self.buffer.get_mut(offset(time)..offset(stop)) {
+                fill(&flow.channels, time..stop, rows);
             }
             time = stop;
             self.cursor = Some(stop);
@@ -398,6 +473,40 @@ impl PreparedTx {
     pub fn into_flow(self) -> TxFlow {
         self.flow
     }
+}
+
+/// The samples of one lane, clipped to 24 bits ([WIRE-12]), then zeros.
+fn clip(samples: &[i32]) -> [i32; MAX_ROWS] {
+    let mut clipped = SILENCE;
+    for (clipped, sample) in clipped.iter_mut().zip(samples) {
+        *clipped = (*sample).clamp(Sample::MIN.get(), Sample::MAX.get());
+    }
+    clipped
+}
+
+/// Writes the low 24 bits of [`LANES`] consecutive flow positions, with
+/// samples of one length, into payload rows that are `stride` bytes apart
+/// ([WIRE-12]). `rows` starts at the first position of the first row.
+/// Returns true when every sample is in the 24-bit range.
+fn pack_lanes([a, b, c, d]: [&[i32]; LANES], stride: usize, rows: &mut [u8]) -> bool {
+    let offset = Sample::MIN.get().unsigned_abs();
+    let low = |sample: u32| u64::from(sample & 0xff_ffff);
+    let mut spread = 0;
+    let mut at = 0;
+    for (((a, b), c), d) in a.iter().zip(b).zip(c).zip(d) {
+        let [a, b, c, d] = [a, b, c, d].map(|sample| sample.cast_unsigned());
+        // In the range, sample + 2^23 is below 2^24.
+        spread |= a.wrapping_add(offset) | b.wrapping_add(offset);
+        spread |= c.wrapping_add(offset) | d.wrapping_add(offset);
+        // Samples a, b and the high 16 bits of c; the low 8 bits of c and d.
+        let first = low(a) << 40 | low(b) << 16 | low(c) >> 8;
+        let last = c << 24 | d & 0xff_ffff;
+        let row = &mut rows[at..at + LANES * BYTES_PER_SAMPLE];
+        row[..8].copy_from_slice(&first.to_be_bytes());
+        row[8..].copy_from_slice(&last.to_be_bytes());
+        at += stride;
+    }
+    spread < 2 * offset
 }
 
 /// Writes the header of a complete packet and emits its copies.
@@ -671,6 +780,68 @@ mod tests {
         ));
         assert_eq!(retired.borrow().len(), 4);
     }
+
+    /// [`TxFlow::send_block`] gives the packets of [`TxFlow::send`] for each
+    /// packet time, for channel counts with and without a rest after the
+    /// lanes, for blocks that end inside a packet, and for channels that are
+    /// silent or outside the 24-bit range ([WIRE-12], [WIRE-13]).
+    #[test]
+    fn blocks_pack_the_packets_of_single_samples() {
+        const BLOCK: usize = 7;
+        let value = |channel: u16, time: u64| match (u64::from(channel) + time) % 11 {
+            0 => i32::MIN,
+            1 => i32::MAX,
+            2 => Sample::MIN.get() - i32::from(time.is_multiple_of(2)),
+            3 => Sample::MAX.get() + i32::from(time.is_multiple_of(2)),
+            n => crate::test_pattern(channel, MediaTime(time * n)).get(),
+        };
+        // Channels 8 to 15 stay in the range: no clipping.
+        let value = |channel: u16, time: u64| match channel {
+            8..16 => crate::test_pattern(channel, MediaTime(time)).get(),
+            _ => value(channel, time),
+        };
+        let silent = |channel: &ChannelRef| channel.channel == 5;
+        for packet_time in PacketTime::ALL {
+            for channels in [1, 3, 4, 7, packet_time.max_channels()] {
+                let flow = flow(3, packet_time, channels, true);
+                let [mut single, mut block] =
+                    [(); 2].map(|()| TxFlow::new(&flow, MediaTime(0)).unwrap());
+                let (mut expected, mut packets) = (Vec::new(), Vec::new());
+                for start in (0..96_u64).step_by(BLOCK) {
+                    single.send(
+                        MediaTime(start),
+                        7,
+                        false,
+                        |channel, time| {
+                            let value = if silent(channel) {
+                                0
+                            } else {
+                                value(channel.channel, time.0)
+                            };
+                            Sample::new(value.clamp(Sample::MIN.get(), Sample::MAX.get())).unwrap()
+                        },
+                        |packet| expected.push((packet.path, packet.datagram.to_vec())),
+                    );
+                    let samples: Vec<[i32; BLOCK]> = (0..channels)
+                        .map(|channel| core::array::from_fn(|at| value(channel, start + at as u64)))
+                        .collect();
+                    block.send_block(
+                        MediaTime(start),
+                        7,
+                        false,
+                        |channel| {
+                            (!silent(channel))
+                                .then(|| samples[usize::from(channel.channel)].as_slice())
+                        },
+                        |packet| packets.push((packet.path, packet.datagram.to_vec())),
+                    );
+                }
+                assert!(!expected.is_empty());
+                assert_eq!(packets, expected, "{packet_time:?}, {channels} channels");
+            }
+        }
+    }
+
     /// CT-AB-13 at the packetiser, [AB-25]: a protected A/B flow sends no
     /// copy, on either path, of a packet that holds a withheld sample, and
     /// every other packet; a normal flow ignores the mark. A packet of 24
