@@ -26,5 +26,9 @@ getrandom.workspace = true
 [dev-dependencies]
 hex.workspace = true
 
+[[bench]]
+name = "packet_path"
+harness = false
+
 [lints]
 workspace = true
