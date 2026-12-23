@@ -205,6 +205,15 @@ pub trait Memberships: Send {   // used from another thread than the net's
   clock. Drivers convert it to PTP time with the mapping.
 - Unicast TTL is 64; multicast uses `multicast_ttl`. Multicast loop is off.
 - A send error is per datagram: count it and go on.
+- `send_in_run` and `flush`: a net may hold consecutive datagrams to one
+  address until the flush. `UdpNet` does it for media sockets on Linux and
+  sends the run with one `UDP_SEGMENT` call: the kernel's walk to the
+  interface, not the system call, is most of the cost of a send. Each
+  datagram stays a datagram of its own with the same UDP payload; only its
+  IPv4 identification, which has no meaning with Don't Fragment, counts up.
+  An interface that refuses segments gets one send per datagram. The media
+  driver flushes in the cycle that packed the datagrams. A multicast flow
+  has its own group, so it makes no run with other flows.
 
 ### 3.4 Store and records
 
@@ -848,7 +857,7 @@ exit; the spec issue is noted for the spec owners.
   read the media datagrams that arrived by the cycle start
   (`Net::recv_until`); `advance` to the cycle start; present c..c+B−1
   into `AudioBuffers`, after `decide_groups` for the protected groups;
-  `app.process`; `TxFlow::send` per TX flow, with the cycle's withhold
+  `app.process`; `TxFlow::send_block` per TX flow, with the cycle's withhold
   mark; record lateness. A late poll runs each missed cycle in turn (up to 64), and each
   takes only its own datagrams: reading all queued datagrams in the first
   one would overwrite RX ring frames (L + 2N) that the later ones had not

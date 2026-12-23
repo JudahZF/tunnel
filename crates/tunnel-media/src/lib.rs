@@ -33,7 +33,7 @@
 //! # Allocation
 //!
 //! Memory is allocated when a flow is set up or its layout grows. The
-//! per-packet paths ([`TxFlow::send`], [`Receiver::receive`],
+//! per-packet paths ([`TxFlow::send_block`], [`Receiver::receive`],
 //! [`Receiver::present`], [`Receiver::advance`]) do not allocate.
 //!
 //! A real-time thread must also not free memory ([PROF-36]). It uses the

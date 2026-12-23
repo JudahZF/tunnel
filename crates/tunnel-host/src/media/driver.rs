@@ -11,9 +11,7 @@ use std::task::Waker;
 use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use tunnel_media::{
-    Arrival, Disposition, InternalTime, Invalid, MediaHeader, Sample, SelectedMap, TxFlow,
-};
+use tunnel_media::{Arrival, Disposition, InternalTime, Invalid, MediaHeader, SelectedMap, TxFlow};
 use tunnel_types::constants::DSCP_MEDIA_DEFAULT;
 use tunnel_types::{
     DeviceCounters, EndpointKind, GroupId, Instant, MediaTime, Path, PtpTimestamp, SampleRate,
@@ -23,7 +21,7 @@ use self::handoff::{Capacity, Command, Commit, Cut, Garbage, Media, ProtectSnaps
 use super::handle::MediaHandle;
 use super::packet::{Admit, Cadence, Health, PacketRx, PacketStats, RxBackend, RxCycle, RxPacket};
 use super::types::{ArrivalOffset, MediaConfig, MediaStats};
-use crate::audio::{AudioApp, AudioBuffers, AudioLayout};
+use crate::audio::{AudioApp, AudioBuffers, AudioLayout, MAX_FRAMES};
 use crate::driver::{Driver, Period};
 use crate::net::{BindAt, BindSpec, MAX_DATAGRAM, Memberships, Net, NetError, Received, SocketId};
 use crate::ptp_clock::{ClockMapping, PtpClock};
@@ -630,20 +628,19 @@ impl Media {
         }
 
         // Step 5: every packet whose samples are now complete
-        // ([TIME-39], [PROF-16]), unless the backend sends them.
+        // ([TIME-39], [PROF-16]), unless the backend sends them. The net may
+        // hold them until the flush, one run per path: both runs leave
+        // within this cycle, so the path B copy of a packet follows its path
+        // A copy by less than the shortest packet time ([AB-06]).
         if valid && !(io.sends_tx && owner == RxBackend::Packet) {
             for flow in &mut self.tx {
-                flow.send(
+                flow.send_block(
                     c,
                     u32::from(frames),
                     withheld,
-                    |channel, time| {
-                        let offset = usize::try_from(time.0 - c.0).unwrap_or(usize::MAX);
-                        layout
-                            .index(channel, EndpointKind::Source)
-                            .and_then(|index| buffers.source(index))
-                            .and_then(|samples| samples.get(offset))
-                            .map_or(Sample::ZERO, |&value| to_sample(value))
+                    |channel| {
+                        let index = layout.index(channel, EndpointKind::Source)?;
+                        buffers.source(index).map(<[i32; MAX_FRAMES]>::as_slice)
                     },
                     |packet| {
                         let Some(socket) = io.socket(packet.path) else {
@@ -652,12 +649,15 @@ impl Media {
                         for to in packet.addresses() {
                             // A send error loses that datagram only; the
                             // receivers count it as lost.
-                            if net.send(socket, to, packet.datagram).is_err() {
+                            if net.send_in_run(socket, to, packet.datagram).is_err() {
                                 io.send_errors += 1;
                             }
                         }
                     },
                 );
+            }
+            for socket in io.sockets.into_iter().flatten() {
+                io.send_errors += net.flush(socket);
             }
         }
 
@@ -1036,11 +1036,6 @@ const fn add(a: DeviceCounters, b: DeviceCounters) -> DeviceCounters {
         wrong_generation: a.wrong_generation.wrapping_add(b.wrong_generation),
         path_mismatch: a.path_mismatch.wrapping_add(b.path_mismatch),
     }
-}
-
-/// A sample from the app: 24-bit, clipped ([WIRE-12]).
-fn to_sample(value: i32) -> Sample {
-    Sample::new(value.clamp(Sample::MIN.get(), Sample::MAX.get())).unwrap_or(Sample::ZERO)
 }
 
 #[cfg(test)]
