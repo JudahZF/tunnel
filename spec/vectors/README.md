@@ -1,7 +1,5 @@
 # Test vectors
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026.
-
 Tunnel core generates the test vectors. Rust implementations check them through Tunnel core's own tests. Other implementations, such as the Qubit 2 RTL, read the files. [10-conformance.md](../10-conformance.md) says which implementations must pass which sets (CT-VEC-01).
 
 ## 1. Files

@@ -434,8 +434,6 @@ Admission covers device interfaces only. A sum is exact at a device port or on a
 
 ### 8.8 Protected groups
 
-From the protected flows proposal, accepted 5 November 2026.
-
 A protected group joins two source endpoints on two senders. Each receiver plays the main, and cuts to the backup with no gap when a main slot is missing ([03-redundancy.md](03-redundancy.md) section 9). The receiver cuts by itself. The master then makes every receiver of the group follow it. The protected groups are system state, like the route policy. A client writes them with SetProtection.
 
 **[ROUTE-85]** A system has 0 to 64 protected groups (`protect-group` in [cddl/control.cddl](cddl/control.cddl)). Each group has a group ID (1 to 65535, chosen by the client), a main source endpoint and a backup source endpoint. The groups MUST be in ascending group ID order. No two groups have one ID, and no endpoint is in two groups or twice in one group. A list that breaks one of these rules breaks the schema (`MALFORMED`, [04-control-protocol.md](04-control-protocol.md) CTL-20 step 10). The master MUST reply `TOO_LARGE` to a SetProtection with more than 64 groups. The master MUST write the groups to the table of every device: `device-table` key 7, with the change `[8, [* protect-group]]`. A sender MUST omit key 7 when there is no group, so each table has one encoding. A device stores the groups with its committed table (ROUTE-30) and changes them at T (ROUTE-53). A new master takes them from the device tables in its rebuild (ROUTE-26). So the groups stay through a power cycle, a handover and the loss of the master, as the route policy does.
@@ -646,25 +644,3 @@ So a refused route stops at the same T at which the new policy takes effect, and
 **[ROUTE-70]** If the query has a device filter (key 3), the master MUST return only records for that device: devices and telemetry for the device, and flows where it is the sender or a receiver. The filter does not apply to the other kinds.
 
 **[ROUTE-71]** RunPreflight starts a preflight run ([08-network.md](08-network.md) section 10) on the listed devices, or on every online device. The master MUST reply `BUSY` while a run is in progress, and Ack when the run starts. It runs the test-flow transactions of the run like client requests (ROUTE-03). Clients read the results with Query kind preflight.
-
-## 13. Timers and constants
-
-| Name | Value |
-| --- | --- |
-| Listen before claim (T_listen) | 1000 ms ([02-timing.md](02-timing.md)) |
-| Claim settle time (T_settle) | 1000 ms ([02-timing.md](02-timing.md)) |
-| Rebuild window | 2 s |
-| Pending halves and destinations kept | 60 s after the rebuild window, or after the reconcile that made them pending |
-| Stage timer (master) | 2 s from the first Stage chunk |
-| Staged expiry (device) | 5 s from the first Stage chunk |
-| Commit lead | 150 ms if every device that gets the Commit is hardware class, else 250 ms |
-| Commit time alignment | Multiple of 24 samples |
-| Status interval | 1 s |
-| Device lost | 3 s with no Status |
-| Table persistence | Within 1 s after a Commit is applied |
-| Client request queue | At least 16 |
-| Link load limit | 90 % of the declared link rate per interface (section 8.7) |
-| Route policy limits | 256 rules, 1024 grants (ROUTE-78) |
-| Protected groups | At most 64 per system (ROUTE-85) |
-| Switch spread | Every receiver of a group cuts within 100 ms after the first, with no datagram lost (ROUTE-90) |
-| Status repair hold-off | 2 s after the last ProtectSwitch to the device (ROUTE-91) |

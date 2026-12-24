@@ -10,15 +10,11 @@ Citation keys [S1]–[S10] refer to Sources. Spec links point into this repo.
 
 ## Summary
 
-- **Recommendation: do not add a lighting media type to Tunnel now (option c).** Photon sends Art-Net 4 on the same network as Tunnel, below media priority. Decision (19 Oct): Art-Net is Photon's preferred output, not sACN. Gateways handle RDM (ArtRdm), or RDMnet handles it.
 - **Art-Net changes three things for Tunnel (Findings 7).** ArtPoll and ArtSync are broadcast, so they reach every Tunnel device in the subnet. ArtDmx is unicast, so IGMP does not help, and each subscribing node gets its own copy. Art-Net has no source priority, so Photon backup needs a plan of its own.
-- **Smallest first step is documentation only:** one informative section in [08](../../spec/08-network.md) on other lighting protocols on an audio path, plus one rule (next free ID, NET-26). The media multicast range must not share Ethernet multicast addresses with `239.255.0.0/16`. Photon does not use sACN, but third-party sACN and RDMnet LLRP gear can share the network.
 - **Photon uses Tunnel media time as its show clock.** It computes the look for media time *t*, as the audio does. This gives a fixed audio-to-light offset without a wire change. The remaining error is ArtSync jitter plus the DMX frame time.
 - **Lighting is small next to audio.** One universe at 44 Hz is 22 528 B/s of slot data. One 96 kHz audio channel is 288 000 B/s, so one audio channel carries the payload of about 12.8 universes. 1024 universes over sACN use about 255 Mb/s on the wire. 128 audio channels use about 317 Mb/s.
 - **The main benefit of a native type is small in practice.** All gateways can start DMX frames on the same PTP tick (within 0.5 µs on hardware class). But DMX itself spreads one universe over 22.7 ms on the cable, and ArtSync already releases all universes on one packet. Measure ArtSync spread before you build anything.
-- **If the measurement shows a need, do not build a full native type first.** Carry DMX frames as data inside ordinary Tunnel audio channels (option a′): a 96 kHz channel holds 12 universes per 23 ms tick. This gives PTP-scheduled output, A/B, routing and staged commit with no wire change. It needs one guard so that a data channel never reaches a loudspeaker.
 - **Reject the product channel for frame data (option b).** It is reliable and ordered, so one lost frame delays newer state by 50 ms or more. It also runs on path A only. Use it later for show-control events (for example "go cue 12 at media time *t*") in a Photon namespace.
-- **Defer:** native lighting type, RDM over Tunnel, Tunnel-native lighting discovery, and timecode messages. LTC is an audio signal and can travel as a Tunnel audio channel today (unverified against ST 12-1; see Findings 5).
 
 ## Findings
 
@@ -161,73 +157,12 @@ Reading the table:
 | Spec and code cost | High: 01, 02, 05, 08, 09, CDDL, 10 | Low: one data-channel guard | Very low: one namespace row | Very low: one 08 section and one rule |
 | RDM | Does not fit (request/response) | Does not fit | Fits the transport | Gateways, ArtRdm or RDMnet [S5, S6] |
 
-## Recommendation
-
-**Choose option (c) now.** The product split already keeps lighting control out of Tunnel scope. The research supports that:
-
-1. Lighting payload is small, low rate, and state-based. Tunnel is a sample stream with zero concealment and late drop. These semantics conflict in the most important case: loss.
-2. The industry gateway base speaks sACN and Art-Net. Any native option needs Quanta-built gateways or an IO role converter before one fixture changes.
-3. The unique benefit, PTP-scheduled DMX start, is below the DMX frame time (22.7 ms) and the slot skew within a universe (about 22.5 ms). Its value is not proven.
-
-**Smallest viable first step (documentation and one measurement):**
-
-1. Add an informative section to [08](../../spec/08-network.md): "Lighting protocols on an audio path". Art-Net, sACN and RDMnet use the control and product DSCP or another class below 34. They are covered by [NET-07](../../spec/08-network.md) and `t_blk`. Art-Net broadcast (ArtPoll, ArtSync) reaches every device in the subnet; devices must ignore it without effect on media. IGMP snooping with one querier ([NET-11](../../spec/08-network.md)) also serves sACN groups from third-party gear. Storm control must allow the lighting load, including broadcast ([NET-15](../../spec/08-network.md)).
-2. Add **NET-26**: the media multicast range (`system-config` key 2) SHOULD NOT map to the same Ethernet multicast addresses as `239.255.0.0/16`. IPv4 multicast keeps only the low 23 bits ([01 §5.2](../../spec/01-wire-format.md)), so any second octet of 127 or 255 maps to `01:00:5E:7F:xx:xx`, the sACN and LLRP block. The default `239.84.0.0/16` is safe. Today [ROUTE-67](../../spec/05-authority-and-routing.md) accepts any range inside `239.0.0.0/8`, including `239.255.0.0/16` itself. Photon uses Art-Net, so this rule protects third-party sACN and RDMnet gear only. It is lower priority than step 1.
-3. Photon runs on a Tunnel device or the host library. It uses media time as its show clock and sends ArtSync for each frame at a fixed offset from media time. This gives a fixed audio-to-light offset with no Tunnel change.
-4. Measure on the bench: 2 to 4 Art-Net nodes with ArtSync, Tunnel 128 × 128 audio as background, PTP-referenced scope on the DMX BREAK edges. Record the spread and the audio-to-BREAK offset. This decides whether (a′) is ever needed.
-
-**If the measurement shows a need:** build (a′), not (a). Add one guard: a channel kind (for example `endpoint-decl` key 5 = audio or data in [common.cddl](../../spec/cddl/common.cddl)) and a [ROUTE-35](../../spec/05-authority-and-routing.md) check that rejects a data-to-audio route. Without the guard, a data channel routed to a PA is full-scale noise. Data channels must use bit-exact routes only, never a Lambda mix bus.
-
-**Defer:**
-
-- The native lighting type (a). Revisit if Wavefront video research adds a non-audio media type: lighting could then reuse the same type mechanism.
-- Product-channel lighting frames (b). Register a Photon namespace in [07 §10.1](../../spec/07-product-channel.md) only when Photon has its first cross-product message (for example a cue trigger to Lambda or Coherence).
-- RDM and RDMnet over Tunnel. Use gateways, ArtRdm or RDMnet as they are.
-- Timecode messages. Send LTC as an audio channel if needed. The IO role can generate LTC, MTC or ArtTimeCode from media time at the system edge.
-
-## Spec impact
-
-Option (c), recommended now:
-
-| Document | Section | Change |
-| --- | --- | --- |
-| [08-network.md](../../spec/08-network.md) | New informative §4.1 or §5.1 | Lighting protocols on an audio path: DSCP, broadcast, IGMP, storm control |
-| [08-network.md](../../spec/08-network.md) | §3 table, row "Media multicast range"; new NET-26 | Range must not alias `239.255.0.0/16` at layer 2 |
-| [05-authority-and-routing.md](../../spec/05-authority-and-routing.md) | ROUTE-67 | Reject (or warn on) a range that breaks NET-26 |
-| [README.md](../../README.md) | Scope paragraph | One sentence: lighting runs beside Tunnel as Art-Net |
-
-Option (a′), only if the measurement shows a need:
-
-| Document | Section | Change |
-| --- | --- | --- |
-| [cddl/common.cddl](../../spec/cddl/common.cddl) | `endpoint-decl` | Optional key 5: channel kind, audio (default) or data |
-| [05-authority-and-routing.md](../../spec/05-authority-and-routing.md) | §8.1 ROUTE-35 step 1 | Reject a route between different kinds |
-| [spec/README.md](../../spec/README.md) | Terminology "Channel" | A channel carries audio or opaque 24-bit data |
-| [02-timing.md](../../spec/02-timing.md) | TIME-48 | Informative note: data products must detect zeros and edge fades |
-
-Option (a), deferred. Every item below would change:
-
-| Document | Sections and IDs |
-| --- | --- |
-| [spec/README.md](../../spec/README.md) | Terminology (Channel, Packet time, Slot); Constants (packet times, sample format, maximum channels per flow); Versions |
-| [01-wire-format.md](../../spec/01-wire-format.md) | §2 type field, WIRE-07, WIRE-08; §3 payload, WIRE-12 to WIRE-14; §4 frame rule, WIRE-15; §6 WIRE-22 (send every tick); §7.2 drop rules WIRE-28 steps 3, 6, 7 and 8 |
-| [02-timing.md](../../spec/02-timing.md) | §9.2 TIME-40 (presentation at the tick); §9.3 TIME-45 (buffer *L* + 2*N* grows to tens of ms); §9.4 TIME-46 (late data) and TIME-48 (hold last look) |
-| [03-redundancy.md](../../spec/03-redundancy.md) | No change. AB-06 and the merge work for any type |
-| [05-authority-and-routing.md](../../spec/05-authority-and-routing.md) | §8.1 ROUTE-34/35 (universe routes); §8.2 ROUTE-36 build key gets media type; ROUTE-37 tick selection; §8.4 ROUTE-40 latency per type; §11 telemetry |
-| [08-network.md](../../spec/08-network.md) | §6 and §7: lighting frames must not use media DSCP on tick boundaries, or must be added to `T_tx` and `E`; NET-21 |
-| [09-device-profiles.md](../../spec/09-device-profiles.md) | §2 capabilities (lighting support, maximum universes); PROF-03 to PROF-05; §5 profiles |
-| [cddl/common.cddl](../../spec/cddl/common.cddl) | `packet-time`, `capabilities` key 8, `flow-tx` and `flow-rx` media-type key |
-| [10-conformance.md](../../spec/10-conformance.md) and vectors | New CT tests and vectors for the type |
-
 ## Open questions
 
-1. What is the real node-to-node spread with ArtSync on a Tunnel network? This note found no primary measurement (**unverified**). The bench test above answers it.
-2. Will Photon drive third-party Art-Net nodes, or Quanta-built gateways? Options (a) and (a′) help only Quanta-built gateways that are Tunnel receivers.
-3. Does the Qubit PL MAC put A9 (best-effort) frames behind media frames on transmit, and does it drop or pass broadcast (ArtPoll, ArtSync) with no effect on media? The `T_tx` term in [08 §6.1](../../spec/08-network.md) counts media frames only. A Qubit that runs Photon sends Art-Net from the same port (**unverified**; see the [FPGA guide](../../fpga/README.md) `multiflow/` arbitration).
-4. Can a Zynq A9 or the host library send about 45 000 ArtDmx packets/s (1024 universes, more with several subscribers per universe) next to its Tunnel work? **Unverified.**
-5. Did E1.31-2018 or E1.31-2025 change synchronization, or add a timestamp? Only the 2016 text was read.
-6. Photon's loss policy (hold, blackout, or per universe) is still open in its role plan. Option (a′) needs that decision in the gateway.
-7. Is the IO role the right owner for timecode generation (LTC, MTC, ArtTimeCode from media time), or does Photon own it?
+1. What is the real node-to-node spread with ArtSync on a Tunnel network? This note found no primary measurement (**unverified**). To measure it: 2 to 4 Art-Net nodes with ArtSync, Tunnel 128 × 128 audio as background, and a PTP-referenced scope on the DMX BREAK edges.
+2. Does the Qubit PL MAC put A9 (best-effort) frames behind media frames on transmit, and does it drop or pass broadcast (ArtPoll, ArtSync) with no effect on media? The `T_tx` term in [08 §6.1](../../spec/08-network.md) counts media frames only. A Qubit that runs Photon sends Art-Net from the same port (**unverified**; see the [FPGA guide](../../fpga/README.md) `multiflow/` arbitration).
+3. Can a Zynq A9 or the host library send about 45 000 ArtDmx packets/s (1024 universes, more with several subscribers per universe) next to its Tunnel work? **Unverified.**
+4. Is the IO role the right owner for timecode generation (LTC, MTC, ArtTimeCode from media time), or does Photon own it?
 
 ## Sources
 

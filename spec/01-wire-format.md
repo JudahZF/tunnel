@@ -1,6 +1,6 @@
 # 01 Wire format
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
+Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
 
 This document defines the media packet: its UDP/IPv4 transport, the 16-byte media header, the payload, the frame rule, addressing, and the checks a receiver applies before it accepts a packet. A media packet carries audio (type 0) or DMX (type 1). Video does not use the media packet: a video flow sends standard RTP packets, defined in section 9.
 

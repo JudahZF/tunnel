@@ -1,6 +1,6 @@
 # 03 A/B redundancy
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Protected flows (section 9) added 5 November 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
+Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
 
 A/B redundancy sends each media packet over two independent networks, path A and path B. A receiver keeps the first valid copy that arrives in time. If one path fails, audio and DMX continue on the other with no gap. A/B applies to audio and DMX flows. Video flows are never A/B in v0 (section 8).
 

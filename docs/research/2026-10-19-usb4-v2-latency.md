@@ -21,7 +21,6 @@ Terms used here:
 - Tuned USB4 net is fast: about 18 to 20 µs round trip after the throttle is removed by a kernel patch [C1]. Linux 7.2 adds USB4STREAM, a raw stream device with a configurable throttle and a busy-poll mode [L3].
 - USB4 TMU hardware is very accurate: 2 ns (HiFi) or 4 ns (LowRes) per link, and the spec defines time sync between two hosts [U1 §7.5, §7.6.2]. But Linux does not expose TMU time to software and does not implement inter-domain time sync [L4, L7]. So TMU cannot help Tunnel today.
 - The one USB4 path to hardware-quality time on a PC is PCIe PTM through a PCIe tunnel. The USB4 spec names "a USB4 Device that uses PCIe PTM for audio" as a use case [U1 §7.3]. This needs a PCIe-attached Quanta device and custom drivers.
-- **Recommendation:** do not add a USB4 mode to the spec now. First measure the unchanged host library over USB4 net against 1 GbE on the same two Linux PCs. Measure the PTP delay spread, the servo offset against a hardware-timestamped reference, cycle lateness and arrival margins.
 
 ## Latency budget today
 
@@ -168,20 +167,6 @@ Gains are at 96 kHz. "Host" means host class.
 - **Security trade-offs.** The best forum results used `iommu=pt` and `usb4_dma_protection=off` [C1]. Tunnel must not ask users to turn off DMA protection.
 - **OS support.** Linux: USB4 net everywhere, USB4STREAM from 7.2. Windows 11: USB4 P2P network adapter. macOS: IP over Thunderbolt, RDMA Mac to Mac on Thunderbolt 5 only. No OS gives software access to TMU time.
 - **Stability.** TCP over Thunderbolt crashed two Macs under load on prerelease macOS [A2].
-
-## Recommendation
-
-1. **No USB4 mode in the Tunnel spec now (YAGNI).** On FPGA devices the link is not the dominant term, and Qubit 2 cannot do USB4. On PCs the link term is under 1 %; clock error and scheduling dominate.
-2. **Smallest viable first step: measure, change nothing.** Use two Linux PCs with USB4 v2 ports (Thunderbolt 4 is acceptable for a first run). Connect them with a direct USB4 cable and also with direct 1 GbE. Run the unchanged host library on each link in turn. Add a hardware-timestamped link (for example Intel i226 with `ptp4l` and `phc2sys`) as the truth reference for the clock offset.
-3. **What to measure first, in order:**
-   - The PTP delay spread on each link: median minus minimum of the Sync and Delay_Req delays. This spread drives the TIME-54 weights and the host clock error.
-   - The servo offset against the reference, as TM-HOST-03.
-   - Cycle lateness (PROF-39) and arrival margins (TM-HOST-02).
-   - A UDP round-trip histogram at Tunnel packet rates (8 000 and 32 000 packets/s), not idle ping.
-   - The same with the throttle patched from 128 µs to 8 µs, to size the throttle effect.
-4. **If the spread is far below 100 µs**, propose a tighter host sub-bound (option 3). It also helps hosts with hardware-timestamp NICs, which may be the larger and cheaper win.
-5. **Separate decision, not USB4:** evaluate packet time 1 for hardware class (option 4). It gives the largest FPGA gain and works on 1 GbE.
-6. **Long term (bold):** a next-generation Qubit could attach to a PC as a PCIe device over USB4 with PTM (option 7). The USB4 spec names this use. It is the only path that gives a PC hardware-quality time. Decide it with the capacity note's next-generation Qubit question.
 
 ## Open questions
 
