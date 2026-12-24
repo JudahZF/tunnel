@@ -1,17 +1,11 @@
 # FPGA logic and Zybo test builds
 
-The FPGA sources provide a single-flow media engine, exact time conversion,
-post-MAC network adapters, an RGMII Ethernet MAC with PTP timestamps, a fabric
-clock actuator, and an AXI4-Lite logic-test interface. The Rust oracles use the real Tunnel APIs and committed vectors.
-Each module has a strict simulation runner and a documented boundary.
-
-The media suite passes 18 build profiles in continuous and bounded-stall modes:
-22 header, 25 packing, 36 time and 12 A/B vectors. It covers full 80-bit PTP
-nanoseconds, empty datagrams, nonzero receiver delay, exact deadline boundaries,
-clock-step flushes, and two TX packet banks. At 50 MHz, the finite C128/N3/96k
-source test completes 192 frames with zero late handoffs in continuous mode.
-Bounded output stalls cause 177 late handoffs; that mode checks correctness.
-These results do not establish sustained simultaneous RX/TX throughput.
+The FPGA sources provide a single-flow media engine, post-MAC network adapters,
+an RGMII Ethernet MAC with PTP timestamps, a fabric clock actuator, and an
+AXI4-Lite logic-test interface. The Rust oracles use the real Tunnel APIs and
+committed vectors.
+Each module has a strict simulation runner and a documented boundary. The
+results are in the README of each folder.
 
 ## Build and verify
 
@@ -22,7 +16,7 @@ nix develop --command python3 fpga/tools/test_target.py \
   --output target/fpga-qualification
 ```
 
-The command checks vector drift, all media/time profiles with bounded VCDs,
+The command checks vector drift, all media profiles with bounded VCDs,
 the bounded layout transition and four-flow burst, network receive and transmit
 composition, the RGMII MAC with both adapters, the MDIO master against a
 DP83867 model, the co-simulation of the Rust MAC PS driver and PHY bring-up
@@ -64,8 +58,9 @@ nix develop --command bash fpga/board/tests/run.sh all
 For packaged IP, block-design validation and routed reference timing, add
 `--vivado /path/to/Vivado/bin/vivado --part YOUR_COMPLETE_PART --period-ns 40`.
 This also routes the two-port RGMII MAC + disciplined clock harness on the
-Qubit 2 pin plan at 125 MHz on `xc7z020clg400-2` (`--mac-part` selects other
-parts). Every Vivado call takes `/tmp/quanta-vivado.lock`.
+Qubit 1 CLG400 pin plan at 125 MHz on `xc7z020clg400-2` (`--mac-part` selects
+other parts; the Qubit 1 grade, -1, misses by 0.159 ns, see `mac/README.md`). Every Vivado call takes
+`/tmp/quanta-vivado.lock`.
 `tools/implement_ooc.tcl` also accepts a fourth CHANNELS argument for a separate
 C128 reference route. Its virtual I/O budgets are input 2..5 ns and output
 0..5 ns. A bounded post-route physical optimisation pass runs if needed.
@@ -79,7 +74,6 @@ actual board timing requires the PS, clocks, pins and constraints in that image.
 | `rtl/` | Atomic media RX, scheduled capture, A/B merge, loss counters and two-bank TX |
 | `INTERFACE.md` | Full time range, streams, configuration, delay and flush contract |
 | `sim/` | Official-vector replay, Rust comparison, backpressure and bounded waveforms |
-| `time/` | Exact PTP/media conversion with range checks and held responses |
 | `net/` | Ethernet/IPv4/UDP receive validation and whole-packet admission |
 | `net_tx/` | UDP-to-Ethernet framing, configured endpoints and checksums |
 | `mac/` | RGMII 1000 Mb/s MAC, PTP event timestamps at the pins, PS frame port, latency calibration |
@@ -98,48 +92,30 @@ Runtime shape changes, channel maps, flow removal and multiple-flow routing
 remain implementation work. Passing all packing vectors verifies separately
 built shapes; it does not add runtime flow-table support.
 
-The original differential milestone also requires a mapped layout change with
-a latency decrease and a shared four-flow N12 burst. The separate bounded
-`runtime-layout/` target passes 14 scenarios in both modes, including old-map
-presentation/loss retention, invalid-time recovery, channel permutations, and
-TX commits deferred to an unstarted packet boundary. The `multiflow/` target
-passes 64 coincident bursts in both modes, with
-256 RX/TX packets and 98,304 source/capture samples per mode. Stalled service
-reaches 4,876 of 6,250 clocks with zero source/capture deadline misses.
-Both targets use real Rust media APIs and bounded VCDs with a 50 MHz axis.
-They are separate simulation targets; the current board images retain the
-original C2/N3/L16 media IP. Generic runtime tables and endpoint integration
-remain outside these bounded proofs.
+`runtime-layout/` and `multiflow/` are separate bounded simulation targets. The
+board images keep the C2/N3/L16 media IP.
 
 ## Zybo Z7-10 logic image
 
-The board target is the user-confirmed Zybo Z7-10, `xc7z010clg400-1`, using pinned
-Digilent PS/DDR board inputs. The manual-timeline C2/N3/L16/96k test IP uses
-25 MHz FCLK0 and a 4-KiB PS aperture at `0x43c10000`. Its builder produces
-matching bitstream/XSA/FSBL and Linux/SD artifacts with provenance and timing
-checks. See `board/zybo-z7-10/` and `tools/build_zybo.py` for the build contract
-and generated evidence. The PCB revision remains unconfirmed. Observer's
-separate physical test identifies the shared board's PS PHY as RTL8211F at
-MDIO address 0. Tunnel images remain physically untested.
-
-The ARM UIO client verifies its explicit device/map names, aperture, signature,
-ABI and shape before its first write. It injects deterministic time and media,
-compares signed capture samples and TX bytes, and checks counters. The board
-image uses the ABI 1.0 manual interface; separate clock and network modules
-are not included merely because their simulations pass.
+The board target is the user-confirmed Zybo Z7-10, `xc7z010clg400-1`
+(`board/zybo-z7-10/`). The PCB revision is unconfirmed. Observer's separate
+physical test identifies the shared board's PS PHY as RTL8211F at MDIO
+address 0. Tunnel images are physically untested.
 
 ## Endpoint integration still required
 
-`mac/` supplies the RGMII MAC, FCS handling, SFD timestamps with later
-packet-key association, and one 125 MHz clock domain shared with the
-disciplined clock (see `mac/README.md`), and a PS frame port. `mdio/` and
-the Rust PS driver (`tunnel_host::mac`: UIO, TAP bridge, timestamp matching,
-DP83867 bring-up) are verified in simulation and co-simulation only. A real
-PHY, board timing of the frame port and MDIO, the fabric clock register
-bridge and a measured latency calibration remain. The onboard Zybo PHY is on PS MIO, so Zybo images cannot use
-it. The UIO test does not turn PS GEM into a qualified hardware timing source.
+Nothing here has run on a board. The MAC, the MDIO master, the clock with its
+PS register bridge (`clock/ps/tunnel_clock_axi.sv`) and the Rust PS drivers are
+verified in simulation and co-simulation only. The Qubit 2 shell
+(`qubit/shell/qubit2`) instantiates them and holds the RTL of the media control
+block ("TMC1", `board/README.md`).
 
-PS servo/control integration, runtime flow tables, DMA/audio streams, multiple
-flows and destinations, physical test outputs, continuous load checks and a
-combined mixer resource/timing build remain separate work. Hardware accuracy,
-latency class and on-board behaviour require physical measurements.
+Open gates:
+
+- a real PHY, board timing of the frame port and MDIO, and a measured latency
+  calibration. The onboard Zybo PHY is on PS MIO, so Zybo images cannot use the
+  MAC, and the UIO test does not make PS GEM a hardware timing source;
+- runtime flow tables, multiple flows and destinations;
+- DMA and audio streams, physical test outputs and continuous load checks;
+- a combined mixer resource and timing build;
+- physical measurements of accuracy, latency class and on-board behaviour.

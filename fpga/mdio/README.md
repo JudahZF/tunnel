@@ -3,9 +3,8 @@
 `rtl/tunnel_mdio.sv` is an IEEE 802.3 Clause 22 MDIO master with an
 AXI4-Lite slave. It also does the DP83867 extended register access in
 hardware (REGCR 0x0D / ADDAR 0x0E, DEVAD 31), drives the PHY reset pins and
-reads the PHY interrupt pins. On Qubit 2 both data PHYs share one MDIO bus
-(MDC T20, MDIO U20, bank 34) at different PHY addresses; PHY A reset/interrupt
-are E18/E19, PHY B T14/T15 (board plan `hardware/qubit2/README.md`).
+reads the PHY interrupt pins. On Qubit 2 both data PHYs share one MDIO bus at
+different PHY addresses. The pins are in `qubit/hardware/qubit2/README.md`.
 
 The PHY bring-up procedure runs on the PS: `tunnel_host::mac::phy` (a
 sans-IO state machine) through `tunnel_host::mac::mdio` (this register map).
