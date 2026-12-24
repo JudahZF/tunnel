@@ -11,7 +11,6 @@
 
 use std::sync::mpsc;
 use std::task::Waker;
-use std::time::Duration;
 
 /// The sending side of a channel to one driver or one app thread.
 #[derive(Debug)]
@@ -53,17 +52,10 @@ impl<T> Inbox<T> {
     pub fn try_recv(&mut self) -> Option<T> {
         self.receiver.try_recv().ok()
     }
-
-    /// The next item, waiting up to `timeout` for it. For app threads only:
-    /// a driver never waits. In the simulation nothing arrives while the
-    /// caller waits, because the caller is the scheduler's thread.
-    pub fn recv_timeout(&mut self, timeout: Duration) -> Option<T> {
-        self.receiver.recv_timeout(timeout).ok()
-    }
 }
 
 /// A channel whose mailbox wakes `wake`. Use [`Waker::noop`] for an inbox
-/// that an app thread reads with [`Inbox::recv_timeout`].
+/// that an app thread reads.
 pub fn channel<T>(wake: Waker) -> (Mailbox<T>, Inbox<T>) {
     let (sender, receiver) = mpsc::channel();
     (Mailbox { sender, wake }, Inbox { receiver })

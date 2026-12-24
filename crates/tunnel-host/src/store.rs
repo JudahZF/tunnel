@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest, Sha256};
@@ -43,18 +43,6 @@ pub enum StoreKey {
 }
 
 impl StoreKey {
-    /// Every key.
-    pub const ALL: [Self; 8] = [
-        Self::DeviceId,
-        Self::Membership,
-        Self::SystemKey,
-        Self::Clock,
-        Self::AcceptedEpoch,
-        Self::Table,
-        Self::LastMaster,
-        Self::MasterList,
-    ];
-
     /// The file name of the key in a state directory.
     pub const fn file_name(self) -> &'static str {
         match self {
@@ -181,11 +169,6 @@ impl FileStore {
             directory,
             writes: Mutex::new(()),
         })
-    }
-
-    /// The state directory.
-    pub fn directory(&self) -> &Path {
-        &self.directory
     }
 
     fn path(&self, key: StoreKey) -> PathBuf {

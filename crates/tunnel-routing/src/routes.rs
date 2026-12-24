@@ -66,11 +66,6 @@ impl RouteSet {
         self.0.insert(route.sink, route.source)
     }
 
-    /// Returns the source routed to `sink`.
-    pub fn source_of(&self, sink: &ChannelRef) -> Option<ChannelRef> {
-        self.0.get(sink).copied()
-    }
-
     /// Returns true when a route goes to `sink`.
     pub fn routes_sink(&self, sink: &ChannelRef) -> bool {
         self.0.contains_key(sink)
@@ -213,8 +208,6 @@ mod tests {
         set.apply(&op(RouteOpKind::Add, 0, 0, 4));
         assert_eq!(set.len(), 4);
         set.apply(&op(RouteOpKind::Add, 10, 2, 1));
-        assert_eq!(set.source_of(&sink(2)), Some(source(10)));
-
         set.apply(&op(RouteOpKind::Remove, 0, 0, 4));
         assert_eq!(
             set.iter().collect::<alloc::vec::Vec<_>>(),

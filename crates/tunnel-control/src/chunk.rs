@@ -3,8 +3,8 @@
 //!
 //! - Chunked read (`ReadEndpoints`, `ReadTable`, Query): [`read_chunk`] on
 //!   the responder, [`ChunkedRead`] on the reader.
-//! - Chunked write (Stage): [`StageWriter`] on the master,
-//!   [`StageAssembler`] on the device.
+//! - Chunked write (Stage): [`StageWriter`] on the master. The device side
+//!   is `DeviceRouting` in tunnel-routing.
 
 use alloc::vec::Vec;
 
@@ -245,90 +245,6 @@ impl StageWriter {
     }
 }
 
-/// The result of a Stage chunk that [`StageAssembler`] accepts.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StageProgress {
-    /// More chunks follow: reply this `StageAck`.
-    Partial(StageAck),
-    /// The last chunk arrived. Decode and validate `encoded` (ROUTE-52),
-    /// then reply `StageAck` with `next` = its length, or an Error.
-    Complete {
-        /// The transaction.
-        txn: TxnId,
-        /// The whole encoded `stage-changes`.
-        encoded: Vec<u8>,
-    },
-}
-
-/// The device side of a chunked write: reassembles the Stage chunks of one
-/// transaction. Implements [CTL-46] and [CTL-47].
-///
-/// The device state machine of ROUTE-51 stays with the caller: it checks
-/// for a stale transaction (`STALE_TXN`) and for the `COMMIT_WAIT` state
-/// (`BUSY`) before it passes a chunk here, and calls [`Self::clear`] on
-/// Cancel, on expiry and on a master change.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct StageAssembler {
-    receiving: Option<(TxnId, u32)>,
-    data: Vec<u8>,
-}
-
-impl StageAssembler {
-    /// The transaction being received, if any.
-    pub fn txn(&self) -> Option<TxnId> {
-        self.receiving.map(|(txn, _)| txn)
-    }
-
-    /// Discards the transaction being received.
-    pub fn clear(&mut self) {
-        self.receiving = None;
-        self.data.clear();
-    }
-
-    /// Takes one Stage chunk. A chunk with offset 0 starts a transaction and
-    /// discards the one being received. `capacity` is the largest encoded
-    /// `stage-changes` that the device can hold; it must allow a value that
-    /// replaces the full table at the declared limits ([CTL-47]).
-    ///
-    /// # Errors
-    ///
-    /// `TOO_LARGE` on a first chunk whose total is above `capacity`
-    /// ([CTL-47]); `BAD_CHUNK` when the offset is not the next expected
-    /// offset of the transaction, when the total changes, or when the data
-    /// goes past the total ([CTL-46]). Nothing changes on an error.
-    pub fn receive(&mut self, stage: &Stage, capacity: u32) -> Result<StageProgress, ErrorCode> {
-        let end = stage
-            .offset
-            .checked_add(u32::try_from(stage.data.len()).map_err(|_| ErrorCode::BadChunk)?)
-            .filter(|&end| end <= stage.total)
-            .ok_or(ErrorCode::BadChunk)?;
-        if stage.offset == 0 {
-            if stage.total > capacity {
-                return Err(ErrorCode::TooLarge);
-            }
-            self.clear();
-            self.receiving = Some((stage.txn, stage.total));
-        } else if self.receiving != Some((stage.txn, stage.total))
-            || stage.offset as usize != self.data.len()
-        {
-            return Err(ErrorCode::BadChunk);
-        }
-        self.data.extend_from_slice(&stage.data);
-        if end == stage.total {
-            self.receiving = None;
-            Ok(StageProgress::Complete {
-                txn: stage.txn,
-                encoded: core::mem::take(&mut self.data),
-            })
-        } else {
-            Ok(StageProgress::Partial(StageAck {
-                txn: stage.txn,
-                next: end,
-            }))
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use alloc::vec;
@@ -409,8 +325,8 @@ mod tests {
         assert_eq!(reader.on_chunk(&empty), Ok(ReadProgress::Done(vec![])));
     }
 
-    /// [CTL-45] to [CTL-47]: the master's chunks reassemble on the device,
-    /// one ack at a time.
+    /// [CTL-45], [CTL-46]: the master's chunks join to give the value, one
+    /// ack at a time.
     #[test]
     fn chunked_write_round_trip() {
         use tunnel_types::{Change, EndpointId};
@@ -424,25 +340,21 @@ mod tests {
 
         let txn = TxnId(3);
         let mut writer = StageWriter::new(txn, &changes).unwrap();
-        let mut device = StageAssembler::default();
         let mut stage = writer.chunk();
-        let staged = loop {
-            match device.receive(&stage, 4096).unwrap() {
-                StageProgress::Partial(ack) => match writer.on_ack(&ack).unwrap() {
-                    WriteProgress::Next(next) => stage = next,
-                    WriteProgress::Staged => unreachable!("partial ack before the end"),
-                },
-                StageProgress::Complete { txn: done, encoded } => {
-                    assert_eq!(done, txn);
-                    let ack = StageAck {
-                        txn,
-                        next: stage.total,
-                    };
-                    assert_eq!(writer.on_ack(&ack), Ok(WriteProgress::Staged));
-                    break encoded;
-                }
+        let mut staged = Vec::new();
+        loop {
+            assert_eq!(stage.offset as usize, staged.len());
+            assert_eq!((stage.txn, stage.total as usize), (txn, encoded.len()));
+            staged.extend_from_slice(&stage.data);
+            let ack = StageAck {
+                txn,
+                next: u32::try_from(staged.len()).unwrap(),
+            };
+            match writer.on_ack(&ack).unwrap() {
+                WriteProgress::Next(next) => stage = next,
+                WriteProgress::Staged => break,
             }
-        };
+        }
         assert_eq!(staged, encoded);
         assert_eq!(
             writer.on_ack(&StageAck {
@@ -451,52 +363,5 @@ mod tests {
             }),
             Err(ChunkError::Txn)
         );
-    }
-
-    /// CT-CTL-09: an offset that skips ahead and data past the total get
-    /// `BAD_CHUNK`; a total above the capacity gets `TOO_LARGE` on the first
-    /// chunk. Errors change nothing.
-    #[test]
-    fn assembler_errors() {
-        let stage = |offset: u32, total: u32, len: usize| Stage {
-            txn: TxnId(1),
-            total,
-            offset,
-            data: vec![0xaa; len],
-        };
-        let mut device = StageAssembler::default();
-        assert_eq!(
-            device.receive(&stage(0, 5000, 1024), 4096),
-            Err(ErrorCode::TooLarge)
-        );
-        assert_eq!(device.txn(), None);
-        assert_eq!(
-            device.receive(&stage(0, 100, 101), 4096),
-            Err(ErrorCode::BadChunk)
-        );
-
-        assert!(matches!(
-            device.receive(&stage(0, 2000, 1024), 4096),
-            Ok(StageProgress::Partial(StageAck { next: 1024, .. }))
-        ));
-        assert_eq!(
-            device.receive(&stage(1500, 2000, 100), 4096),
-            Err(ErrorCode::BadChunk)
-        );
-        assert_eq!(
-            device.receive(&stage(1024, 2000, 977), 4096),
-            Err(ErrorCode::BadChunk)
-        );
-        assert_eq!(
-            device.receive(&stage(1024, 2001, 976), 4096),
-            Err(ErrorCode::BadChunk)
-        );
-        let mut other = stage(1024, 2000, 976);
-        other.txn = TxnId(2);
-        assert_eq!(device.receive(&other, 4096), Err(ErrorCode::BadChunk));
-        assert!(matches!(
-            device.receive(&stage(1024, 2000, 976), 4096),
-            Ok(StageProgress::Complete { encoded, .. }) if encoded.len() == 2000
-        ));
     }
 }

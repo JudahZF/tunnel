@@ -1,6 +1,6 @@
 //! Flow building, halves, diff and allocation (05 sections 8.2 to 8.5).
-//! The `plan_tables` cases are the "must include" cases of the
-//! `flow-building` vector set (vectors/README.md section 3.8).
+//! The `flow-building` vector set (vectors/README.md section 3.8) has the
+//! other `plan_tables` cases.
 
 mod common;
 
@@ -8,8 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 use common::{
-    addresses, addresses_ab, ch, dev, ep, hardware, host, profile, routes, topology,
-    with_packet_times,
+    addresses, ch, dev, ep, hardware, host, profile, routes, topology, with_packet_times,
 };
 use tunnel_routing::{
     Allocator, CurrentFlow, FlowTables, PlanError, Protection, RouteSet, Topology, build,
@@ -140,35 +139,6 @@ fn one_receiver_is_unicast() {
     assert_eq!(cbor::encode(&tx), expected);
 }
 
-/// Two receivers with the same channel set in the sender's LAN: one
-/// multicast flow on the lowest group of the range that is not its first
-/// address ([ROUTE-45]), sent to the sender's media port.
-#[test]
-fn same_channel_set_is_multicast() {
-    let mut list = routes(ep(0xa1), ep(0xb1), 0, 2);
-    list.extend(routes(ep(0xa1), ep(0xc1), 0, 2));
-    let tables = plan(&system(A), list).unwrap();
-    let group = Ipv4Addr::new(239, 84, 0, 1);
-    assert_eq!(
-        tables[&dev(A)].tx[0].destinations,
-        [Destination {
-            a: SocketAddrV4::new(group, 5140),
-            b: None
-        }]
-    );
-    for (device, sink) in [(B, 0xb1), (C, 0xc1)] {
-        let mut expected = rx(
-            1,
-            PacketTime::N3,
-            2,
-            vec![map(0, sink, 0), map(1, sink, 1)],
-            16,
-        );
-        expected.group_a = Some(group);
-        assert_eq!(tables[&dev(device)].rx, [expected]);
-    }
-}
-
 /// Receivers with different channel sets get one flow each, in channel
 /// list order.
 #[test]
@@ -191,38 +161,6 @@ fn different_sets_get_separate_flows() {
     assert_eq!(tx[1].destinations, [unicast([10, 0, 0, 2])]);
 }
 
-/// A hardware sender and a host receiver: a host-class flow, N = 12 (the
-/// first host preference) and L = 144.
-#[test]
-fn mixed_classes_use_host_class() {
-    let tables = plan(&system(A), routes(ep(0xa1), ep(0xd1), 0, 1)).unwrap();
-    assert_eq!(
-        tables[&dev(H)].rx,
-        [rx(1, PacketTime::N12, 1, vec![map(0, 0xd1, 0)], 144)]
-    );
-}
-
-/// A host-class master makes every flow host class ([TIME-33]), also
-/// between two hardware-class devices.
-#[test]
-fn host_master_makes_host_flows() {
-    let tables = plan(&system(H), routes(ep(0xa1), ep(0xb1), 0, 1)).unwrap();
-    assert_eq!(
-        tables[&dev(B)].rx,
-        [rx(1, PacketTime::N12, 1, vec![map(0, 0xb1, 0)], 144)]
-    );
-}
-
-/// Two hardware-class devices in different subnets: a host-class unicast
-/// flow ([NET-02]).
-#[test]
-fn other_subnet_is_host_unicast() {
-    let tables = plan(&system(A), routes(ep(0xa1), ep(0xe1), 0, 1)).unwrap();
-    assert_eq!(tables[&dev(A)].tx[0].packet_time, PacketTime::N12);
-    assert_eq!(tables[&dev(A)].tx[0].destinations, [unicast([10, 0, 1, 5])]);
-    assert_eq!(tables[&dev(X)].rx[0].declared_latency, 144);
-}
-
 /// 128 channels at N = 12 exceed the frame rule limit of 40: consecutive
 /// slices of 40, 40, 40 and 8 ([WIRE-15]).
 #[test]
@@ -239,25 +177,6 @@ fn frame_rule_splits_channels() {
     assert_eq!(last.channel_count, 8);
     assert_eq!(last.map[0], map(0, 0xd1, 120));
     assert_eq!(last.map[7], map(7, 0xd1, 127));
-}
-
-/// Receivers in two subnets under a host-class master: one multicast flow
-/// for the two LAN receivers, and a unicast flow for the other subnet
-/// ([WIRE-19]).
-#[test]
-fn receivers_in_two_subnets() {
-    let mut list = routes(ep(0xa1), ep(0xb1), 0, 1);
-    list.extend(routes(ep(0xa1), ep(0xc1), 0, 1));
-    list.extend(routes(ep(0xa1), ep(0xe1), 0, 1));
-    let tables = plan(&system(H), list).unwrap();
-    let tx = &tables[&dev(A)].tx;
-    assert_eq!(tx.len(), 2);
-    assert_eq!(
-        tx[0].destinations[0].a,
-        SocketAddrV4::new(Ipv4Addr::new(239, 84, 0, 1), 5140)
-    );
-    assert_eq!(tx[1].destinations, [unicast([10, 0, 1, 5])]);
-    assert_eq!(tables[&dev(X)].rx[0].id, flow(2));
 }
 
 /// Unicast receivers come in batches of the sender's limit (capabilities
@@ -342,85 +261,6 @@ fn flow_limit_is_capacity() {
     let error = plan(&topology, list).unwrap_err();
     assert_eq!(error, PlanError::Limit(dev(B)));
     assert_eq!(error.code(), ErrorCode::Limit);
-}
-
-/// A route inside one device is a unicast flow to its own media address,
-/// and one source channel routed to two sinks is one position with two
-/// map entries ([ROUTE-36]).
-#[test]
-fn self_route_and_shared_source() {
-    let list = vec![
-        Route {
-            source: ch(ep(0xa1), 0),
-            sink: ch(ep(0xa2), 0),
-        },
-        Route {
-            source: ch(ep(0xa1), 0),
-            sink: ch(ep(0xa2), 1),
-        },
-    ];
-    let tables = plan(&system(A), list).unwrap();
-    assert_eq!(tables[&dev(A)].tx[0].destinations, [unicast([10, 0, 0, 1])]);
-    assert_eq!(
-        tables[&dev(A)].rx[0].map,
-        [map(0, 0xa2, 0), map(0, 0xa2, 1)]
-    );
-}
-
-/// An A/B flow sets TX key 5, path B destinations and RX key 8 ([AB-02]),
-/// with the same group on both paths ([ROUTE-39]). A receiver without A/B
-/// gets its own flow without path B.
-#[test]
-fn ab_flows_set_path_b() {
-    let mut ab = hardware();
-    ab.ab = true;
-    let topology = topology(
-        dev(A),
-        &[
-            (
-                dev(A),
-                profile(ab.clone(), addresses_ab([10, 0, 0, 1], [10, 1, 0, 1])),
-                &[ep(0xa1)],
-            ),
-            (
-                dev(B),
-                profile(ab.clone(), addresses_ab([10, 0, 0, 2], [10, 1, 0, 2])),
-                &[ep(0xb1)],
-            ),
-            (
-                dev(C),
-                profile(ab, addresses_ab([10, 0, 0, 3], [10, 1, 0, 3])),
-                &[ep(0xc1)],
-            ),
-            (
-                dev(H),
-                profile(host(), addresses([10, 0, 0, 4])),
-                &[ep(0xd1)],
-            ),
-        ],
-    );
-    let mut list = routes(ep(0xa1), ep(0xb1), 0, 1);
-    list.extend(routes(ep(0xa1), ep(0xc1), 0, 1));
-    list.extend(routes(ep(0xa1), ep(0xd1), 0, 1));
-    let tables = plan(&topology, list).unwrap();
-    let group = Ipv4Addr::new(239, 84, 0, 1);
-    let address = SocketAddrV4::new(group, 5140);
-    let tx = &tables[&dev(A)].tx;
-    // (A, hardware, true) sorts before (A, host, false).
-    assert!(tx[0].ab);
-    assert_eq!(
-        tx[0].destinations,
-        [Destination {
-            a: address,
-            b: Some(address)
-        }]
-    );
-    assert_eq!(
-        (tables[&dev(B)].rx[0].group_a, tables[&dev(B)].rx[0].group_b),
-        (Some(group), Some(group))
-    );
-    assert!(!tx[1].ab);
-    assert_eq!(tx[1].destinations, [unicast([10, 0, 0, 4])]);
 }
 
 /// Makes current flows from the result of a diff.

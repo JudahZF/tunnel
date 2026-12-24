@@ -172,15 +172,6 @@ impl ProductDriver {
                     let _ = channel.machine.register_handler(endpoint, namespace);
                 }
             }
-            AppCommand::Unregister {
-                endpoint,
-                namespace,
-            } => {
-                self.handlers.remove(&(endpoint, namespace));
-                if let Some(channel) = &mut self.channel {
-                    channel.machine.unregister_handler(endpoint, namespace);
-                }
-            }
             AppCommand::Send {
                 handle,
                 lane,

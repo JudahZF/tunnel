@@ -12,98 +12,67 @@ use crate::id::{DeviceId, Epoch};
 /// section 8.
 ///
 /// Both the control layer (which encodes Error bodies) and the routing state
-/// machines (which decide the code) use it. CBOR decoding of this type alone
-/// reports a code that is not in the table as an unknown enum value. Key 0 of
-/// an Error body accepts every `u16` through [`ErrorBodyCode`] ([CTL-48]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
-#[cbor(index_only)]
+/// machines (which decide the code) use it. Key 0 of an Error body accepts every `u16` through [`ErrorBodyCode`] ([CTL-48]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum ErrorCode {
     /// Body does not match the schema, or the CBOR is not deterministic.
-    #[n(1)]
     Malformed = 1,
     /// Envelope version is not supported.
-    #[n(2)]
     UnsupportedVersion = 2,
     /// Message type is reserved or unknown.
-    #[n(3)]
     UnknownType = 3,
     /// An enum value is unknown.
-    #[n(4)]
     UnknownValue = 4,
     /// The receiver is not master.
-    #[n(5)]
     NotMaster = 5,
     /// The epoch is lower than the receiver's accepted epoch `E_acc`.
-    #[n(6)]
     StaleEpoch = 6,
     /// The sender is not the current grandmaster, or its epoch does not
     /// match.
-    #[n(7)]
     WrongMaster = 7,
     /// The receiver cannot take the request now.
-    #[n(8)]
     Busy = 8,
     /// The value changed during a chunked read.
-    #[n(9)]
     SnapshotChanged = 9,
     /// Chunk offset or length is wrong.
-    #[n(10)]
     BadChunk = 10,
     /// A value is larger than the receiver can hold.
-    #[n(11)]
     TooLarge = 11,
     /// The device ID is not in the registry.
-    #[n(12)]
     UnknownDevice = 12,
     /// The endpoint ID is not declared, or has no active host.
-    #[n(13)]
     UnknownEndpoint = 13,
     /// The flow ID is not in the device table.
-    #[n(14)]
     UnknownFlow = 14,
     /// No staged transaction has this ID.
-    #[n(15)]
     UnknownTxn = 15,
     /// The transaction ID is not higher than the last one (ROUTE-13).
-    #[n(16)]
     StaleTxn = 16,
     /// The generation of a flow half is wrong.
-    #[n(17)]
     BadGeneration = 17,
     /// A channel, endpoint or map reference is wrong.
-    #[n(18)]
     BadReference = 18,
     /// The change needs a capability the device lacks.
-    #[n(19)]
     Capability = 19,
     /// The change exceeds a declared limit.
-    #[n(20)]
     Limit = 20,
     /// Two hosts declare the endpoint with a different kind or channel
     /// count.
-    #[n(21)]
     EndpointMismatch = 21,
     /// The device is already adopted.
-    #[n(22)]
     Adopted = 22,
     /// The message is not valid in the receiver's current state.
-    #[n(23)]
     BadState = 23,
     /// AEAD decryption or a key check failed.
-    #[n(24)]
     AdoptFailed = 24,
     /// The request is allowed only from the same host.
-    #[n(25)]
     NotLocal = 25,
     /// A device that the master needed did not respond.
-    #[n(26)]
     Timeout = 26,
     /// Any other failure.
-    #[n(27)]
     Internal = 27,
     /// The route policy refuses a route ([ROUTE-79]).
-    #[n(28)]
     Denied = 28,
 }
 
@@ -301,25 +270,16 @@ impl From<ErrorCode> for ErrorBody {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cbor::{self, CborError};
+    use crate::cbor;
 
     #[test]
     fn codes_match_the_table() {
         for code in 0..=29 {
-            let error = ErrorCode::from_code(code);
             assert_eq!(
-                error.map(ErrorCode::code),
+                ErrorCode::from_code(code).map(ErrorCode::code),
                 (1..=28).contains(&code).then_some(code)
             );
-            if let Some(error) = error {
-                assert_eq!(cbor::decode(&cbor::encode(&error)), Ok(error));
-            }
         }
-        assert_eq!(cbor::encode(&ErrorCode::Internal), [0x18, 0x1b]);
-        assert_eq!(
-            cbor::decode::<ErrorCode>(&[0x18, 0x1d]),
-            Err(CborError::UnknownValue)
-        );
     }
 
     /// CTL-48: an Error body with a code that 04 section 8 does not list

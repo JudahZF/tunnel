@@ -267,8 +267,7 @@ pub enum OpenError {
 
 impl OpenError {
     /// The error name of the `control-envelope` vector set (vectors/README.md
-    /// section 3.5). `trailing` and `pre-adoption` are 04 errors that the set
-    /// does not name.
+    /// section 3.5).
     pub const fn vector_code(self) -> &'static str {
         match self {
             Self::TooLong(_) => "size",

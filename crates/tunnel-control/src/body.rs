@@ -210,14 +210,14 @@ pub struct Commit {
     #[n(0)]
     pub txn: TxnId,
     /// Key 1: the commit time T, a multiple of 24 (ROUTE-49, TIME-04). A
-    /// time that is not aligned breaks the schema (04 section 10.3), so it
+    /// time that is not aligned breaks the schema (TIME-04), so it
     /// decodes as `MALFORMED`.
     #[cbor(n(1), decode_with = "commit_time")]
     pub at: MediaTime,
 }
 
 /// Decodes key 1 of `commit`: a media time that is a multiple of 24
-/// (04 section 10.3, ROUTE-51, TIME-04).
+/// (ROUTE-51, TIME-04).
 fn commit_time<C>(d: &mut Decoder<'_>, _: &mut C) -> Result<MediaTime, decode::Error> {
     let position = d.position();
     let at = MediaTime(d.u64()?);
@@ -669,7 +669,7 @@ mod tests {
     const ADDR: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(192, 168, 1, 10), 5141);
 
     /// One valid body for every message type of `cddl/control.cddl`, byte
-    /// for byte. These are the `control-envelope` `roundtrip` cases.
+    /// for byte.
     #[test]
     #[allow(clippy::too_many_lines)] // One table row per message type.
     fn every_body_is_byte_exact() {

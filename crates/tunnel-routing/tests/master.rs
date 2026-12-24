@@ -330,7 +330,7 @@ impl Sim {
             rx_buffer_samples: required_rx_buffer(SampleRate::Hz96000),
             max_table_bytes: 65_536,
         };
-        match node.device.on_stage(now, epoch, &chunk, &ctx) {
+        match node.device.on_stage(now, epoch, &chunk, &ctx, |_| Ok(())) {
             Ok(_) => self.master.on_stage_ack(now, device, txn),
             Err(code) => self.master.on_stage_failed(now, device, txn, Some(code)),
         }

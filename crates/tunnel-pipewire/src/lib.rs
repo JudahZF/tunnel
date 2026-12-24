@@ -37,7 +37,7 @@
 //!
 //! # Unsafe code
 //!
-//! The rest of the workspace forbids `unsafe` code; PipeWire drivers need
+//! All other crates but tunnel-os forbid `unsafe` code; PipeWire drivers need
 //! two things that the safe bindings do not give. The pacing thread calls
 //! the driver functions of the capture stream, which PipeWire permits from a
 //! helper thread. The capture node writes the graph clock in the stream's

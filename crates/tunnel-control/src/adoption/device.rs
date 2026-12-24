@@ -54,8 +54,6 @@ pub struct AdoptedSystem {
     pub priority2: u8,
     /// The PTP domainNumber, from `adopt-secret`.
     pub ptp_domain: u8,
-    /// The master's device ID: the `AdoptOffer` sender.
-    pub master: DeviceId,
     /// The `AdoptOffer` source address: the last master address
     /// ([DISC-13]).
     pub master_address: SocketAddrV4,
@@ -258,7 +256,6 @@ impl DeviceAdoption {
             sample_rate: secret.sample_rate,
             priority2: secret.priority2,
             ptp_domain: secret.ptp_domain,
-            master,
             master_address: offer.master_address,
         })
     }

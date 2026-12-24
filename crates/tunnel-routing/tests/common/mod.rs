@@ -108,17 +108,6 @@ pub fn addresses(a: [u8; 4]) -> DeviceAddresses {
     }
 }
 
-/// Addresses on path A `a/24` and path B `b/24`.
-pub fn addresses_ab(a: [u8; 4], b: [u8; 4]) -> DeviceAddresses {
-    DeviceAddresses {
-        b: Some(Interface {
-            address: Ipv4Addr::from(b),
-            prefix: 24,
-        }),
-        ..addresses(a)
-    }
-}
-
 /// A device profile.
 pub fn profile(capabilities: Capabilities, addresses: DeviceAddresses) -> DeviceProfile {
     DeviceProfile {

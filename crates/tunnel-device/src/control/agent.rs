@@ -479,7 +479,7 @@ impl ControlDriver {
         let rx = &mut self.rx;
         let result = agent
             .routing
-            .on_stage_checked(now, epoch, chunk, &context, |candidate| {
+            .on_stage(now, epoch, chunk, &context, |candidate| {
                 rx.as_mut()
                     .map_or(Ok(()), |rx| rx.stage(mono, rate, candidate))
             });

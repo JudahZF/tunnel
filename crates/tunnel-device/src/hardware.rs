@@ -29,7 +29,7 @@ use tunnel_host::pl::{Local, PlEngine, PlShape, backend};
 use tunnel_host::ptp::fabric::BridgeClock;
 use tunnel_host::ptp::fabric::model::SharedBridge;
 use tunnel_host::ptp::hardware::HardwareTime;
-use tunnel_types::{Capabilities, DeviceInfo, EndpointDecl, LatencyClass, SampleRate};
+use tunnel_types::{Capabilities, DeviceInfo, EndpointDecl, LatencyClass};
 
 use crate::config::DeviceConfig;
 use crate::device::DeviceError;
@@ -194,10 +194,5 @@ impl SimPl {
                 engine: self.engine.clone(),
             },
         })
-    }
-
-    /// The system rate of the PL build.
-    pub fn rate(&self) -> SampleRate {
-        self.shape.rate
     }
 }

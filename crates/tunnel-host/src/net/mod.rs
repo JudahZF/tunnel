@@ -159,12 +159,6 @@ impl BatchSpec {
     };
 }
 
-impl Default for BatchSpec {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
 /// The drain watermark of one batched reader thread: host [`Instant`]
 /// nanoseconds, 0 before its first drain. After each drain the reader
 /// pushes the drained datagrams, stores the drain start less the guard

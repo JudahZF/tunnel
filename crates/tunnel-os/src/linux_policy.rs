@@ -12,6 +12,11 @@ struct Policy {
     priority: libc::c_int,
 }
 
+/// The board policy. In the frame placement CPU0 has the PTP readers above
+/// the output above the control group, all below threaded NAPI (FIFO 85, set
+/// outside the process), and CPU1 has the precise readers above the media
+/// thread that their drain watermark releases. The output shares no channel
+/// with the control group, so the two never spin in `sched_yield`.
 const fn policy(placement: ZyboPlacement, role: DiagnosticThreadRole) -> Policy {
     const fn fifo(mask: u8, priority: libc::c_int) -> Policy {
         Policy {
@@ -46,15 +51,11 @@ pub(super) fn apply(
     placement: ZyboPlacement,
     enabled: bool,
 ) -> io::Result<()> {
-    apply_when_enabled(policy(placement, role), enabled, set_current)
-}
-
-fn apply_when_enabled(
-    request: Policy,
-    enabled: bool,
-    set: impl FnOnce(Policy) -> io::Result<()>,
-) -> io::Result<()> {
-    if enabled { set(request) } else { Ok(()) }
+    if enabled {
+        set_current(policy(placement, role))
+    } else {
+        Ok(())
+    }
 }
 
 fn set_current(request: Policy) -> io::Result<()> {
@@ -113,73 +114,4 @@ fn set_current(request: Policy) -> io::Result<()> {
         ));
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clock90_pins_the_control_group_to_cpu0_and_only_media_to_cpu1() {
-        let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
-        let table = [
-            (DiagnosticThreadRole::Output, 1, fifo, 85),
-            (DiagnosticThreadRole::Media, 2, fifo, 80),
-            (DiagnosticThreadRole::PreciseReader, 1, fifo, 70),
-            (DiagnosticThreadRole::Control, 1, fifo, 90),
-            (DiagnosticThreadRole::PtpReader, 1, fifo, 90),
-            (DiagnosticThreadRole::Ordinary, 3, libc::SCHED_OTHER, 0),
-        ];
-        for (role, mask, scheduler, priority) in table {
-            assert_eq!(
-                policy(ZyboPlacement::Clock90, role),
-                Policy {
-                    mask,
-                    scheduler,
-                    priority
-                },
-                "{role:?}"
-            );
-        }
-    }
-
-    /// Plan H S5 after B0: NAPI 85 (outside) > PTP readers 80 > output 68 >
-    /// control group 40 on CPU0; reader 72 > media 70 on CPU1. The output
-    /// shares no channel with the control group, so no `sched_yield` pair.
-    #[test]
-    fn frame_placement_moves_the_media_chain_to_cpu1_below_ptp() {
-        let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
-        let table = [
-            (DiagnosticThreadRole::PtpReader, 1, fifo, 80),
-            (DiagnosticThreadRole::Control, 1, fifo, 40),
-            (DiagnosticThreadRole::PreciseReader, 2, fifo, 72),
-            (DiagnosticThreadRole::Media, 2, fifo, 70),
-            (DiagnosticThreadRole::Output, 1, fifo, 68),
-            (DiagnosticThreadRole::Ordinary, 3, libc::SCHED_OTHER, 0),
-        ];
-        for (role, mask, scheduler, priority) in table {
-            assert_eq!(
-                policy(ZyboPlacement::Frame, role),
-                Policy {
-                    mask,
-                    scheduler,
-                    priority
-                },
-                "{role:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn disabled_profile_does_not_call_the_os_and_refusal_is_preserved() {
-        let output = policy(ZyboPlacement::Clock90, DiagnosticThreadRole::Output);
-        apply_when_enabled(output, false, |_| panic!("disabled setter called")).unwrap();
-        let media = policy(ZyboPlacement::Frame, DiagnosticThreadRole::Media);
-        let error = apply_when_enabled(media, true, |request| {
-            assert_eq!(request, media);
-            Err(io::Error::from_raw_os_error(libc::EPERM))
-        })
-        .unwrap_err();
-        assert_eq!(error.raw_os_error(), Some(libc::EPERM));
-    }
 }

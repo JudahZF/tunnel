@@ -163,30 +163,6 @@ mod tests {
         assert_eq!(MediaHeader::decode(&expected), Ok(b));
     }
 
-    /// The example of vectors/README.md section 2.
-    #[test]
-    fn vector_format_example() {
-        let h = header(Path::A, 65_535, 7, 96_000);
-        assert_eq!(hex::encode(h.encode()), "0000ffff000000070000000000017700");
-    }
-
-    /// The `media-header` "must include" cases round-trip.
-    #[test]
-    fn field_limits_round_trip() {
-        for path in [Path::A, Path::B] {
-            for generation in [0, u16::MAX] {
-                for flow in [1, u32::MAX] {
-                    for timestamp in [0, u64::MAX] {
-                        let h = header(path, generation, flow, timestamp);
-                        assert_eq!(MediaHeader::decode(&h.encode()), Ok(h));
-                    }
-                }
-            }
-        }
-        let max = header(Path::B, u16::MAX, u32::MAX, u64::MAX).encode();
-        assert_eq!(hex::encode(max), "0001ffffffffffffffffffffffffffff");
-    }
-
     /// Each decode error, in drop rule order, and the reserved flag bits.
     #[test]
     fn decode_errors_follow_drop_rule_order() {

@@ -265,12 +265,6 @@ impl BringUp {
         }
     }
 
-    /// Starts again with a hardware reset.
-    pub fn reset(&mut self) {
-        self.link_lost();
-        self.state = State::Hold(None);
-    }
-
     /// The next step at `now`.
     pub fn poll(&mut self, now: Instant) -> Step {
         loop {

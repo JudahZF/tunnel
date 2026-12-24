@@ -8,8 +8,8 @@ use core::time::Duration;
 
 use tunnel_types::cbor::{self, CborError};
 use tunnel_types::{
-    Change, DeviceId, DeviceTable, Epoch, ErrorBody, ErrorCode, Grandmaster, Instant, MediaTime,
-    Path, Stage, StageChanges, TableVersion, TxnId,
+    Change, DeviceId, DeviceTable, Epoch, ErrorCode, Grandmaster, Instant, MediaTime, Path, Stage,
+    StageChanges, TableVersion, TxnId,
 };
 
 use crate::table::{DeviceContext, StageError, validate_stage};
@@ -116,7 +116,7 @@ struct Staged {
 }
 
 /// A complete validated Stage, before the device accepts it
-/// ([`DeviceRouting::on_stage_checked`]).
+/// ([`DeviceRouting::on_stage`]).
 #[derive(Clone, Copy, Debug)]
 pub struct StageCandidate<'a> {
     /// The version that the table takes at its swap: the Stage's epoch and
@@ -160,20 +160,7 @@ struct Held {
 /// The device side of routing.
 ///
 /// Holds the committed table, the accepted epoch `E_acc` and the staging
-/// state, and gives [`DeviceOutput`]s. Implements:
-///
-/// - [ROUTE-08], [ROUTE-09], [ROUTE-10], [ROUTE-11]: the accepted epoch and
-///   the accepted master ([`on_grandmaster`](Self::on_grandmaster),
-///   [`take_master_role`](Self::take_master_role)), and [CTL-29]
-///   ([`check_command`](Self::check_command)).
-/// - `STALE_TXN` of [ROUTE-13].
-/// - [ROUTE-51]: the staging state machine, with [CTL-46] and [CTL-47] for
-///   chunks.
-/// - [ROUTE-52]: validation, through [`validate_stage`].
-/// - [ROUTE-53]: the swap at T, also late.
-/// - [ROUTE-54], [WIRE-21]: joins at validation, leaves at cancel or expiry
-///   and at T + L.
-/// - [ROUTE-32] step 2: joins for the restored table.
+/// state, and gives [`DeviceOutput`]s. The method docs name the rules.
 #[derive(Clone, Debug)]
 pub struct DeviceRouting {
     table: DeviceTable,
@@ -310,28 +297,6 @@ impl DeviceRouting {
         self.on_grandmaster(None);
     }
 
-    /// Checks a master command ([CTL-29]): the sender must be the accepted
-    /// master, and `epoch` its Announce epoch.
-    ///
-    /// # Errors
-    ///
-    /// The Error body to reply: `STALE_EPOCH` with key 4 = `E_acc` when
-    /// `epoch` is below `E_acc`, or the sender is the grandmaster with an
-    /// Announce epoch below `E_acc`. Else `WRONG_MASTER`.
-    pub fn check_command(&self, sender: DeviceId, epoch: Epoch) -> Result<(), ErrorBody> {
-        if self.accepted == Some((sender, epoch)) {
-            return Ok(());
-        }
-        let stale_grandmaster = self
-            .grandmaster
-            .is_some_and(|g| g.device == sender && g.epoch < self.e_acc);
-        if epoch < self.e_acc || stale_grandmaster {
-            Err(ErrorBody::stale_epoch(self.e_acc))
-        } else {
-            Err(ErrorCode::WrongMaster.into())
-        }
-    }
-
     /// Handles one Stage body with the master's `epoch`, as the control
     /// layer decoded it. Returns the next expected offset for `StageAck`;
     /// it equals the total when the device validated and staged the
@@ -345,30 +310,17 @@ impl DeviceRouting {
     /// A chunk with a non-zero offset for a transaction that is not
     /// receiving gets `BAD_CHUNK` (CTL-46 gives no other code).
     ///
+    /// `check` sees the complete validated table of the last chunk before
+    /// the device stages it: the data plane prepares for it there. An error
+    /// from `check` refuses the Stage like a validation error: nothing is
+    /// staged, no group is joined, and the error is the reply.
+    ///
     /// # Errors
     ///
     /// The code for the Error reply: `BUSY`, `STALE_TXN`, `TOO_LARGE`,
-    /// `BAD_CHUNK`, `MALFORMED`, `UNKNOWN_VALUE`, or a ROUTE-52 code.
+    /// `BAD_CHUNK`, `MALFORMED`, `UNKNOWN_VALUE`, or a ROUTE-52 code, and
+    /// the error of `check`.
     pub fn on_stage(
-        &mut self,
-        now: Now,
-        epoch: Epoch,
-        chunk: &Stage,
-        ctx: &DeviceContext<'_>,
-    ) -> Result<u32, ErrorCode> {
-        self.on_stage_checked(now, epoch, chunk, ctx, |_| Ok(()))
-    }
-
-    /// As [`Self::on_stage`], and `check` sees the complete validated
-    /// table of the last chunk before the device stages it: the data plane
-    /// prepares for it there. An error from `check` refuses the Stage like
-    /// a validation error: nothing is staged, no group is joined, and the
-    /// error is the reply.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::on_stage`], and the error of `check`.
-    pub fn on_stage_checked(
         &mut self,
         now: Now,
         epoch: Epoch,

@@ -315,7 +315,7 @@ impl<R: Registers> PlEngine<R> {
             local,
             active: Active::default(),
         };
-        engine.stop()?;
+        engine.stop();
         Ok(engine)
     }
 
@@ -339,11 +339,6 @@ impl<R: Registers> PlEngine<R> {
     /// The compile-time shape.
     pub fn shape(&self) -> PlShape {
         self.shape
-    }
-
-    /// The local identity.
-    pub fn local(&self) -> Local {
-        self.local
     }
 
     /// Runs `program` from media time `at` (a multiple of 24): a new flow
@@ -423,20 +418,10 @@ impl<R: Registers> PlEngine<R> {
     }
 
     /// Turns RX and TX off and resets the engine.
-    ///
-    /// # Errors
-    ///
-    /// None today; kept for the board's apply checks.
-    pub fn stop(&mut self) -> Result<(), PlError> {
+    pub fn stop(&mut self) {
         self.registers.write(regs::CONTROL, 0);
         self.registers.write(regs::COMMAND, regs::COMMAND_RESET);
         self.active = Active::default();
-        Ok(())
-    }
-
-    /// The counters.
-    pub fn counters(&mut self) -> PlCounters {
-        PlCounters::read(&mut self.registers)
     }
 
     fn write_rx(&mut self, rx: RxProgram) {
@@ -476,7 +461,6 @@ impl<R: Registers> PlEngine<R> {
             (u32::from(tx.destination.port()) << 16) | u32::from(self.local.media_port),
         );
         self.registers.write(regs::TX_FLAGS, flags);
-        self.registers.write(regs::TX_EPOCH, tx.epoch);
     }
 
     /// Writes an apply command and waits until `pending` clears; then
