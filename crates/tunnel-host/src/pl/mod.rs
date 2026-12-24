@@ -82,8 +82,6 @@ pub mod regs {
     pub const TX_PORTS: u32 = 0x078;
     /// TX: `[5:0]` DSCP, `TX_*` flags, `[31:16]` VLAN TCI.
     pub const TX_FLAGS: u32 = 0x07c;
-    /// TX: epoch (opaque to the PL).
-    pub const TX_EPOCH: u32 = 0x080;
     /// Flow ID (nonzero).
     pub const FLOW_ID: u32 = 0x090;
     /// Layout generation `[15:0]`.

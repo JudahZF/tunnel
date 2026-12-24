@@ -237,7 +237,7 @@ is pending and a settings write while its apply is pending return SLVERR.
 | 0x070 / 0x074 | RW | TX source / destination IPv4 |
 | 0x078 | RW | TX ports: `[31:16]` destination, `[15:0]` source |
 | 0x07c | RW | TX flags: `[5:0]` DSCP, 8 multicast, 9 resolved, 10 UDP checksum zero, 11 tagged; `[31:16]` VLAN TCI |
-| 0x080 | RW | TX epoch (opaque, `cfg_epoch`) |
+| 0x080 | RW | TX epoch (opaque, `cfg_epoch`); the host driver does not write it |
 | 0x090 / 0x094 | RW | Flow ID (nonzero) / generation `[15:0]` |
 | 0x098 / 0x09c | RW | Activation media time `[31:0]` / `[63:32]`, a multiple of 24 |
 | 0x100..0x12c | R | Counters (32-bit, wrap): received, duplicate, late, lost, invalid, unknown flow, wrong generation, path mismatch, TX sent, TX errors, frames presented with missing samples, source frames |

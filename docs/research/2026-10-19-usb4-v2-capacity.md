@@ -177,6 +177,16 @@ What a Qubit would need for USB4:
 
 Compare 10 GbE: the same Artix/Zynq UltraScale+ parts can drive SFP+ 10GBASE-R with GTH. That keeps switches, multicast, A/B, PL MAC timestamps and the hardware class. The spec impact is small (new budget values, since t(w) at 10 Gb/s is 10× smaller).
 
+## Open questions
+
+1. What link speed did the 15.3 Gbit/s Linux measurement use (40G or 80G)? What do 1500-byte UDP packets achieve over `thunderbolt-net`, in pps and per core?
+2. Does any Quanta product need more than 128 × 128 per device in the next two hardware generations? If not, this whole topic is YAGNI.
+3. Will Tunnel carry video (product split question 4)? If yes, 10 GbE becomes the deciding constraint before USB4 does.
+4. Can a small company buy and certify Intel JHL9480 for a Thunderbolt 5 accessory? When will ASMedia's USB4 v2 device controller ship?
+5. Can a multi-port PTP master over separate point-to-point links meet the host-class bound without breaking NET-13 (no boundary clocks)?
+6. Would a "local link" profile with larger datagrams (relaxed WIRE-01/NET-08) be worth its spec cost? Answer this only after the host packet path has `sendmmsg`/GSO and a measurement.
+7. Does the USB4 TMU time reach the OS on any platform in a form that could give a hardware-class timestamp source? (Latency note.)
+
 ## Sources
 
 Internal (read 19 Oct 2026):

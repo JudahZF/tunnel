@@ -12,11 +12,13 @@ struct Policy {
     priority: libc::c_int,
 }
 
-/// The board policy. In the frame placement CPU0 has the PTP readers above
-/// the output above the control group, all below threaded NAPI (FIFO 85, set
-/// outside the process), and CPU1 has the precise readers above the media
-/// thread that their drain watermark releases. The output shares no channel
-/// with the control group, so the two never spin in `sched_yield`.
+/// The board policy. In the frame placement CPU0 has the PTP readers (80)
+/// above the output (68) above threaded NAPI (67, set outside the process by
+/// Observer's `deploy/observer-rt.sh`) above the control group (40). NAPI at
+/// 85 starved the output thread on the board. CPU1 has the precise readers
+/// above the media thread that their drain watermark releases. The output
+/// shares no channel with the control group, so the two never spin in
+/// `sched_yield`.
 const fn policy(placement: ZyboPlacement, role: DiagnosticThreadRole) -> Policy {
     const fn fifo(mask: u8, priority: libc::c_int) -> Policy {
         Policy {
@@ -114,4 +116,57 @@ fn set_current(request: Policy) -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clock90_pins_the_control_group_to_cpu0_and_only_media_to_cpu1() {
+        let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
+        let table = [
+            (DiagnosticThreadRole::Output, 1, fifo, 85),
+            (DiagnosticThreadRole::Media, 2, fifo, 80),
+            (DiagnosticThreadRole::PreciseReader, 1, fifo, 70),
+            (DiagnosticThreadRole::Control, 1, fifo, 90),
+            (DiagnosticThreadRole::PtpReader, 1, fifo, 90),
+            (DiagnosticThreadRole::Ordinary, 3, libc::SCHED_OTHER, 0),
+        ];
+        for (role, mask, scheduler, priority) in table {
+            assert_eq!(
+                policy(ZyboPlacement::Clock90, role),
+                Policy {
+                    mask,
+                    scheduler,
+                    priority
+                },
+                "{role:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn frame_placement_moves_the_media_chain_to_cpu1_below_ptp() {
+        let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
+        let table = [
+            (DiagnosticThreadRole::PtpReader, 1, fifo, 80),
+            (DiagnosticThreadRole::Control, 1, fifo, 40),
+            (DiagnosticThreadRole::PreciseReader, 2, fifo, 72),
+            (DiagnosticThreadRole::Media, 2, fifo, 70),
+            (DiagnosticThreadRole::Output, 1, fifo, 68),
+            (DiagnosticThreadRole::Ordinary, 3, libc::SCHED_OTHER, 0),
+        ];
+        for (role, mask, scheduler, priority) in table {
+            assert_eq!(
+                policy(ZyboPlacement::Frame, role),
+                Policy {
+                    mask,
+                    scheduler,
+                    priority
+                },
+                "{role:?}"
+            );
+        }
+    }
 }
