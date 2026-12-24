@@ -264,10 +264,6 @@ impl ControlDriver {
     /// chooses the owner of each table at Stage and arms it at Commit
     /// (`tunnel_host::media::packet`). The media handle must belong to a
     /// media driver with the packet half.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::new`].
     pub fn with_packet_rx(
         net: &mut dyn Net,
         setup: ControlSetup,

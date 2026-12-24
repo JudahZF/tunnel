@@ -32,18 +32,14 @@
 //!   the weight. With several independent delays on the Sync path (master
 //!   send, follower NAPI poll) few Syncs come near the delay floor, and the
 //!   lucky Sync of 12 sat 60–90 µs above it; the Sync offset alone then
-//!   held the follower that far behind the master (W35, board B4b).
+//!   held the follower that far behind the master (the B4b model: the board
+//!   noise of `Follower::B4B` in tunnel-host/tests/ptp_deferral.rs).
 //! - A path delay window of [`DELAY_WINDOW`] × [`HOST_DELAY_BLOCK`]
 //!   exchanges, so that the path delay too sits close to its floor.
-//! - Guards for what those long windows keep (R3, R4): `Delay_Req`
-//!   exchanges expire ([`REVERSE_AGE`], [`REVERSE_TIMEOUT`]), and the path
-//!   delay window drops impossible and old measurements, and finds a floor
-//!   that rose or that recent measurements no longer confirm
-//!   ([`DelayFilter`]).
 //! - Timing qualifies only while `offset_f` weighs both directions
-//!   ([`Servo::weighs_both`]) on a current delay floor
-//!   ([`DelayFilter::refresh`]). The Sync estimate alone still tracks the
-//!   frequency, but in the B4b model it sat up to 192 µs off (R4-3).
+//!   ([`Servo::weighs_both`]) on a current delay floor ([`DelayFilter`]).
+//!   The Sync estimate alone still tracks the frequency, but in the B4b
+//!   model it sat up to 192 µs off.
 //!
 //! Hardware-class timestamps are precise: that class keeps the 1 s loop,
 //! the window drift, the Sync offset alone and 64 exchanges
@@ -72,7 +68,7 @@ use crate::timing::{Intervals, LOCK_COUNT, OFFSET_WINDOW, nanos_of};
 /// the host class a sample of age a moves by the error of I, (I + ε) × a,
 /// and the minimum picks the sample that this moves down, so the error
 /// feeds back into I. The linearised host loop is stable up to n ≈ 32; 12
-/// keeps a factor of 2.8 to that limit. Host simulation (W23, NAPI poll
+/// keeps a factor of 2.8 to that limit. Host simulation (NAPI poll
 /// 240 and 340 µs): the median |offset| fell from 30 and 46 µs to 13 and
 /// 18 µs, and Locked rose from 99.6 and 92 % to 100 %. The hardware class
 /// uses the same span: its window drift has no such limit, and 02 section
@@ -108,7 +104,7 @@ const WEIGHT_ONE: i128 = 1 << 16;
 /// Host class: a `Delay_Req` exchange older than this at the latest Sync
 /// leaves the window. The servo moves an exchange by its own frequency
 /// estimate × the exchange's age, so an old exchange carries that
-/// estimate, not the clock (R3-1). 12 exchanges at the longest interval,
+/// estimate, not the clock. 12 exchanges at the longest interval,
 /// 250 ms, span 3 s; at a longer `Delay_Req` interval the age scales
 /// ([`Intervals::per_delay_req`]).
 const REVERSE_AGE: Duration = Duration::from_secs(3);
@@ -250,7 +246,7 @@ impl Servo {
 
     /// Host class: returns whether `offset_f` weighs both directions: both
     /// windows are full and the `Delay_Req` window is fresh. The Sync
-    /// estimate alone does not qualify timing ([TIME-54], R4-3).
+    /// estimate alone does not qualify timing ([TIME-54]).
     pub(crate) const fn weighs_both(&self) -> bool {
         self.spreads.is_some()
     }
@@ -319,7 +315,7 @@ impl Servo {
     /// window that the weights used, it clears the window and the weights:
     /// `offset_f` is the Sync estimate alone until 8 new exchanges arrive.
     /// Lost or sparse `Delay_Resp` messages thus never leave the servo
-    /// measuring its own prediction while Sync goes on (R3-1).
+    /// measuring its own prediction while Sync goes on.
     fn expire_reverse(&mut self, t2: i128, intervals: Intervals) {
         let age = nanos_of(intervals.per_delay_req(REVERSE_AGE));
         let timeout = nanos_of(intervals.per_delay_req(REVERSE_TIMEOUT));
@@ -614,7 +610,7 @@ const FLOOR_SETTLE: usize = 128;
 /// a measurement is this close to the floor about once in a thousand. A
 /// floor that restarted after a rise does not take this path: a quiet
 /// one-sided delay of 15 to 20 s then qualified in 1 to 2 s, and the
-/// follower reported Locked up to 260 µs off (R7-2).
+/// follower reported Locked up to 260 µs off.
 const FLOOR_TIGHT: i128 = 10_000;
 
 /// Host class: the longest that the window keeps a measurement, also when
@@ -666,42 +662,27 @@ const DELAY_AGE: Duration = Duration::from_secs(200);
 /// 25 ppm off, and the minimum then kept a projection error for minutes.
 ///
 /// A window that long must not keep a floor that no longer holds
-/// ([TIME-54]). With a clean Sync direction and an old floor, the servo
+/// ([TIME-54]): with a clean Sync direction and an old floor, the servo
 /// moves the follower behind the master by the whole rise while it reports
-/// locked (R3-4). So in the host class:
+/// locked. So in the host class:
 ///
-/// - A negative measurement is impossible on a real path. It comes from an
-///   exchange whose Sync and `Delay_Resp` belong to two master timelines
-///   (the master's time jumped back between t1 and t4), and it is dropped.
-///   Kept, it was the minimum, and the follower stepped every 1 to 2 s for
-///   minutes (R3-2).
-/// - Every exchange counts toward its block, trusted or not, so an old
-///   minimum leaves after 1024 exchanges also while none is trusted. A
-///   block also leaves [`DELAY_AGE`] after its first exchange, however few
-///   exchanges arrive (R4-2).
-/// - The floor holds while trusted measurements confirm it: one within
-///   [`FLOOR_SLACK`] of it at least every [`FLOOR_TIMEOUT`]. The reference
-///   is the floor itself, so a slow rise does not move it along (R4-1: a
-///   running mean of the block medians followed a rise of 1 µs/s, and the
-///   follower sat 190 µs off while locked). A floor without a confirmation
-///   no longer qualifies timing ([`DelayFilter::refresh`]): after a loss of
-///   the exchanges the follower locks again only on fresh evidence.
-/// - The floor rose when [`RISE_RUN`] trusted measurements in a row are
-///   more than [`FLOOR_RISE`] above it, or when [`FLOOR_TIMEOUT`] passed
-///   with at least [`OFFSET_WINDOW`] of them and no confirmation. The
-///   window then restarts from the smallest measurement of that run, and
-///   the clock machine leaves the locked state. One delayed exchange, or a
-///   Sync episode of a few seconds, does neither. A floor that falls is
-///   the new minimum at once.
-/// - A window without a trusted measurement has no floor that qualifies
-///   timing: at the start, after a clear, and after [`DELAY_AGE`] removed
-///   every measurement (R5-1). A new floor, restarted or built from an
-///   empty window, qualifies once [`FLOOR_SETTLE`] trusted measurements set
-///   it; one built from an empty window also once [`OFFSET_WINDOW`] in a
-///   row lie within [`FLOOR_TIGHT`] of it. The smallest of a few sits far
-///   above the floor under jitter, and the follower then moved up to
-///   563 µs behind the master while it reported locked (B4b model, first
-///   lock).
+/// - A negative measurement is dropped. It is impossible on a real path: it
+///   comes from an exchange across a jump of the master's time. Kept, it
+///   would be the minimum, and the follower would step every 1 to 2 s for
+///   minutes.
+/// - Every exchange counts toward its block, trusted or not, and a block
+///   leaves [`DELAY_AGE`] after its first exchange.
+/// - Trusted measurements confirm the floor ([`FLOOR_SLACK`],
+///   [`FLOOR_TIMEOUT`]). The reference is the floor itself: a running
+///   median follows a slow rise, and the follower then sat 190 µs off while
+///   locked.
+/// - A rise ([`FLOOR_RISE`], [`RISE_RUN`]) or a missing confirmation
+///   restarts the window from the smallest measurement of that run, and the
+///   clock machine leaves the locked state.
+/// - A new floor qualifies timing once it settles ([`FLOOR_SETTLE`],
+///   [`FLOOR_TIGHT`]). The smallest of a few measurements sits far above
+///   the floor under jitter: in the B4b model the follower then moved up to
+///   563 µs behind the master while it reported locked.
 /// - The clock machine clears the filter when the clock steps and when the
 ///   follower enters holdover.
 #[derive(Clone, Copy, Debug, Default)]
@@ -975,7 +956,7 @@ mod tests {
     /// window: one delayed exchange does not move it, and an old minimum
     /// leaves after [`DELAY_WINDOW`] blocks: 64 trusted exchanges in the
     /// hardware class, 1024 to 1039 exchanges of any kind in the host
-    /// class, so acquisition does not keep it (R3-2).
+    /// class, so acquisition does not keep it.
     #[test]
     fn delay_filter_is_a_window_minimum() {
         let now = Instant::ZERO;
@@ -1058,7 +1039,7 @@ mod tests {
         ((both / (rounds - start)), (forward / (rounds - start)))
     }
 
-    /// W35: several independent one-sided delays on the Sync path (master
+    /// Several independent one-sided delays on the Sync path (master
     /// send 0–40 and 0–150 µs, a NAPI poll 0–250 µs) put the lucky Sync of
     /// 12 far above the delay floor, so the Sync direction alone reads the
     /// offset about 70 µs high and holds the follower that far behind the
@@ -1148,7 +1129,7 @@ mod tests {
         assert!(Servo::new(Tuning::HARDWARE).reverse.is_empty());
     }
 
-    /// R3-1: when no `Delay_Resp` arrives for [`REVERSE_TIMEOUT`],
+    /// When no `Delay_Resp` arrives for [`REVERSE_TIMEOUT`],
     /// `offset_f` is the Sync estimate alone, and it weights both directions
     /// again only once 8 new exchanges have arrived. Here the Syncs wait 50
     /// to 250 µs and the exchanges are clean, so the two differ.
@@ -1188,16 +1169,15 @@ mod tests {
         assert!(forward - offset > 10_000, "{offset} vs {forward} ns");
     }
 
-    /// R3-2, R3-4, R4-1 and R4-2: the host-class delay filter drops a
-    /// negative measurement (an exchange across a master time jump), and
-    /// a burst of high measurements shorter than [`RISE_RUN`] does not
-    /// move it. It finds a floor that rose by 300 µs at the [`RISE_RUN`]th
-    /// measurement after the rise, and one that rose by 80 µs (above
-    /// [`FLOOR_SLACK`], below [`FLOOR_RISE`]) at the first measurement
-    /// [`FLOOR_TIMEOUT`] after the last confirmation; then it keeps the
-    /// smallest measurement of the run that showed the rise. A restarted
-    /// floor is current once [`FLOOR_SETTLE`] measurements set it, and
-    /// until it has no confirmation for [`FLOOR_TIMEOUT`]. A block leaves
+    /// The host-class delay filter drops a negative measurement (an exchange
+    /// across a master time jump), and a burst of high measurements shorter
+    /// than [`RISE_RUN`] does not move it. It finds a floor that rose by 300
+    /// µs at the [`RISE_RUN`]th measurement after the rise, and one that rose
+    /// by 80 µs (above [`FLOOR_SLACK`], below [`FLOOR_RISE`]) at the first
+    /// measurement [`FLOOR_TIMEOUT`] after the last confirmation; then it
+    /// keeps the smallest measurement of the run that showed the rise. A
+    /// restarted floor is current once [`FLOOR_SETTLE`] measurements set it,
+    /// and until it has no confirmation for [`FLOOR_TIMEOUT`]. A block leaves
     /// [`DELAY_AGE`] after its first exchange. The hardware class keeps the
     /// negative and the old floor as before.
     #[test]
@@ -1257,7 +1237,7 @@ mod tests {
         assert!(!filter.refresh(confirmed.saturating_add(FLOOR_TIMEOUT), Intervals::TUNNEL));
         assert_eq!(filter.mean_path_delay(), 140_000);
         // The age empties the window, and an empty window has no current
-        // floor (R5-1).
+        // floor.
         assert!(!filter.refresh(confirmed.saturating_add(DELAY_AGE), Intervals::TUNNEL));
         assert_eq!(
             filter.mean_path_delay(),

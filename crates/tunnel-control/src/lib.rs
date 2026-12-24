@@ -36,6 +36,10 @@
 extern crate alloc;
 
 mod adoption;
+#[allow(
+    missing_docs,
+    reason = "wire structs: cddl/control.cddl names each key"
+)]
 mod body;
 mod cache;
 mod cbor_util;

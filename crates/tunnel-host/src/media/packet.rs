@@ -46,8 +46,7 @@ pub enum RxBackend {
     Cpu,
     /// The packet backend: [`PacketRx::receive`] takes the accepted
     /// datagrams of the table's RX flows, and the CPU presentation, the
-    /// audio buffers and the app are skipped. The CPU receiver still
-    /// judges every datagram.
+    /// audio buffers and the app are skipped.
     Packet,
 }
 
@@ -90,13 +89,11 @@ pub struct Cadence {
     /// datagrams that arrived by its own start. Values above 32, half the
     /// catch-up limit, act as 32.
     pub wake_cycles: NonZeroU8,
-    /// Read the media sockets in batches: they are bound with this and
-    /// `wake: true`, and a cycle runs only when the readers have drained
-    /// every datagram stamped by its start (`Net::drained_until`). The
-    /// readers' wakes then drive the cycles, and the cycle lateness in
-    /// [`super::types::MediaStats::max_lateness`] reads up to the drain
-    /// period plus the guard (about 1.2 ms) by design. `None`: one read per
-    /// datagram, as without a backend.
+    /// Read the media sockets in batches ([`BatchSpec`]): they are bound with
+    /// this and `wake: true`. The readers' wakes then drive the cycles, and
+    /// the cycle lateness in [`super::types::MediaStats::max_lateness`] reads
+    /// up to the drain period plus the guard (about 1.2 ms) by design. `None`:
+    /// one read per datagram, as without a backend.
     pub batch: Option<BatchSpec>,
 }
 

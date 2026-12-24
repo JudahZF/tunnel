@@ -91,10 +91,8 @@ pub struct IdentifyReply {
     /// Key 0: name, model and firmware.
     #[n(0)]
     pub info: DeviceInfo,
-    /// Key 1: capabilities.
     #[n(1)]
     pub capabilities: Capabilities,
-    /// Key 2: adoption state.
     #[n(2)]
     pub state: AdoptionState,
     /// Key 3: the system ID, present when adopted.
@@ -106,7 +104,6 @@ pub struct IdentifyReply {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct CreateSystem {
-    /// Key 0: the system sample rate.
     #[n(0)]
     pub sample_rate: SampleRate,
     /// Key 1: the PTP domainNumber, 0 to 127. Absent: the default, 84.
@@ -114,11 +111,9 @@ pub struct CreateSystem {
     pub ptp_domain: Option<u8>,
 }
 
-/// The body of `CreateSystemReply`. CDDL `create-system-reply`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct CreateSystemReply {
-    /// Key 0: the new system ID.
     #[n(0)]
     pub system: SystemId,
 }
@@ -127,7 +122,6 @@ pub struct CreateSystemReply {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct AdoptRequest {
-    /// Key 0: the device to adopt.
     #[n(0)]
     pub device: DeviceId,
     /// Key 1: the control address of the unadopted device.
@@ -140,7 +134,6 @@ pub struct AdoptRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct AdoptOffer {
-    /// Key 0: the system ID.
     #[n(0)]
     pub system: SystemId,
     /// Key 1: the master's ephemeral public key, `pub_M`.
@@ -148,7 +141,6 @@ pub struct AdoptOffer {
     pub public: X25519Public,
 }
 
-/// The body of `AdoptAccept`. CDDL `adopt-accept`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct AdoptAccept {
@@ -175,12 +167,10 @@ pub struct AdoptKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct ReleaseRequest {
-    /// Key 0: the device to release.
     #[n(0)]
     pub device: DeviceId,
 }
 
-/// The body of `StatusAck`. CDDL `status-ack`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct StatusAck {
@@ -189,11 +179,9 @@ pub struct StatusAck {
     pub registered: bool,
 }
 
-/// The body of `StageAck`. CDDL `stage-ack`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct StageAck {
-    /// Key 0: the transaction.
     #[n(0)]
     pub txn: TxnId,
     /// Key 1: the next expected offset. Equals the total when the device
@@ -202,11 +190,9 @@ pub struct StageAck {
     pub next: u32,
 }
 
-/// The body of Commit. CDDL `commit`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct Commit {
-    /// Key 0: the transaction.
     #[n(0)]
     pub txn: TxnId,
     /// Key 1: the commit time T, a multiple of 24 (ROUTE-49, TIME-04). A
@@ -228,11 +214,9 @@ fn commit_time<C>(d: &mut Decoder<'_>, _: &mut C) -> Result<MediaTime, decode::E
     }
 }
 
-/// The body of `CommitAck`. CDDL `commit-ack`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct CommitAck {
-    /// Key 0: the transaction.
     #[n(0)]
     pub txn: TxnId,
     /// Key 1: true when the Commit arrived at or after T.
@@ -240,16 +224,13 @@ pub struct CommitAck {
     pub late: bool,
 }
 
-/// The body of Cancel. CDDL `cancel`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct Cancel {
-    /// Key 0: the transaction to discard.
     #[n(0)]
     pub txn: TxnId,
 }
 
-/// The body of `RouteRequest`. CDDL `route-request`.
 #[derive(Clone, Debug, PartialEq, Eq, Encode, Decode)]
 #[cbor(map)]
 pub struct RouteRequest {
@@ -258,11 +239,9 @@ pub struct RouteRequest {
     pub ops: Vec<RouteOp>,
 }
 
-/// The body of `SetActive`. CDDL `set-active`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct SetActive {
-    /// Key 0: the endpoint.
     #[n(0)]
     pub endpoint: EndpointId,
     /// Key 1: the device to make its active host.
@@ -270,11 +249,9 @@ pub struct SetActive {
     pub device: DeviceId,
 }
 
-/// The body of `SetSystemConfig`. CDDL `set-system-config`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct SetSystemConfig {
-    /// Key 0: the new system configuration.
     #[n(0)]
     pub config: SystemConfig,
 }
@@ -303,7 +280,6 @@ pub struct SetProtection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct ProtectReport {
-    /// Key 0: the group.
     #[n(0)]
     pub group: GroupId,
     /// Key 1: the media time of the first sample that the receiver played
@@ -317,7 +293,6 @@ pub struct ProtectReport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct ProtectSide {
-    /// Key 0: the group.
     #[n(0)]
     pub group: GroupId,
     /// Key 1: the side to play from the next group slot.
@@ -335,7 +310,6 @@ pub struct Query {
     /// Key 1: the snapshot of the first chunk; absent on the first read.
     #[n(1)]
     pub snapshot: Option<u32>,
-    /// Key 2: what to read.
     #[n(2)]
     pub kind: QueryKind,
     /// Key 3: a device filter for devices, flows and telemetry.
@@ -353,16 +327,13 @@ impl Query {
     }
 }
 
-/// The body of `ResolveEndpoint`. CDDL `resolve-endpoint`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Encode, Decode)]
 #[cbor(map)]
 pub struct ResolveEndpoint {
-    /// Key 0: the endpoint to find.
     #[n(0)]
     pub endpoint: EndpointId,
 }
 
-/// The body of `RunPreflight`. CDDL `run-preflight`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Encode, Decode)]
 #[cbor(map)]
 pub struct RunPreflight {
@@ -377,81 +348,45 @@ pub struct RunPreflight {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(clippy::large_enum_variant)] // Bodies are short-lived; boxing adds an allocation each.
 pub enum Message {
-    /// Type 1, `ack`.
     Ack,
-    /// Type 2, `error`.
     Error(ErrorBody),
-    /// Type 3, `chunk`.
     Chunk(Chunk),
-    /// Type 16, `identify`.
     Identify,
-    /// Type 17, `identify-reply`.
     IdentifyReply(IdentifyReply),
-    /// Type 18, `create-system`.
     CreateSystem(CreateSystem),
-    /// Type 19, `create-system-reply`.
     CreateSystemReply(CreateSystemReply),
-    /// Type 20, `adopt-request`.
     AdoptRequest(AdoptRequest),
-    /// Type 21, `adopt-offer`.
     AdoptOffer(AdoptOffer),
-    /// Type 22, `adopt-accept`.
     AdoptAccept(AdoptAccept),
-    /// Type 23, `adopt-key`.
     AdoptKey(AdoptKey),
-    /// Type 24, `adopt-done`.
     AdoptDone,
-    /// Type 25, `release-request`.
     ReleaseRequest(ReleaseRequest),
-    /// Type 26, `release`.
     Release,
-    /// Type 27, `register`.
     Register(Registration),
-    /// Type 28, `read-endpoints`. The encoded value is `[* endpoint-decl]`.
+    /// The encoded value is `[* endpoint-decl]`.
     ReadEndpoints(ReadRequest),
-    /// Type 64, `status`.
     Status(Status),
-    /// Type 65, `status-ack`.
     StatusAck(StatusAck),
-    /// Type 66, `stage`.
     Stage(Stage),
-    /// Type 67, `stage-ack`.
     StageAck(StageAck),
-    /// Type 68, `commit`.
     Commit(Commit),
-    /// Type 69, `commit-ack`.
     CommitAck(CommitAck),
-    /// Type 70, `cancel`.
     Cancel(Cancel),
-    /// Type 71, `read-table`. The encoded value is `device-table`.
+    /// The encoded value is `device-table`.
     ReadTable(ReadRequest),
-    /// Type 73, `protect-report`.
     ProtectReport(ProtectReport),
-    /// Type 74, `protect-switch`.
     ProtectSwitch(ProtectSide),
-    /// Type 92, `protect-select`.
     ProtectSelect(ProtectSide),
-    /// Type 93, `set-protection`.
     SetProtection(SetProtection),
-    /// Type 95, `set-route-policy`.
     SetRoutePolicy(SetRoutePolicy),
-    /// Type 96, `route-request`.
     RouteRequest(RouteRequest),
-    /// Type 97, `txn-reply`.
     TxnReply(TxnReply),
-    /// Type 98, `set-active`.
     SetActive(SetActive),
-    /// Type 99, `set-roles`.
     SetRoles(RoleChanges),
-    /// Type 100, `set-system-config`.
     SetSystemConfig(SetSystemConfig),
-    /// Type 101, `query`.
     Query(Query),
-    /// Type 102, `resolve-endpoint`.
     ResolveEndpoint(ResolveEndpoint),
-    /// Type 103, `resolve-reply`.
     ResolveReply(ResolveReply),
-    /// Type 104, `run-preflight`.
     RunPreflight(RunPreflight),
 }
 

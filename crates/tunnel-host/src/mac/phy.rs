@@ -58,28 +58,17 @@ pub enum Register {
     Extended(u16),
 }
 
-/// BMCR.
-pub const BMCR: Register = Register::Basic(0x00);
-/// PHYIDR1.
-pub const PHYIDR1: Register = Register::Basic(0x02);
-/// PHYIDR2.
-pub const PHYIDR2: Register = Register::Basic(0x03);
-/// ANAR.
-pub const ANAR: Register = Register::Basic(0x04);
-/// CFG1.
-pub const CFG1: Register = Register::Basic(0x09);
-/// STS1.
-pub const STS1: Register = Register::Basic(0x0a);
-/// PHYSTS.
-pub const PHYSTS: Register = Register::Basic(0x11);
-/// RGMIICTL.
-pub const RGMIICTL: Register = Register::Extended(0x0032);
-/// `SKEW_FIFO`.
-pub const SKEW_FIFO: Register = Register::Extended(0x0055);
-/// RGMIIDCTL.
-pub const RGMIIDCTL: Register = Register::Extended(0x0086);
-/// `SYNC_FIFO_CTRL`.
-pub const SYNC_FIFO_CTRL: Register = Register::Extended(0x00e9);
+const BMCR: Register = Register::Basic(0x00);
+const PHYIDR1: Register = Register::Basic(0x02);
+const PHYIDR2: Register = Register::Basic(0x03);
+const ANAR: Register = Register::Basic(0x04);
+const CFG1: Register = Register::Basic(0x09);
+const STS1: Register = Register::Basic(0x0a);
+const PHYSTS: Register = Register::Basic(0x11);
+const RGMIICTL: Register = Register::Extended(0x0032);
+const SKEW_FIFO: Register = Register::Extended(0x0055);
+const RGMIIDCTL: Register = Register::Extended(0x0086);
+const SYNC_FIFO_CTRL: Register = Register::Extended(0x00e9);
 
 /// One configuration write: the new value is `(old & !clear) | set`; with
 /// `clear == 0xffff` the old value is not read.

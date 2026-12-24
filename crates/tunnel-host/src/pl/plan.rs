@@ -43,10 +43,6 @@ pub struct LayoutError {
 impl Layout {
     /// The engine's channels in `endpoints`: their sink channels, then
     /// their source channels, each in declaration order, must be exactly C.
-    ///
-    /// # Errors
-    ///
-    /// [`LayoutError`].
     pub fn new(shape: PlShape, endpoints: &[EndpointDecl]) -> Result<Self, LayoutError> {
         let channels = |kind| -> Vec<ChannelRef> {
             endpoints

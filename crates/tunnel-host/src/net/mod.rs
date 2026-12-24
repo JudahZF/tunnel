@@ -126,12 +126,10 @@ pub struct BindSpec {
     /// priority, so a flood of control, product or PTP general datagrams
     /// cannot hold back the cycle ([PROF-37]).
     pub precise: bool,
-    /// Drain the socket in batches on a fixed grid instead of one blocking
-    /// read per datagram, with kernel receive timestamps, and publish how
-    /// far it has drained ([`Net::drained_until`]). With `wake`, the reader
-    /// wakes the driver once per drain, after it publishes. `None` keeps
-    /// the per-datagram reader. Only [`udp::UdpNet`] on Linux batches;
-    /// elsewhere the socket reads as with `None`.
+    /// Drain the socket in batches on this grid instead of one blocking
+    /// read per datagram. With `wake`, the reader wakes the driver once per
+    /// drain. Only [`udp::UdpNet`] on Linux batches; elsewhere the socket
+    /// reads as with `None`.
     pub batch: Option<BatchSpec>,
 }
 
@@ -159,13 +157,17 @@ impl BatchSpec {
     };
 }
 
-/// The drain watermark of one batched reader thread: host [`Instant`]
-/// nanoseconds, 0 before its first drain. After each drain the reader
-/// pushes the drained datagrams, stores the drain start less the guard
-/// here (`Release`), and then wakes its driver. Every datagram of the
-/// reader's socket that was stamped at or before the watermark is in the
-/// ring by then. [`Net::drained_until`] gives the minimum over the readers
-/// of a socket.
+impl Default for BatchSpec {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The drain watermark of one batched reader thread ([`BatchSpec`]): host
+/// [`Instant`] nanoseconds, 0 before its first drain. The reader pushes the
+/// drained datagrams, stores the watermark (`Release`), and then wakes its
+/// driver, so every datagram stamped at or before it is in the ring by
+/// then.
 #[derive(Clone, Debug, Default)]
 pub struct DrainWatermark(Arc<AtomicU64>);
 
@@ -341,10 +343,6 @@ pub trait Net {
     /// multicast groups carries the mapping of `clock` that was current at
     /// its receive timestamp ([`Received::mapping`]). The receiver takes
     /// both together, where it takes the timestamp.
-    ///
-    /// # Errors
-    ///
-    /// As [`Net::bind`].
     fn bind_with_mapping(
         &mut self,
         spec: &BindSpec,
@@ -407,10 +405,6 @@ pub trait Net {
     /// As [`Self::recv_until`], but hands the datagram to `take`: lent
     /// from where the net holds it when it can, else copied into `buf`.
     /// False when no datagram arrived by `until`. The default copies.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::recv_until`].
     fn recv_until_with(
         &mut self,
         socket: SocketId,
@@ -425,12 +419,11 @@ pub trait Net {
         Ok(true)
     }
 
-    /// For a socket with a batched reader ([`BindSpec::batch`]): every
-    /// datagram of the socket and of its multicast groups that was stamped
-    /// at or before the returned time can be read now. It is the minimum
-    /// [`DrainWatermark`] over the socket's readers, [`Instant::ZERO`]
-    /// before the first drain of any of them. `None` for a socket that does
-    /// not batch, or that this net does not know: no limit.
+    /// For a socket with a batched reader ([`BindSpec::batch`]): the
+    /// minimum [`DrainWatermark`] over its readers. Every datagram stamped
+    /// at or before it can be read now. [`Instant::ZERO`] before the first
+    /// drain of any of them. `None` for a socket that does not batch, or
+    /// that this net does not know: no limit.
     fn drained_until(&self, socket: SocketId) -> Option<Instant> {
         let _ = socket;
         None

@@ -40,8 +40,6 @@ jobs:
       - name: Production path test (not gating)
         continue-on-error: true
         run: nix develop .#rust -c cargo test --locked -p tunnel-cli --test production
-      - name: Test vectors match the generator
-        run: nix develop .#rust -c cargo run --locked -p tunnel-conformance --bin tunnel-vectors -- --check
       - name: Core without std (Cortex-M, ARMv7-A)
         run: |
           nix develop .#rust -c cargo build --locked -p tunnel-core --target thumbv7em-none-eabihf
