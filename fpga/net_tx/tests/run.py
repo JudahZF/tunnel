@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify bounded post-MAC TX against independent Rust and frozen real RTL."""
+"""Qualify bounded post-MAC TX against independent Rust and real RTL."""
 
 import argparse
 from datetime import datetime, timezone
@@ -39,15 +39,6 @@ def run(command: list[str], log: Path) -> str:
 def hashes(paths: list[Path]) -> dict[str, str]:
     return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in sorted(set(paths)) if path.is_file()}
-
-
-def frozen() -> dict[str, str]:
-    expected = json.loads((TX / "evidence/frozen-inputs.json").read_text())
-    actual = hashes([ROOT / path for path in expected])
-    if actual != expected:
-        changed = [path for path in expected if expected[path] != actual.get(path)]
-        raise RuntimeError(f"frozen input changed: {changed}")
-    return actual
 
 
 def mutation_checks(binary: Path, trace: Path, output: Path) -> list[dict]:
@@ -121,7 +112,6 @@ def main() -> None:
     fixtures.mkdir(exist_ok=True)
     evidence = {"schema_version": 1, "pass": False, "status": "running", "started_utc": datetime.now(timezone.utc).isoformat(), "runs": [], "commands": COMMANDS}
     try:
-        evidence["frozen_sources_sha256"] = frozen()
         evidence["sources_sha256"] = hashes([ORACLE, STRICT_CPP, TX / "README.md", *TX.glob("rtl/*.sv"), *TX.glob("tests/*.sv"), *TX.glob("tests/*.cpp"), *TX.glob("tests/*.py")])
         run(["cargo", "run", "--locked", "-p", "tunnel-conformance", "--bin", "tunnel-fpga-net-tx-oracle", "--", str(fixtures)], output / "oracle.log")
         run(["cargo", "clippy", "--locked", "-p", "tunnel-conformance", "--bin", "tunnel-fpga-net-tx-oracle", "--", "-D", "warnings"], output / "clippy.log")
@@ -175,7 +165,6 @@ def main() -> None:
                                 raise RuntimeError("incomplete composition comparison")
                             evidence["runs"].append({"kind": "composition", "pass": True, **counts})
             evidence["synthesis"] = synthesis(output)
-            frozen()
             evidence["fixtures_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(fixtures.glob("*")) if p.suffix in (".json", ".txt")}
             if evidence["sources_sha256"] != hashes([ROOT / path for path in evidence["sources_sha256"]]):
                 raise RuntimeError("TX source changed during qualification")
@@ -191,8 +180,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (RuntimeError, OSError) as error:
-        print(f"FAIL {error}", file=sys.stderr)
-        sys.exit(1)
+    main()

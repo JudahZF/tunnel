@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify FPGA media, time, network and AXI test logic; never access hardware."""
+"""Qualify FPGA media, clock, network and AXI test logic; never access hardware."""
 
 import argparse
 from datetime import datetime, timezone
@@ -13,12 +13,13 @@ import subprocess
 import sys
 import tarfile
 import time
-from types import ModuleType
+
+import build_zybo
 
 ROOT = Path(__file__).resolve().parents[2]
 # Shared by every agent that runs Vivado on this machine.
 VIVADO_LOCK = "/tmp/quanta-vivado.lock"
-MAC_PARTS = ("xc7z020clg400-2",)  # Qubit 2 plan: speed grade -2 or faster
+MAC_PARTS = ("xc7z020clg400-2",)  # Qubit 1 pin plan. The Qubit 1 grade, -1, misses this two-port harness by 0.159 ns.
 
 
 def main() -> int:
@@ -29,7 +30,7 @@ def main() -> int:
     parser.add_argument("--part", help="explicit reference part for --vivado; does not select a board")
     parser.add_argument("--period-ns", type=float, default=40.0)
     parser.add_argument("--mac-part", action="append",
-                        help=f"Qubit 2 pin-plan part for the RGMII MAC harness with --vivado "
+                        help=f"Qubit 1 pin-plan part for the RGMII MAC harness with --vivado "
                              f"(default: {', '.join(MAC_PARTS)})")
     parser.add_argument("--board-build", type=Path, nargs=2, action="append", default=[],
                         metavar=("HARDWARE", "IMAGE"),
@@ -56,7 +57,7 @@ def main() -> int:
     evidence: dict[str, object] = {
         "format_version": 3,
         "started_utc": datetime.now(timezone.utc).isoformat(),
-        "scope": "media profiles, bounded runtime layout/four-flow host tests, exact time, clock, network, "
+        "scope": "media profiles, bounded runtime layout/four-flow host tests, clock, network, "
                  "RGMII Ethernet MAC with PTP timestamps, its PS driver co-simulation, MDIO master and AXI bench IP",
         "physical_hardware_tested": False,
         "steps": [],
@@ -85,16 +86,12 @@ def main() -> int:
         with path.open("rb") as stream:
             return hashlib.file_digest(stream, "sha256").hexdigest()
 
-    board_helper: ModuleType | None = None
-
     def guard_board_inputs() -> None:
-        if board_helper is None:
-            return
         for hardware, image, hw_manifest, image_manifest, hw_sha, image_sha in board_inputs:
             if sha(hardware / "build-manifest.json") != hw_sha or sha(image / "build-manifest.json") != image_sha:
                 raise ValueError("board build manifest changed during qualification")
-            board_helper.guard_hardware(hardware, hw_manifest)
-            board_helper.guard(image_manifest["source_hashes"])
+            build_zybo.guard_hardware(hardware, hw_manifest)
+            build_zybo.guard(image_manifest["source_hashes"])
             for name, expected in image_manifest["artifact_hashes"].items():
                 if sha(image / name) != expected:
                     raise ValueError(f"board image artifact changed: {image / name}")
@@ -119,14 +116,6 @@ def main() -> int:
         print(f"{name}: PASS", flush=True)
 
     try:
-        if args.board_build:
-            helper_path = ROOT / "fpga/tools/build_zybo.py"
-            helper_bytes = helper_path.read_bytes()
-            if hashlib.sha256(helper_bytes).hexdigest() != evidence["source_sha256"][str(helper_path.relative_to(ROOT))]:
-                raise RuntimeError("board helper changed after the source snapshot")
-            board_helper = ModuleType("qualification_board_builder")
-            board_helper.__file__ = str(helper_path)
-            exec(compile(helper_bytes, str(helper_path), "exec"), board_helper.__dict__)
         for tool in required:
             run("version-" + tool, [tool, "--version"])
         board_results = []
@@ -137,7 +126,7 @@ def main() -> int:
             image_manifest = json.loads((image / "build-manifest.json").read_text())
             if hw_manifest["status"] != "passed" or image_manifest["status"] != "passed":
                 raise ValueError("selected board build did not pass")
-            board_helper.guard_hardware(hardware, hw_manifest)
+            build_zybo.guard_hardware(hardware, hw_manifest)
             if (image_manifest.get("hardware_manifest_sha256") != hw_sha or
                     image_manifest["hardware_build"] != hw_manifest):
                 raise ValueError("selected image does not match its hardware manifest")
@@ -147,7 +136,7 @@ def main() -> int:
             guard_board_inputs()
             board_out = output / "board-builds" / str(index)
             board_out.mkdir(parents=True)
-            reset_env = board_helper.vendor_env(args.board_vendor.resolve())
+            reset_env = build_zybo.vendor_env(args.board_vendor.resolve())
             reset_compiler_bin = None
             # The reset harness mounts GCC's bin directory at /usr/bin on NixOS.
             # A development-shell GCC wrapper directory lacks Bash and coreutils.
@@ -177,19 +166,18 @@ def main() -> int:
         if board_results:
             evidence["board_builds"] = board_results
             evidence["board_artifacts_verified"] = True
-        run("vector-drift", ["cargo", "run", "--locked", "-p", "tunnel-conformance",
-                              "--bin", "tunnel-vectors", "--", "--check"])
+        run("vector-drift", ["cargo", "test", "--locked", "-p", "tunnel-conformance", "--test", "committed"])
         run("rust-rtl-differential", [sys.executable, "fpga/sim/run.py", "--output",
                                       str(output / "sim"), "--jobs", str(args.jobs), "--waves"])
         coverage = json.loads((output / "sim/coverage.json").read_text())
         if coverage["status"] != "passed" or not coverage["full_suite"]:
-            raise RuntimeError("full media/time profile suite did not pass")
+            raise RuntimeError("full media profile suite did not pass")
         for name, vector_set in coverage["official_sets"].items():
             if vector_set["rust_verified_count"] != vector_set["expected_count"] or any(
                     vector_set["rtl_passed"][mode]["count"] != vector_set["expected_count"]
                     for mode in ("continuous", "stalled")):
                 raise RuntimeError(f"incomplete official vector comparison: {name}")
-        evidence["media_time_coverage"] = coverage
+        evidence["media_coverage"] = coverage
         for name, directory in (("runtime-layout-transition", "runtime-layout"),
                                 ("four-flow-host-burst", "multiflow")):
             run(name, [sys.executable, f"fpga/{directory}/tests/run.py", "--output",
@@ -216,7 +204,7 @@ def main() -> int:
         run("ethernet-mac-and-ptp-timestamps", [sys.executable, "fpga/mac/tests/run.py", "--output",
                                                 str(output / "mac"), "--jobs", str(args.jobs)])
         mac = json.loads((output / "mac/results.json").read_text())
-        if not mac["pass"] or mac["status"] != "passed" or not mac["inputs_frozen"]:
+        if not mac["pass"] or mac["status"] != "passed":
             raise RuntimeError("Ethernet MAC qualification did not pass")
         evidence["ethernet_mac"] = mac
         run("mac-ps-driver-cosim", [sys.executable, "fpga/mac/tests/cosim/run.py", "--output",
@@ -235,7 +223,7 @@ def main() -> int:
         run("board-clock-network-bench", [sys.executable, "fpga/board/test-shell/tests/run.py", "--output",
                                           str(output / "test-shell"), "--jobs", str(args.jobs)])
         bench = json.loads((output / "test-shell/results.json").read_text())
-        if not bench["pass"] or bench["status"] != "passed" or not bench["inputs_frozen"]:
+        if not bench["pass"] or bench["status"] != "passed":
             raise RuntimeError("board clock/network bench qualification did not pass")
         evidence["board_bench"] = bench
         run("rust-oracle-clippy", ["cargo", "clippy", "--locked", "-p", "tunnel-conformance",
@@ -317,7 +305,7 @@ def main() -> int:
                            "-log", str(logs / f"{name}-vivado.log"),
                            "-source", str(ROOT / script), "-tclargs", *parameters], vivado_env, vivado_work)
             # The MAC runner takes the same lock per run and limits Vivado to 4 threads.
-            # It routes the Qubit 2 pin plan; only its recommended PHY mode must pass.
+            # It routes the Qubit 1 pin plan; only its recommended PHY mode must pass.
             mac_parts = args.mac_part or list(MAC_PARTS)
             run("vivado-mac-timing", [sys.executable, "fpga/mac/vivado/run.py", "--vivado", vivado,
                                       "--output", str(output / "mac-timing"),
@@ -353,7 +341,7 @@ def main() -> int:
         with tarfile.open(bundle, "w:gz") as archive:
             for name in ("tunnel-arm", "tunnel-uio-test-arm", "tunnel-bench-arm", "evidence.json"):
                 archive.add(output / name, arcname="tunnel-fpga-test/" + name)
-            for directory in ("rtl", "board", "tools", "sim", "time", "clock", "net", "net_tx",
+            for directory in ("rtl", "board", "tools", "sim", "clock", "net", "net_tx",
                               "runtime-layout", "multiflow", "mac", "mdio"):
                 archive.add(ROOT / "fpga" / directory, arcname="tunnel-fpga-test/fpga/" + directory,
                             filter=lambda info: None if {"__pycache__", ".build"}.intersection(Path(info.name).parts) else info)

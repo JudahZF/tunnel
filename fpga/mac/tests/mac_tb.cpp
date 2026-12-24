@@ -13,9 +13,7 @@
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <deque>
-#include <functional>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -457,9 +455,7 @@ public:
         }
         m_->s_axi_bready = 0;
         check(resp == expect_resp, "AXI write response mismatch at 0x" + std::to_string(address));
-        ++axi_writes;
     }
-    uint64_t axi_writes = 0;
 
     // Pop with a write, and issue a read after AW/W are accepted but before
     // the write response. The read must observe the write (the new head).
@@ -1085,7 +1081,7 @@ void ptp_rx(Bench& b, Tally& t, const std::string& where, int count, int idle) {
 }
 
 // PS frames, including PTP event messages, padding and dropped sizes.
-struct SentTx { Ptp ptp; uint32_t cookie; size_t position; bool event; };
+struct SentTx { Ptp ptp; uint32_t cookie; size_t position; };
 void ps_transmit_batch(Bench& b, Tally& t, const std::string& where, int count) {
     std::vector<Bytes> expected;
     std::vector<SentTx> events;
@@ -1097,7 +1093,7 @@ void ps_transmit_batch(Bench& b, Tally& t, const std::string& where, int count) 
         p.port = 1;
         const Bytes frame = ptp_frame(p, 319, i % 3 == 2 ? 0x0042 : -1, p.type == 1 ? MASTER_IP : 0xe0000181U);
         b.ps_tx_queue.push_back(frame);
-        events.push_back({p, ps_tx_index++, expected.size(), true});
+        events.push_back({p, ps_tx_index++, expected.size()});
         expected.push_back(frame);
         Ptp follow = p;
         follow.type = 8;

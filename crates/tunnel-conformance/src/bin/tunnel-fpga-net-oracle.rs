@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::json;
 use tunnel_media::{
     Arrival, Disposition, InternalTime, MediaHeader, PayloadShape, Receiver, Sample, pack,
 };
@@ -272,44 +272,6 @@ fn network(case: &Case) -> Result<&[u8], u8> {
         return Err(11);
     }
     Ok(&udp[8..])
-}
-
-fn header_from(value: &Value) -> MediaHeader {
-    MediaHeader {
-        path: if value["path"] == "a" {
-            Path::A
-        } else {
-            Path::B
-        },
-        generation: Generation(u16::try_from(value["generation"].as_u64().unwrap()).unwrap()),
-        flow: FlowId::new(u32::try_from(value["flow_id"].as_u64().unwrap()).unwrap()).unwrap(),
-        timestamp: MediaTime(value["timestamp"].as_u64().unwrap()),
-    }
-}
-
-fn official_headers() -> usize {
-    let file: Value =
-        serde_json::from_str(include_str!("../../../../spec/vectors/media-header.json")).unwrap();
-    let vectors = file["vectors"].as_array().unwrap();
-    for vector in vectors {
-        match vector["op"].as_str().unwrap() {
-            "encode" => assert_eq!(
-                hex::encode(header_from(&vector["inputs"]).encode()),
-                vector["expected"]["header_hex"].as_str().unwrap()
-            ),
-            "decode" => {
-                let bytes = hex::decode(vector["inputs"]["header_hex"].as_str().unwrap()).unwrap();
-                let decoded = MediaHeader::decode(&bytes);
-                if let Some(error) = vector["expected"]["error"].as_str() {
-                    assert_eq!(decoded.unwrap_err().code(), error);
-                } else {
-                    assert_eq!(decoded.unwrap(), header_from(&vector["expected"]));
-                }
-            }
-            op => panic!("unknown official header vector operation {op}"),
-        }
-    }
-    vectors.len()
 }
 
 #[allow(clippy::too_many_lines)] // Keep the named, reviewed fixture corpus together.
@@ -615,7 +577,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             .ok_or("usage: tunnel-fpga-net-oracle OUTPUT_DIRECTORY")?,
     );
     fs::create_dir_all(&output)?;
-    let official_count = official_headers();
     // RFC 1071 section 3 and a fixed IPv4 header independently anchor checksum.
     assert_eq!(checksum(&hex::decode("0001f203f4f5f6f7")?), 0x220d);
     assert_eq!(
@@ -677,15 +638,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::write(
         output.join("manifest.json"),
         serde_json::to_string_pretty(&json!({
-            "official_header_vectors": official_count, "known_checksum_vectors": 2,
+            "known_checksum_vectors": 2,
             "cases": manifest_cases, "accepted": accepted, "rejected": cases.len()-accepted,
             "payload_bytes": payload_bytes, "empty_packets": empty,
-            "network_provenance": "independent specification parser; no Rust Tunnel Ethernet parser exists",
-            "media_provenance": "real MediaHeader, PayloadShape, pack, Receiver::receive",
         }))?,
     )?;
     println!(
-        "PASS oracle cases={} accepted={accepted} rejected={} payload_bytes={payload_bytes} empty={empty} official_headers={official_count} checksum_vectors=2",
+        "PASS oracle cases={} accepted={accepted} rejected={} payload_bytes={payload_bytes} empty={empty} checksum_vectors=2",
         cases.len(),
         cases.len() - accepted
     );

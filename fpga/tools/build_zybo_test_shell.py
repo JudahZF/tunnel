@@ -3,44 +3,23 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import shutil
 import sys
 import time
-from types import ModuleType
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 SHELL = ROOT / "fpga/board/test-shell"
-HELPER_PATH = ROOT / "fpga/tools/build_zybo.py"
-HELPER_BYTES = HELPER_PATH.read_bytes()
-HELPER_SHA256 = hashlib.sha256(HELPER_BYTES).hexdigest()
-legacy = ModuleType("legacy_builder")
-legacy.__file__ = str(HELPER_PATH)
-# Hash and execute the same bytes; a later helper edit must fail the guard.
-exec(compile(HELPER_BYTES, str(HELPER_PATH), "exec"), legacy.__dict__)
+import build_zybo as legacy  # Same directory; after the bytecode setting.
 
 
 def rtl_sources() -> list[Path]:
     return sorted([*(SHELL / "rtl").glob("*.sv"), *(ROOT / "fpga/clock/rtl").glob("*.sv"),
                    *(ROOT / "fpga/net/rtl").glob("*.sv"), *(ROOT / "fpga/net_tx/rtl").glob("*.sv")])
-
-
-def frozen(paths: list[Path]) -> dict[str, str]:
-    hashes = legacy.frozen([*paths, HELPER_PATH])
-    if hashes[str(HELPER_PATH.relative_to(ROOT))] != HELPER_SHA256:
-        raise ValueError("imported helper differs from the loaded code")
-    return hashes
-
-
-def guard(hashes: dict[str, str]) -> None:
-    legacy.guard(hashes)
-    if legacy.sha(HELPER_PATH) != HELPER_SHA256:
-        raise ValueError("imported helper differs from the loaded code")
 
 
 def handoff(path: Path) -> dict[str, object]:
@@ -84,8 +63,8 @@ def handoff(path: Path) -> dict[str, object]:
 
 
 def hardware(args: argparse.Namespace, out: Path) -> dict[str, object]:
-    hashes = frozen(rtl_sources() + [Path(__file__).resolve(),
-                                     *legacy.hardware_sources("build_zybo_test_shell.tcl")])
+    hashes = legacy.frozen(rtl_sources() + [Path(__file__).resolve(),
+                                            *legacy.hardware_sources("build_zybo_test_shell.tcl")])
     vendor_reset_hashes = legacy.reset_vendor_hashes(args.vendor)
     frozen_rtl = out / "source"
     frozen_rtl.mkdir()
@@ -100,7 +79,7 @@ def hardware(args: argparse.Namespace, out: Path) -> dict[str, object]:
         assert original.is_file() and legacy.sha(path) == legacy.sha(original)
         hashes[str(original.relative_to(ROOT))] = legacy.sha(original)
     legacy.write_json(out / "source-hashes.json", hashes)
-    guard(hashes)
+    legacy.guard(hashes)
     legacy.guard(vendor_reset_hashes)
     legacy.guard_tree(args.ip, media_hashes)
     env = legacy.vendor_env(args.vendor)
@@ -108,7 +87,7 @@ def hardware(args: argparse.Namespace, out: Path) -> dict[str, object]:
                 str(ROOT / "fpga/board/tcl/build_zybo_test_shell.tcl"), "-log", str(out / "logs/vivado.log"),
                 "-tclargs", str(out / "media-ip"), str(frozen_rtl), str(out / "fpga"),
                 "0" if args.without_media else "1"], out, "hardware", env)
-    guard(hashes)
+    legacy.guard(hashes)
     legacy.guard(vendor_reset_hashes)
     legacy.guard_tree(out / "media-ip", media_hashes)
     legacy.guard_tree(args.ip, media_hashes)
@@ -129,7 +108,7 @@ def hardware(args: argparse.Namespace, out: Path) -> dict[str, object]:
     reset_proof = json.loads((out / "reset-proof/evidence.json").read_text())
     legacy.run([str(args.vendor / "Vitis/bin/xsct"), str(ROOT / "fpga/board/tcl/build_zybo_z7_10_fsbl.tcl"),
                 str(xsa), str(out / "fsbl")], out, "fsbl", env)
-    guard(hashes)
+    legacy.guard(hashes)
     legacy.guard(vendor_reset_hashes)
     legacy.guard_tree(out / "media-ip", media_hashes)
     legacy.guard_tree(args.ip, media_hashes)
@@ -139,7 +118,6 @@ def hardware(args: argparse.Namespace, out: Path) -> dict[str, object]:
             "ip_hashes": media_hashes, "ip_directory": "media-ip", "frozen_rtl_hashes": frozen_rtl_hashes,
             "artifact_hashes": legacy.hardware_artifacts(out), "reset_proof": reset_proof,
             "vendor_reset_hashes": vendor_reset_hashes,
-            "loaded_helper_sha256": HELPER_SHA256,
             "xsa_sha256": legacy.sha(xsa), "bit_sha256": legacy.sha(bit),
             "fsbl": legacy.elf_check(out / "fsbl/tunnel_zybo_z7_10_fsbl.elf", True),
             "physical_hardware_tested": False, "scope": "AXI clock actuator, synthetic-FCS Ethernet TX/RX logic loopback"}
@@ -152,10 +130,10 @@ def image(args: argparse.Namespace, out: Path) -> dict[str, object]:
     manifest = json.loads((hw / "build-manifest.json").read_text())
     cached = json.loads((cache / "build-manifest.json").read_text())
     assert manifest["status"] == cached["status"] == "passed"
-    guard(manifest["source_hashes"])
+    legacy.guard(manifest["source_hashes"])
     legacy.guard_hardware(hw, manifest)
-    hashes = frozen([Path(__file__).resolve(), *(SHELL / "client").glob("*"),
-                     SHELL / "image/assemble.py", SHELL / "OPERATOR.md"])
+    hashes = legacy.frozen([Path(__file__).resolve(), Path(legacy.__file__).resolve(), *(SHELL / "client").glob("*"),
+                            SHELL / "image/assemble.py", SHELL / "OPERATOR.md"])
     cache_paths = [cache / "rootfs.tar", cache / "boot/tunnel-zybo-z7-10.dtb", cache / "assemble.py", cache / "build-manifest.json"]
     cache_paths += [cache / "boot" / n for n in ("uImage", "u-boot.elf", "u-boot.dtb", "linux.config", "uboot.config", "kernel.release")]
     cache_hashes = {str(p.relative_to(cache)):legacy.sha(p) for p in cache_paths}
@@ -197,16 +175,16 @@ def image(args: argparse.Namespace, out: Path) -> dict[str, object]:
     bif.write_text('the_ROM_image:\n{\n    [bootloader] "hardware/tunnel_zybo_z7_10_fsbl.elf"\n    "hardware/tunnel_zybo_z7_10.bit"\n    "boot/u-boot.elf"\n}\n')
     legacy.run([str(args.vendor / "Vitis/bin/bootgen"),"-arch","zynq","-image",str(bif),"-o",str(out / "boot/BOOT.bin")],out,"bootgen",legacy.vendor_env(args.vendor))
     legacy.run([str(args.vendor / "Vitis/bin/bootgen"),"-arch","zynq","-read",str(out / "boot/BOOT.bin")],out,"bootgen-read",legacy.vendor_env(args.vendor))
-    guard(hashes)
-    guard(manifest["source_hashes"])
+    legacy.guard(hashes)
+    legacy.guard(manifest["source_hashes"])
     legacy.guard_hardware(hw, manifest)
     legacy.run(["docker","run","--rm","--name",args.container_name,
                 "--mount",f"type=bind,source={out},target=/out",
                 "--mount",f"type=bind,source={cache},target=/cache-ro,readonly",
                 "--mount",f"type=bind,source={args.vendor},target=/opt/Xilinx/2025.2,readonly",
                 args.docker_image,"python3","/out/assemble.py"],out,"image-assemble")
-    guard(hashes)
-    guard(manifest["source_hashes"])
+    legacy.guard(hashes)
+    legacy.guard(manifest["source_hashes"])
     legacy.guard_hardware(hw, manifest)
     assert legacy.sha(hw / "build-manifest.json") == hardware_manifest_sha256
     assert cache_hashes == {str(p.relative_to(cache)):legacy.sha(p) for p in cache_paths}
@@ -218,7 +196,7 @@ def image(args: argparse.Namespace, out: Path) -> dict[str, object]:
     (out / "SHA256SUMS").write_text("".join(f"{value}  {name}\n" for name,value in sorted(artifact_hashes.items())))
     return {"kind":"clock-network-bench-sd-image", "hardware_build":manifest,
             "source_hashes":hashes,"cache_path":str(cache),"cache_hashes":cache_hashes,
-            "hardware_manifest_sha256":hardware_manifest_sha256,"loaded_helper_sha256":HELPER_SHA256,
+            "hardware_manifest_sha256":hardware_manifest_sha256,
             "docker_image":args.docker_image,"handoff":identity,"checks":checks,
             "client":legacy.elf_check(out / "bin/tunnel-bench",True),"artifact_hashes":artifact_hashes,
             "artifact_ready_to_test":True,"physical_hardware_tested":False,

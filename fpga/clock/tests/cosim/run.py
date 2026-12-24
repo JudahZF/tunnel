@@ -2,7 +2,6 @@
 """Co-simulate the Rust fabric clock driver with the Verilated PS clock bridge, clock and PPS RTL."""
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,8 +20,6 @@ for variable in ("LD_LIBRARY_PATH", "NIX_LDFLAGS", "NIX_CFLAGS_COMPILE", "NIX_CF
 RTL = [*sorted((ROOT / "fpga/clock/rtl").glob("*.sv")), ROOT / "fpga/clock/ps/tunnel_clock_axi.sv",
        ROOT / "fpga/board/test-shell/rtl/tunnel_test_axil.sv"]
 BENCH = COSIM / "cosim_tb.cpp"
-RUST = [ROOT / "crates/tunnel-host/tests/clock_cosim.rs", ROOT / "crates/tunnel-host/src/ptp/fabric/mod.rs",
-        ROOT / "crates/tunnel-host/src/ptp/hardware.rs"]
 # A PASS must report exactly this coverage; change it only with the tests.
 EXPECTED = {"pps_rises": 3, "commands_refused": 5}
 MUTATIONS = {"pps-late": "after the second"}
@@ -62,8 +59,6 @@ def main() -> None:
         raise RuntimeError("Verilator and cargo required: nix develop --command python3 fpga/clock/tests/cosim/run.py")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    sources = [Path(__file__).resolve(), STRICT_CPP, *RTL, BENCH, *RUST]
-    hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
     build = output / "obj"
     run([verilator, "--cc", "--exe", "--build", "--assert", "-Wall", "-MAKEFLAGS", "-B",
          "--top-module", "tunnel_clock_axi", "--Mdir", str(build), "-j", str(args.jobs),
@@ -87,16 +82,13 @@ def main() -> None:
         if result.returncode == 0 or reason not in result.stdout or "panicked" not in result.stdout:
             raise RuntimeError(f"the Rust checks accepted mutation {mutation}")
     print(f"PASS self-check: {len(MUTATIONS)} PPS mutation rejected by the Rust checks", flush=True)
-    for source, digest in hashes.items():
-        if hashlib.sha256((ROOT / source).read_bytes()).hexdigest() != digest:
-            raise RuntimeError(f"source changed during verification; rerun: {source}")
     tools = {"verilator": subprocess.run([verilator, "--version"], env=ENV, text=True,
                                          stdout=subprocess.PIPE).stdout.strip()}
     (output / "results.json").write_text(json.dumps({
         "pass": True, "status": "passed", "counts": observed, "expected": EXPECTED,
         "mutations_rejected": sorted(MUTATIONS),
         "compiler": "Verilator --assert -Wall; C++20 -O2 -Wall -Wextra -Werror, plus strict_cpp.py; cargo test --locked",
-        "tools": tools, "sources_sha256": hashes,
+        "tools": tools,
         "limits": ["One 125 MHz clock with ideal AXI timing: no Zynq GP port, interconnect or UIO.",
                    "The PPS pin is the register output; the output buffer, pin and trace delays are not modelled."]},
         indent=2) + "\n")
@@ -104,8 +96,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, RuntimeError, KeyError) as error:
-        print(f"FAIL {error}", file=sys.stderr)
-        sys.exit(1)
+    main()

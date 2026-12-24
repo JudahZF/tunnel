@@ -101,7 +101,7 @@ latency-removal path.
 
 ## Verification commands
 
-From the repository root with the parent-provided Nix tools:
+From the repository root:
 
 ```sh
 nix develop --command bash fpga/board/tests/run.sh all
@@ -137,7 +137,7 @@ hardware. Polls have per-operation monotonic timeouts (default 1000 ms, max 6000
 Software timeouts cannot recover a CPU MMIO transaction stalled by a broken AXI
 interconnect; the PS fabric must provide its normal bus fault/timeout handling.
 
-Board operator commands, **not executed by this implementation agent**:
+Board operator commands (not yet run on a board):
 
 ```sh
 /tmp/tunnel-uio-test /dev/uioX --uio-name YOUR_UIO_NAME --map-name YOUR_MAP0_NAME --probe-only
@@ -164,17 +164,16 @@ program hardware.
 vivado -mode batch -source fpga/board/tcl/package_ip.tcl -tclargs "$FPGA_PART" "$IP_OUTPUT"
 vivado -mode batch -source fpga/board/tcl/validate_bd.tcl \
   -tclargs "$FPGA_PART" "$IP_OUTPUT/ip" 25000000 "$BD_OUTPUT"
-vivado -mode batch -source fpga/board/tcl/synth_ooc.tcl -tclargs "$FPGA_PART" "$SYNTH_OUTPUT"
+vivado -mode batch -source fpga/tools/implement_ooc.tcl -tclargs "$FPGA_PART" 40 "$ROUTE_OUTPUT"
 ```
 
 Packaging produces an AXI4-Lite slave with a 4096-byte register aperture and
 associated clock/reset, plus `component.xml`. Block-design validation connects
 an external AXI interface and clock/reset, checks the register aperture, and
 elaborates the real core with no black boxes. Its local address zero is a test
-aperture, not a PS physical address. Synthesis produces an unconstrained
-out-of-context checkpoint, functional netlist and utilization/DRC/timing reports.
-It emits no bitstream. An unconstrained timing report is **not timing closure**.
-Both write `IMPLEMENTATION_GATES.txt` naming the remaining work. Vivado execution
+aperture, not a PS physical address. `implement_ooc.tcl` routes the same top out
+of context with a clock and virtual I/O budgets and fails on negative slack. It
+emits no bitstream, and its result is not board timing closure. Vivado execution
 must be checked in the actual licensed board toolchain; Tcl presence alone is
 not IP validation.
 
@@ -262,5 +261,6 @@ live outputs; `timestamp_flush` goes to both MACs' `ptp_flush`; the
 
 Status: the clock bridge is RTL in `../clock/ps` with a co-simulation; the
 media control block is a register contract with a Rust driver and a
-model (`crates/tunnel-host/src/pl/model.rs`), not RTL in this repository.
+model (`crates/tunnel-host/src/pl/model.rs`). Its RTL is in the Qubit 2 shell
+(`qubit/shell/qubit2/rtl/qubit2_media_ctrl.sv`), not in this repository.
 Nothing here has run on a board.

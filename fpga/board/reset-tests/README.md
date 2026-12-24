@@ -25,6 +25,6 @@ python3 fpga/board/reset-tests/guard_refusals.py --out NEW_COPY_FIXTURE
 ```
 
 The guard test uses copied source fixtures. It rejects edits to both Tcl files,
-the loaded helper, FSBL Tcl, board/preset/pins/json/XDC, reset test inputs, hardware
+the builder, FSBL Tcl, board/preset/pins/json/XDC, reset test inputs, hardware
 source/artifact manifests, bit/XSA/FSBL/HWH, and additions to the packaged IP tree.
 It never modifies frozen repository RTL or accesses physical hardware.

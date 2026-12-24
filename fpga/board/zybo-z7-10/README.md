@@ -5,11 +5,15 @@ Zybo Z7-10, `xc7z010clg400-1`, using the vendored Digilent preset 1.2.
 The physical PCB and PHY revisions have not been inspected. No physical test
 has run. `board.json`, `SOURCES`, and `LICENSE` record the board inputs.
 
-The corrected hardware is `target/zybo-test/hardware-20261008-v3`; the matching
-regular-file image build uses `target/zybo-test/image-20261008-v5`. Hardware-v2
-and image-v4 are withdrawn from ready status: their unused auxiliary reset was
-active low and tied low, which kept the fabric in reset. Preserve those folders
-as failed/gated historical evidence and read-only Linux/rootfs caches only.
+The image to load is `target/zybo-test/image-20261008-v5`, built from
+`target/zybo-test/hardware-20261008-v3` on 8 October 2026:
+
+- `sdcard.img`: SHA-256 `b42c559fcf55476b91ed348a76f29b5240feec66be7080c33ac2bb04fd38d1d2`
+- `boot/BOOT.bin`: SHA-256 `14214ce8835faa10a0db119b1738328ce80e0630d799b612f0eaf42e2a49301b`
+
+Do not load image-v4: its unused auxiliary reset was active low and tied low,
+which holds the fabric in reset (`../reset-tests/README.md`). It may serve as a
+read-only Linux/rootfs cache only.
 
 The fixed PL image is TME1 ABI 1.0, capabilities 31: two channels, three samples
 per packet, latency 16, 96 kHz, 16 ring slots. PS FCLK0 is nominal 25 MHz. GP0
@@ -37,34 +41,28 @@ are unchanged. FSBL uses vendor make and bare-metal GCC. Docker container names
 are unique. Cache mounts and the vendor mount are read-only. Copied build trees
 use independent files or reflinks; no hard links enter sibling build trees.
 
-The reset correction reuses Tunnel's completed Linux-v3 output read-only and
-the fresh static programs from component qualification-v2. It generates a new
-bitstream, XSA, XSA-matched FSBL, and BOOT.bin. Run from the repository root and
-use new suffixes for later builds. No Observer build or hardware is accessed.
+Run from the repository root:
 
 ```sh
 python3 fpga/tools/build_zybo.py --stage hardware \
-  --ip target/zybo-test/hardware-20261008-v2/ip \
-  --out target/zybo-test/hardware-20261008-v3
+  --ip IP_PACKAGE_DIR \
+  --out target/zybo-test/hardware-NEW
 
 python3 fpga/tools/build_zybo.py --stage image \
-  --out target/zybo-test/image-20261008-v5 \
-  --hardware target/zybo-test/hardware-20261008-v3 \
-  --linux target/zybo-test/linux-20261008-v3 \
-  --tunnel-bin target/fpga-qualification-20261008-v2/tunnel-arm \
-  --uio-bin target/fpga-qualification-20261008-v2/tunnel-uio-test-arm \
-  --binary-evidence target/fpga-qualification-20261008-v2/evidence.json \
+  --out target/zybo-test/image-NEW \
+  --hardware target/zybo-test/hardware-NEW \
+  --linux target/zybo-test/linux-DIR \
+  --tunnel-bin QUALIFICATION_DIR/tunnel-arm \
+  --uio-bin QUALIFICATION_DIR/tunnel-uio-test-arm \
+  --binary-evidence QUALIFICATION_DIR/evidence.json \
   --docker-image sha256:d7fa83065c848ed377394250b406f4bb2574382c8c8933e72c8b6ebb6cc09de8 \
-  --container-name tunnel-zybo-image-reset-20261008-v5
+  --container-name tunnel-zybo-image-NEW
 ```
 
-The historical Linux build's first attempt used the cache at
-`../observer/build/linux/build/linux-6.12.112` and two jobs. Only that build's own
-container was stopped to increase compile parallelism. Its copied partial cache
-is an input to attempt 2. Attempt 3 reuses that completed kernel cache and
-disables the unused U-Boot EFI capsule host tool. All attempt folders remain
-available. The original U-Boot source cache was
-`../observer/build/linux/build/uboot-2025.10`.
+`IP_PACKAGE_DIR` is the `ip` directory that `fpga/board/tcl/package_ip.tcl`
+writes. `QUALIFICATION_DIR` is the output of `fpga/tools/test_target.py`. The
+`linux` stage takes copies of a completed kernel and U-Boot build tree
+(`--kernel-cache`, `--uboot-cache`) and a `--base-rootfs`.
 `--vendor` explicitly selects the vendor root; containers mount it at
 `/opt/Xilinx/2025.2` for the SDK wrappers.
 
@@ -80,26 +78,15 @@ tree checks, partition checks, and physical test status. Keep the folder intact.
 Freeze the core during hardware builds. Changed core RTL requires repackaging,
 a new hardware build, and a regenerated SD image.
 
-Hardware-v3 uses 6,909 LUTs, 4,700 flip-flops, 0.5 BRAM tiles, and no DSPs.
-At 25 MHz its routed setup/hold slack is +12.777/+0.019 ns. DRC and every
-`check_timing` category are zero. The reset block explicitly uses
-`C_EXT_RESET_HIGH=0` for PS `FCLK_RESET0_N` and `C_AUX_RESET_HIGH=1` for the
-unused auxiliary input tied to zero. Debug reset is tied zero and lock is tied
-one. All four AXI/slave reset sinks share `peripheral_aresetn`.
-
-The build compares actual HWH, XCI, and generated reset HDL configuration and
-simulates the installed AMD reset model before declaring hardware success.
-Boot/lock return releases in 63 cycles; PS/debug reset releases in 71 cycles,
-within a 128-cycle bound. PS and lock assertions hold all outputs in reset.
-The old active-low auxiliary/zero-tie mutant remains stuck and is detected.
-The packaged `hardware/reset-proof/evidence.json` and logs retain the proof.
+The build checks the reset configuration in the HWH, XCI and generated HDL and
+simulates the installed AMD reset model before it declares hardware success. The
+packaged `hardware/reset-proof/evidence.json` and logs retain the proof.
 
 Hardware guards freeze the builder, Tcl/FSBL, board JSON/XML/preset/pins/XDC,
 reset test, repository RTL, packaged IP, and vendor reset sources before vendor
 invocation and check them afterward. Image guards check that hardware manifest,
 its source-hash file, reset proof, bit/XSA/FSBL/HWH and IP tree, plus image source,
-payload/evidence and consumed Linux inputs before and after assembly. Copy-only
-guard regression evidence is `target/zybo-test/reset-guards-20261008-v1/evidence.json`.
+payload/evidence and consumed Linux inputs before and after assembly.
 
 ## Operator procedure
 
