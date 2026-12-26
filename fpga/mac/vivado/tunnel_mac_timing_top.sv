@@ -1,5 +1,5 @@
-// Qubit 2 timing harness only, not a product image. Two RGMII MACs on the
-// board plan's PL pins (data A bank 35, data B bank 34, LVCMOS18) and the
+// Timing harness only, not a product image. Two RGMII MACs on the Qubit 1
+// CLG400 plan's PL pins (data A bank 35, data B bank 34, LVCMOS18) and the
 // 25 MHz reference on its MRCC pin. One MMCM: x40 (VCO 1000 MHz), /8 for the
 // 125 MHz system clock, /8 at 90 degrees for TXC when the PHY TX delay is off
 // (with the PHY TX delay on, TXC uses the system clock), /5 for the 200 MHz

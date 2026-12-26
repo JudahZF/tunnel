@@ -574,7 +574,7 @@ pub struct ClockMachine {
     /// Host class: the end of the lock on the Sync estimate alone after a
     /// change of the parent port ([AB-19], [TIME-54]). The first change
     /// after the offset last qualified sets it; later changes do not move
-    /// it (R5-2).
+    /// it.
     port_grace: Option<Instant>,
     /// The start of the current second of foreign Announce reports, and the
     /// reports in it.
@@ -1372,7 +1372,7 @@ impl ClockMachine {
                     // Row 10. The servo follows the rate on either
                     // estimate, so that a first delay floor can settle. A
                     // good Sync counts only on both directions, and the
-                    // lock needs a current floor (R5-1).
+                    // lock needs a current floor.
                     let within = full && offset.abs() <= bound;
                     self.servo.note(within);
                     self.good_count = if within && both {

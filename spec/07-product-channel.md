@@ -1,7 +1,5 @@
 # 07 Product channel
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026.
-
 This document defines the product channel. It carries reliable, ordered messages from one endpoint to another. Products such as Lambda, Entangle, Coherence and Observer use it, so they do not build their own messaging. Tunnel carries the bytes. The product owns what they mean.
 
 Show control, for example Photon cue triggers, also uses the product channel. It is not a media essence: a DMX flow carries DMX slot data only. A product can send product messages between endpoints of any essence. Photon gets a namespace (section 10.1) when it defines its first message.
@@ -389,20 +387,7 @@ The timer runs in both `Resolving` and `Open` while messages are in flight. So a
 
 **[PROD-38]** When ack pending is set, the receiver MUST send one ack before it waits for more input, and clear ack pending. It MAY send one ack for all data datagrams that it processed in one batch. The ack carries the current `next` and one partial entry for each occupied slot.
 
-### 8.5 State table
-
-**[PROD-39]** The receiver MUST implement this state table for each lane key.
-
-| State | Event | Action | Next state |
-| --- | --- | --- | --- |
-| None | Data datagram | Step 1 of [PROD-33] makes state, then steps 2 to 9. | `Active` |
-| None | Cannot make state | Send `no-resources`. | None |
-| `Active` | Data datagram, same session | Steps 2 to 9. | `Active` |
-| `Active` | Data datagram of an ended session | Drop it (step 1). | `Active` |
-| `Active` | Data datagram, other session | Step 1 replaces the state, then steps 2 to 9. | `Active` |
-| `Active` | Product takes a ready message | As [PROD-36]. | `Active` |
-| `Active` | No data datagram for 60 s | Delete the state. | None |
-| `Active` | Destination endpoint becomes inactive | Delete the state. | None |
+**[PROD-39]** removed.
 
 ## 9. Endpoint resolution
 
@@ -417,7 +402,7 @@ The sender finds the destination of a lane through the master registry. It keeps
 | address | `socket-addr`: the path A product channel address of that device (ResolveReply key 2) |
 | last use | instant |
 
-**[PROD-40]** To resolve an endpoint, a device MUST send ResolveEndpoint to the master and map the answer as this table shows (04-control-protocol.md, message catalogue). A device MUST have at most one lookup in progress for each endpoint. All lanes that wait for the same endpoint use its result.
+**[PROD-40]** To resolve an endpoint, a device MUST send ResolveEndpoint to the master and map the answer as this table shows (04-control-protocol.md section 7). A device MUST have at most one lookup in progress for each endpoint. All lanes that wait for the same endpoint use its result.
 
 | Answer | Lookup result |
 | --- | --- |

@@ -87,9 +87,10 @@ pub struct MacPort<M, P> {
 }
 
 fn identity(registers: &mut impl Registers, block: &'static str, id: u32) -> Result<(), MacError> {
-    let found = registers.read(0x000);
-    let abi = registers.read(0x004);
-    if found == id && abi == 0x0001_0000 {
+    // Both blocks have the same identity registers.
+    let found = registers.read(mac::ID);
+    let abi = registers.read(mac::ABI);
+    if found == id && abi == mac::ABI_VALUE {
         Ok(())
     } else {
         Err(MacError::Identity {
@@ -240,11 +241,6 @@ impl<M: Registers, P: Registers> MacPort<M, P> {
             tx_lost: self.mac.read(mac::TX_LOST),
             tx_flushed: self.mac.read(mac::TX_FLUSHED),
         }
-    }
-
-    /// The settings.
-    pub fn settings(&self) -> MacSettings {
-        self.settings
     }
 
     fn head(&mut self, head: u32, pop: u32) -> TimestampRecord {

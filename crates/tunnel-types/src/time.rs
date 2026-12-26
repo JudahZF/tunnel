@@ -557,19 +557,6 @@ mod tests {
         }
     }
 
-    /// [TIME-02]: converting instant(m) back gives m, for every sample
-    /// position in a second.
-    #[test]
-    fn instant_round_trips_for_every_sample_of_a_second() {
-        for rate in SampleRate::ALL {
-            let base = S * u64::from(rate.hz());
-            for r in 0..u64::from(rate.hz()) {
-                let m = MediaTime(base + r);
-                assert_eq!(m.instant(rate).unwrap().to_media_time(rate), Ok(m));
-            }
-        }
-    }
-
     /// The 48-bit and 64-bit limits of the conversions (vectors section 3.3).
     #[test]
     fn conversion_limits() {

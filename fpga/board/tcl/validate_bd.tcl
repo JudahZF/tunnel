@@ -54,13 +54,6 @@ if {[llength [get_cells -quiet -hier -filter {REF_NAME == tunnel_media_engine}]]
 }
 set evidence [open [file join $output validation.txt] w]
 puts $evidence "PASS packaged IP BD validation and real-core RTL elaboration"
-puts $evidence "PART=$part"
-puts $evidence "COMPONENT=[file join $ip_root component.xml]"
-puts $evidence "TEST_CLOCK_HZ=$clock_hz"
-puts $evidence "One external AXI4-Lite target, 32-bit data, 12-bit address, local 4096-byte aperture."
-puts $evidence "External clk and active-low aresetn; one real engine; no black boxes."
-puts $evidence "UNMET: actual board/PS/address/XDC/clock/reset/UIO integration and physical test."
-puts $evidence "UNMET: routed timing qualification, bitstream, Ethernet MAC/PHY, PTP and DMA."
 close $evidence
 puts "PASS packaged-IP BD: [file join $output validation.txt]"
 close_project

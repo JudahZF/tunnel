@@ -9,7 +9,6 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
-tunnel-core.workspace = true
 tunnel-types.workspace = true
 tunnel-control.workspace = true
 tunnel-routing.workspace = true
@@ -21,7 +20,7 @@ mdns-sd.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-hex.workspace = true
+tunnel-core.workspace = true
 
 [lints]
 workspace = true

@@ -151,31 +151,22 @@ const RETRY: Duration = Duration::from_millis(1);
 /// # Packet backend
 ///
 /// With [`Self::new_with_packet_rx`], a [`PacketRx`] can own the RX flows
-/// of a table ([`MediaHandle::commit_with`]). Its media sockets capture
-/// the PTP mapping with each receive timestamp ([`Net::bind_with_mapping`]),
-/// and every datagram is converted with its own captured mapping, never
-/// with the cycle's; one of another timeline than the receiver's samples
-/// is dropped and counted as stale. The CPU receiver judges every other
-/// datagram and moves its time on in every cycle, so its counters and lost
-/// decisions do not depend on the owner. A datagram that it accepts for a
-/// flow that the backend owns, by flow ID and timestamp, then goes to the
-/// backend with the held map that judged it. While the backend owns the
-/// current table, the cycle skips the CPU presentation, the audio buffers
-/// and the app, and TX flows send silence, or nothing when the backend
-/// sends them itself ([`PacketRx::sends_tx`]); with a backend that keeps its
-/// flows ([`PacketRx::keeps_ownership`]) the receiver also stores no
-/// samples then, unless a committed next table is the CPU's. Every cycle
-/// still runs, receives, sends, takes commands and reports.
+/// of a table ([`super::packet`] has the ownership rules). Its media
+/// sockets capture the PTP mapping with each receive timestamp
+/// ([`Net::bind_with_mapping`]), and every datagram is converted with its
+/// own captured mapping, never with the cycle's; one of another timeline
+/// than the receiver's samples is dropped and counted as stale. While the
+/// backend owns the current table, the cycle skips the CPU presentation,
+/// the audio buffers and the app, and TX flows send silence, or nothing
+/// when the backend sends them itself ([`PacketRx::sends_tx`]). Every
+/// cycle still runs, receives, sends, takes commands and reports.
 ///
 /// # Batched readers
 ///
-/// With a [`Cadence::batch`], the media readers drain their sockets in
-/// batches and wake the driver after each drain. A cycle runs only when
-/// every datagram stamped by its start is drained ([`Net::drained_until`]):
-/// so a datagram never comes after the cycle that it was due in, and each
-/// cycle takes the same datagrams as with one read per datagram. Cycles
-/// then run up to a drain period plus the guard late, and the reported
-/// lateness shows it.
+/// With a [`Cadence::batch`], a cycle runs only when every datagram
+/// stamped by its start is drained ([`Net::drained_until`]): so a datagram
+/// never comes after the cycle that it was due in, and each cycle takes
+/// the same datagrams as with one read per datagram.
 pub struct MediaDriver {
     clock: PtpClock,
     audio: Audio,
@@ -288,10 +279,6 @@ impl MediaDriver {
     /// As [`Self::new`], with a packet backend: tables committed with
     /// [`RxBackend::Packet`] give their RX datagrams to `packet`. `app` runs
     /// while the CPU owns the current table.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::new`].
     pub fn new_with_packet_rx(
         net: &mut dyn Net,
         waker: Waker,
@@ -693,13 +680,8 @@ impl Media {
     /// While time is not valid they are dropped ([TIME-37]).
     ///
     /// With a packet backend, each datagram's arrival comes from the
-    /// mapping that its reader captured with the timestamp, and a datagram
-    /// whose mapping belongs to another timeline than the receiver's
-    /// samples is dropped as stale. The receiver judges every other
-    /// datagram; the backend gets those that the receiver accepts for the
-    /// flows that it owns, with the held map that judged them. The
-    /// receiver stores no samples while only a backend that keeps its
-    /// flows can present them.
+    /// mapping that its reader captured with the timestamp, and the backend
+    /// gets the accepted datagrams of its flows ([`super::packet`]).
     fn receive(
         &mut self,
         net: &mut dyn Net,
@@ -846,11 +828,8 @@ impl Media {
             _ => RxBackend::Cpu,
         };
         if owner != self.owner {
-            // The backend has none of the samples from before it took
-            // over. The receiver keeps judging, so its slot records and
-            // lost decisions stay current for a switch back, and so do its
-            // samples unless the backend keeps its flows.
-            // TX flows send silence while the app does not run.
+            // [`super::packet`] says which samples each owner has after a
+            // switch. TX flows send silence while the app does not run.
             io.packet_stats.switches += 1;
             if owner == RxBackend::Packet {
                 buffers.clear();
@@ -1085,82 +1064,30 @@ mod tests {
         );
     }
 
-    /// Every mapping field, cycle time and rate participates in the cache key.
+    /// A changed mapping, cycle time or rate gives a new deadline, never a
+    /// stale one after a change of the PTP clock.
     #[test]
-    fn deadline_cache_reuses_only_the_full_exact_key() {
-        const RATE: SampleRate = SampleRate::Hz48000;
-        let original = ClockMapping {
-            mono: Instant::from_nanos(500),
+    fn deadline_cache_follows_the_mapping_time_and_rate() {
+        let mapping = ClockMapping {
             ptp_nanos: 1_000_000_000,
-            rate_ppt: -500_000_000,
             valid: true,
-            steps: 7,
+            ..ClockMapping::default()
         };
-        let c = MediaTime(48_000);
-        let variants = [
-            ClockMapping {
-                mono: Instant::from_nanos(501),
-                ..original
-            },
-            ClockMapping {
-                ptp_nanos: 1_000_000_001,
-                ..original
-            },
-            ClockMapping {
-                rate_ppt: 500_000_000,
-                ..original
-            },
-            ClockMapping {
-                valid: false,
-                ..original
-            },
-            ClockMapping {
-                steps: 8,
-                ..original
-            },
-        ];
-        for changed in variants {
-            let mut cache = CycleDeadlineCache::default();
-            for _ in 0..2 {
-                assert_eq!(cache.get(&original, c, RATE), original.mono_at(c, RATE));
-            }
-            assert_eq!(cache.computations, 1);
-            for _ in 0..2 {
-                assert_eq!(cache.get(&changed, c, RATE), changed.mono_at(c, RATE));
-            }
-            assert_eq!(cache.computations, 2);
-        }
-        let mut cache = CycleDeadlineCache::default();
-        cache.get(&original, c, RATE);
-        let later = MediaTime(c.0 + 1);
-        assert_eq!(
-            cache.get(&original, later, RATE),
-            original.mono_at(later, RATE)
-        );
-        assert_eq!(cache.computations, 2);
-        assert_eq!(
-            cache.get(&original, later, SampleRate::Hz96000),
-            original.mono_at(later, SampleRate::Hz96000)
-        );
-        assert_eq!(cache.computations, 3);
-    }
-
-    /// None is a cached answer and must still invalidate when the key changes.
-    #[test]
-    fn deadline_cache_preserves_cached_none() {
-        let mapping = ClockMapping::default();
-        let c = MediaTime(u64::MAX);
-        let mut cache = CycleDeadlineCache::default();
-        for _ in 0..2 {
-            assert_eq!(cache.get(&mapping, c, SampleRate::Hz48000), None);
-        }
-        assert_eq!(cache.computations, 1);
-        let changed = ClockMapping {
-            valid: true,
+        let faster = ClockMapping {
+            rate_ppt: 500_000_000,
             ..mapping
         };
-        assert_eq!(cache.get(&changed, c, SampleRate::Hz48000), None);
-        assert_eq!(cache.computations, 2);
+        let (c, later) = (MediaTime(96_000), MediaTime(96_001));
+        let mut cache = CycleDeadlineCache::default();
+        for (mapping, c, rate) in [
+            (mapping, c, SampleRate::Hz48000),
+            (faster, c, SampleRate::Hz48000),
+            (faster, later, SampleRate::Hz48000),
+            (faster, later, SampleRate::Hz96000),
+        ] {
+            assert_eq!(cache.get(&mapping, c, rate), mapping.mono_at(c, rate));
+        }
+        assert_eq!(cache.computations, 4);
     }
 
     /// A stable poll reuses the due start and computes only the next deadline.

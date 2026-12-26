@@ -1,23 +1,31 @@
 # Zybo Z7-10 clock and network logic bench
 
-This image contains one unchanged media ABI 1.0 IP, a live 25 MHz clock actuator, and a full Ethernet TX → RX logic loopback. All three AXI slaves use PS FCLK0 and the same `proc_sys_reset`. External stimulus comes from an explicit PS/UIO command. No test starts at boot.
+This image contains one media ABI 1.0 IP, a live 25 MHz clock actuator, and a full Ethernet TX → RX logic loopback. All three AXI slaves use PS FCLK0 and the same `proc_sys_reset`. External stimulus comes from an explicit PS/UIO command. No test starts at boot.
 
 The loopback connects the transmitter's full Ethernet frame to the receiver's byte parser. The receiver checks IPv4 and nonzero UDP checksums before it exposes payload bytes. FCS is an explicit synthetic bench verdict. Ethernet FCS bytes, preamble, link timing, the physical MAC/PHY, and PTP accuracy are outside this test. The onboard PHY belongs to PS GEM0 MIO16–27. There are no invented PL Ethernet pins. The media IP remains a separate injected-timeline bench; this image does not connect a complete endpoint, DMA, mixer, or physical audio path.
 
 ## Before a physical test
 
-Observer currently owns the hardware. This package was built and inspected without opening, programming, resetting, or contacting a board. Arrange the hardware handoff through the parent agent. `physical_hardware_tested=false` remains the artifact status until an independent physical test records its result.
+No board has run this image. `physical_hardware_tested=false` remains the artifact status until a physical test records its result. Observer also uses the Zybo: agree the handoff before you connect.
 
-Use the final package named in `VERIFICATION.json`: corrected hardware-v3 and combined image-v2. Preserve the older combined image-v1 and manual image-v4 as withdrawn/gated evidence; their auxiliary reset wiring held the fabric in reset. The corrected combined image uses manual image-v5 only as a read-only Linux/rootfs cache. Verify the new package's regular files:
+Load the combined image of 8 October 2026 (`target/zybo-test-shell/image-20261008-v2`, built from hardware-v3). It was built from the 8 October RTL; build a new image to test the current clock RTL.
+
+| File | SHA-256 |
+|---|---|
+| `sdcard.img` | `35ef6a3e8fd4451e064637eda97e9844d4ddb08a4164f07c23beaa47ded3c09f` |
+| `boot/BOOT.bin` | `eca3c79888a9f422e84dd76f76dcebc13aef6964443def5239919c01e7ff62c8` |
+| `hardware/tunnel_zybo_z7_10.bit` | `b0d5db5e7cc1d0d9a8c8819b23662809e7343d7345fa1218af72cda3d66d8882` |
+
+This build (evidence in commit `6ca3115`) passed the bench simulation with 250,197 C++ checks and 27,311 client comparisons, and routed at 25 MHz with +11.505 ns setup and +0.024 ns hold slack and no DRC violation. Do not load image-v1: its auxiliary reset wiring holds the fabric in reset. Verify the package's files:
 
 ```sh
 cd /path/to/new/image
 sha256sum -c SHA256SUMS
 ```
 
-`BOOT.bin` contains the newly generated FSBL, the new PL bitstream, and the cached board-specific U-Boot ELF in that order. Its partition headers, FSBL load segments, bitstream payload, and U-Boot load segments were reopened and checked. `sdcard.img` and `sdcard.img.gz` are regular files. This build did not write an SD device. Use an independently authorized loading procedure after the hardware handoff. Do not combine an old FSBL or DTB with this bitstream.
+`BOOT.bin` contains the newly generated FSBL, the new PL bitstream, and the cached board-specific U-Boot ELF in that order. Its partition headers, FSBL load segments, bitstream payload, and U-Boot load segments were reopened and checked. `sdcard.img` and `sdcard.img.gz` are regular files. Do not combine an old FSBL or DTB with this bitstream.
 
-The actual routed HWH/XCI/generated HDL configure external PS reset active low and unused auxiliary reset active high. Auxiliary/debug ties are zero and lock is one. All AXI/slaves use the same peripheral reset. `hardware/reset-proof/evidence.json` and `simulate.log` record the installed AMD reset-model proof: PS/lock assertion and stable synchronized release in 63–71 cycles, plus detection of the old stuck-reset configuration. This offline proof gates artifact readiness; it does not establish physical boot or UIO behavior.
+The build proves the reset wiring against the installed AMD reset model (`hardware/reset-proof/evidence.json`, `simulate.log`; see `fpga/board/reset-tests/README.md`). This offline proof does not establish physical boot or UIO behavior.
 
 ## Run from the board's physical UART console
 

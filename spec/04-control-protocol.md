@@ -1,6 +1,6 @@
 # 04 Control protocol
 
-This document defines control datagrams: the layout, the envelope, authentication, request and response rules, retries, the duplicate response cache, chunked transfer, error codes and the message catalogue. [05-authority-and-routing.md](05-authority-and-routing.md) and [06-discovery-and-adoption.md](06-discovery-and-adoption.md) define what the messages do. The schema is [cddl/control.cddl](cddl/control.cddl). Terms are as defined in [README.md](README.md).
+This document defines control datagrams: the layout, the envelope, authentication, request and response rules, retries, the duplicate response cache, chunked transfer, error codes and the message type registry. [05-authority-and-routing.md](05-authority-and-routing.md) and [06-discovery-and-adoption.md](06-discovery-and-adoption.md) define what the messages do. The schema is [cddl/control.cddl](cddl/control.cddl). Terms are as defined in [README.md](README.md).
 
 ## 1. Transport
 
@@ -173,6 +173,8 @@ Because Error `UNSUPPORTED_VERSION` has no tag, a forged one can end a pending r
 
 **[CTL-30]** A device MUST accept a "master request" (column Auth = R) only if it is master. Otherwise it MUST reply `NOT_MASTER`. It SHOULD put the current grandmaster's control address in key 3 when it knows it.
 
+**[CTL-49]** ProtectSwitch is a master command (CTL-29), but it is not part of a transaction. A device MUST process it in every state of [05](05-authority-and-routing.md) ROUTE-51, also in COMMIT_WAIT. It MUST NOT reply `BUSY` to it because a transaction is in progress.
+
 ## 6. Duplicate response cache
 
 Retries make requests repeat. The cache makes the repeats harmless.
@@ -195,6 +197,8 @@ Retries make requests repeat. The cache makes the repeats harmless.
 ## 7. Message type registry
 
 Auth column: **P** pre-adoption (null system, no tag), **T** tagged, **M** master command (tagged, CTL-29), **R** master request (tagged, CTL-30). Deadline is the class from section 5.2.
+
+The body of a message is the rule in [cddl/control.cddl](cddl/control.cddl) with the message name in lower case and hyphens, for example `route-request` for RouteRequest.
 
 | Type | Name | Kind | From → to | Auth | Responses | Deadline | Cache | Body defined in |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -305,81 +309,3 @@ Some values are larger than one datagram: a device table, the endpoint list, que
 **[CTL-46]** A device MUST accept a Stage chunk only if its offset equals the next expected offset for that transaction, and `offset + data length ≤ total`. Otherwise it MUST reply `BAD_CHUNK`. So a chunk with an offset other than 0 for a transaction that the device is not receiving gets `BAD_CHUNK`. A chunk with offset 0 starts a transaction (see 05, "Device states").
 
 **[CTL-47]** If the total length is larger than the device can hold, the device MUST reply `TOO_LARGE` to the first chunk. A device MUST be able to hold a stage-changes value that replaces its full table at its declared limits.
-
-## 10. Message catalogue
-
-Each entry gives the body rule in [cddl/control.cddl](cddl/control.cddl) and the document with the full rules.
-
-### 10.1 Generic
-
-| Message | Body | Rules |
-| --- | --- | --- |
-| Ack | `ack` | Success with no data. |
-| Error | `error` | Section 8. |
-| Chunk | `chunk` | Section 9.1. |
-
-### 10.2 Discovery, adoption and registration ([06](06-discovery-and-adoption.md))
-
-| Message | Body | Purpose |
-| --- | --- | --- |
-| Identify | `identify` | Ask a device for its info, capabilities and adoption state. |
-| IdentifyReply | `identify-reply` | Device info, capabilities, adoption state, system ID if adopted. |
-| CreateSystem | `create-system` | Make an unadopted master-capable device create a system and become master. Same host only. |
-| CreateSystemReply | `create-system-reply` | The new system ID. |
-| AdoptRequest | `adopt-request` | A client asks the master to adopt a device at an address. |
-| AdoptOffer | `adopt-offer` | Master's ephemeral X25519 public key and the system ID. |
-| AdoptAccept | `adopt-accept` | Device's ephemeral X25519 public key. |
-| AdoptKey | `adopt-key` | AEAD-encrypted `adopt-secret`: system key, rate, priority2, PTP domain. |
-| AdoptDone | `adopt-done` | Proof: tagged with the new system key. |
-| ReleaseRequest | `release-request` | A client asks the master to release a device. |
-| Release | `release` | Master tells a device to wipe its system key. |
-| Register | `register` | Device info, capabilities, addresses, config version, endpoint count, table version. |
-| ReadEndpoints | `read-endpoints` | Chunked read of `[* endpoint-decl]`. |
-
-### 10.3 Authority and routing ([05](05-authority-and-routing.md))
-
-| Message | Body | Purpose |
-| --- | --- | --- |
-| Status | `status` | Liveness and telemetry, every 1 s. |
-| StatusAck | `status-ack` | Tells the device whether the master has it registered. |
-| Stage | `stage` | One chunk of an encoded `stage-changes`. |
-| StageAck | `stage-ack` | Next expected offset. Equals the total when the device has validated and staged the transaction. |
-| Commit | `commit` | Apply the staged transaction at media time T. T is a multiple of 24 (TIME-04). A Commit with another T breaks the schema (`MALFORMED`, CTL-20 step 10). |
-| CommitAck | `commit-ack` | The swap is done. Says if the Commit was late. |
-| Cancel | `cancel` | Discard a staged transaction. |
-| ReadTable | `read-table` | Chunked read of the `device-table`. |
-| RouteRequest | `route-request` | Add or remove route ranges, as one transaction. |
-| TxnReply | `txn-reply` | Transaction ID and commit time, or 0 and 0 when nothing changed. The largest hardware-class latency budget when it is above the system latency ([08-network.md](08-network.md) NET-21). |
-| SetActive | `set-active` | Make a device the active host of an endpoint. |
-| SetRoles | `set-roles` | Hand over the master role, name the backup, set priority2. |
-| SetSystemConfig | `set-system-config` | Replace the system configuration. |
-| SetRoutePolicy | `set-route-policy` | Replace the route policy, or remove it (05 section 8.6). |
-| Query | `query` | Chunked read of system, devices, endpoints, routes, flows, telemetry, preflight results or the route policy. |
-| ResolveEndpoint | `resolve-endpoint` | Find the active host and product channel address of an endpoint. Used by [07-product-channel.md](07-product-channel.md). |
-| ResolveReply | `resolve-reply` | Active host device ID and product channel addresses. |
-| RunPreflight | `run-preflight` | Start a network preflight run ([08-network.md](08-network.md) section 10). |
-
-### 10.4 Protected flows ([03](03-redundancy.md) section 9, [05](05-authority-and-routing.md) section 8.8)
-
-| Message | Body | Purpose |
-| --- | --- | --- |
-| ProtectReport | `protect-report` | A receiver tells the master that it cut a protected group to the backup by itself. |
-| ProtectSwitch | `protect-switch` | The master tells a receiver or a sender of a protected group which side to play. Not a transaction. |
-| ProtectSelect | `protect-select` | An operator command: return a group to the main, or switch it to the backup. |
-| SetProtection | `set-protection` | Replace the protected groups, as one transaction. |
-
-**[CTL-49]** ProtectSwitch is a master command (CTL-29), but it is not part of a transaction. A device MUST process it in every state of [05](05-authority-and-routing.md) ROUTE-51, also in COMMIT_WAIT. It MUST NOT reply `BUSY` to it because a transaction is in progress.
-
-## 11. Constants
-
-| Name | Value |
-| --- | --- |
-| Maximum control datagram | 1400 bytes of UDP payload, tag included |
-| Tag | HMAC-SHA256 truncated to 16 bytes |
-| Maximum chunk data | 1024 bytes |
-| Retry times, short and long | 50, 100, 200, 400 ms after the first transmission |
-| Long class retry interval after 400 ms | 400 ms |
-| Deadline: short, long, none | 800 ms, 5000 ms, 1000 ms |
-| Duplicate cache hold time | 10 s after the response |
-| Duplicate cache size | 32 entries (device), 256 entries (master), minimum |
-| Pre-adoption response rate limit | 20 per second per device |

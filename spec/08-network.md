@@ -1,6 +1,6 @@
 # 08 Network
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
+Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
 
 This document defines what Tunnel needs from the network: the network model, the system network settings, switch and host settings, the queues for DMX and video, other traffic on an audio path, the worst-case latency budget model, the egress convergence term, hop limits per packet time, and the master's preflight checks.
 
@@ -11,15 +11,6 @@ Related documents:
 - [03-redundancy.md](03-redundancy.md): two independent paths.
 - [05-authority-and-routing.md](05-authority-and-routing.md): flow building, declared latency, link admission and telemetry.
 - [10-conformance.md](10-conformance.md): the timing measurement method.
-
-## 1. Summary
-
-- Media and PTP get strict priority: DSCP 46 first, DSCP 34 next, all other traffic below. DMX and video use DSCP 26 by default, below media.
-- No jumbo frames, no Energy-Efficient Ethernet and no PAUSE flow control on audio paths.
-- IGMP snooping with exactly one querier per VLAN. PTP multicast is never filtered.
-- The hardware-class target (under 0.25 ms) holds over a direct cable or up to 3 switches with 3-sample packets.
-- The master admits flows against 90 % of each device's declared link rate.
-- The master checks each hardware-class audio flow against the budget model and reports when the system latency does not cover it. It runs a preflight that measures the network.
 
 ## 2. Network model
 
@@ -79,9 +70,9 @@ These rules apply to every switch port and link that carries Tunnel media, video
 
 ### 4.1 DMX and video queues
 
-DMX packets carry the DMX DSCP (`system-config` key 8) and video packets carry the video DSCP (key 9). Both default to 26 (AF31). With a value other than the media DSCP, NET-07 puts them in a queue below media. Then a DMX or video frame delays an audio frame by at most one frame in transmission per egress, which the model counts (t_blk, section 6.4).
+DMX packets carry the DMX DSCP (`system-config` key 8) and video packets carry the video DSCP (key 9). Both default to 26 (AF31). With a value other than the media DSCP, NET-07 puts them in a queue below media. Section 6.4 gives the effect on audio.
 
-A system MAY set key 8 or key 9 equal to the media DSCP (key 4). DMX or video then shares the strict-priority media queue. The master accepts this, and PF-6 reports a warning (section 10). The cost is the hardware-class target: the model does not cover audio in a shared queue (section 6.4). For example, one ST 2110-21 burst of 4 video packets adds about 49 µs per egress at 1 Gb/s. With a burst at the sender and at each of 3 switches, B is about 31 samples at 96 kHz, above the 23-sample target. Keys 8 and 9 MUST NOT equal the PTP DSCP (key 3). The master rejects that ([05-authority-and-routing.md](05-authority-and-routing.md), SetSystemConfig).
+A system MAY set key 8 or key 9 equal to the media DSCP (key 4). DMX or video then shares the strict-priority media queue. The master accepts this. The cost is the hardware-class target (section 6.4). For example, with one ST 2110-21 burst of 4 video packets at the sender and at each of 3 switches, B is about 31 samples at 96 kHz, above the 23-sample target. Keys 8 and 9 MUST NOT equal the PTP DSCP (key 3). The master rejects that ([05-authority-and-routing.md](05-authority-and-routing.md), SetSystemConfig).
 
 **[NET-27]** A hardware-class device that sends audio and also DMX or video on one interface MUST send each audio packet before every DMX or video packet that waits on that interface, as NET-07 requires of a switch egress. It does not stop an Ethernet frame already in transmission. A host-class device SHOULD send the audio packets of a cycle before its DMX packets.
 
@@ -192,7 +183,7 @@ The model budgets audio flows only. T_tx and E count audio frames only. In this 
 
 At the sender, a DMX or video frame already in transmission when an audio frame is due is not modelled, as for control traffic. It adds at most t(1542). In the 3-switch worked example of section 6.2 this gives 136.61 µs, B = 14 samples, inside the default hardware-class latency.
 
-DMX flows and video flows have no budget of their own. A video flow uses the video latency (`system-config` key 10, default 33.3 ms), far above the network delay. Every DMX flow uses the host-class latency (`system-config` key 1, default 1.5 ms), whatever its class ([05-authority-and-routing.md](05-authority-and-routing.md), flow building). A sender sends the DMX packets of one tick one after another: 64 universes are 32 packets, about 284 µs at 1 Gb/s. That is well inside 1.5 ms, so the DMX packets arrive before their deadline and PF-7 holds.
+DMX flows and video flows have no budget of their own. A video flow uses the video latency (`system-config` key 10, default 33.3 ms), far above the network delay. Every DMX flow uses the host-class latency (`system-config` key 1, default 1.5 ms), whatever its class ([05-authority-and-routing.md](05-authority-and-routing.md), flow building). The DMX packets of one tick take far less (284 µs for 64 universes), so they arrive before their deadline and PF-7 holds.
 
 ## 7. Egress convergence
 

@@ -439,10 +439,6 @@ impl Receiver {
 
     /// Removes an RX half as [`Self::remove`] does, and gives the maps that
     /// it drops to `retire` instead of freeing them ([PROF-36]).
-    ///
-    /// # Errors
-    ///
-    /// The errors of [`Self::remove`].
     pub fn remove_retiring<R: FnMut(Retired)>(
         &mut self,
         id: FlowId,
@@ -978,6 +974,8 @@ mod tests {
         }
     }
 
+    /// [TIME-41]: a longer latency inserts zeros; a shorter one drops the
+    /// first `L_old − L_new` samples. Neither goes back.
     #[test]
     fn block_map_segments_follow_latency_increases_and_decreases() {
         let t = BASE + 240;
@@ -1040,6 +1038,8 @@ mod tests {
         }
     }
 
+    /// [WIRE-27]: while two maps target one sink, the map with the earlier
+    /// activation presents, on the allocating and the prepared path.
     #[test]
     fn block_sink_handoffs_keep_held_prefixes_for_both_flow_orders() {
         let t = BASE + 240;
@@ -1429,88 +1429,6 @@ mod tests {
             rx.receive(&old, &arrival(at(t + 29, 1), Path::A)),
             Disposition::UnknownFlow
         );
-    }
-
-    /// [TIME-41]: a longer latency inserts zeros (no flow sample is
-    /// presented); a shorter one drops the first `L_old − L_new` samples.
-    #[test]
-    fn latency_change_never_goes_back() {
-        let t = BASE + 240;
-        let feed = |rx: &mut Receiver, generation: u16, from: u64, to: u64| {
-            for t0 in (from..to).step_by(3) {
-                rx.receive(
-                    &datagram(1, generation, Path::A, t0, PacketTime::N3, 1),
-                    &arrival(at(t0 + 3, 0), Path::A),
-                );
-            }
-        };
-        let value = |time: u64| [(0, crate::test_pattern(0, MediaTime(time)))];
-
-        let mut longer = receiver();
-        longer
-            .commit(&rx_flow(1, 0, PacketTime::N3, 1, 16), MediaTime(0))
-            .unwrap();
-        longer
-            .commit(&rx_flow(1, 0, PacketTime::N3, 1, 24), MediaTime(t))
-            .unwrap();
-        feed(&mut longer, 0, t - 12, t + 12);
-        assert_eq!(presented(&longer, t + 15), value(t - 1));
-        assert!((t + 16..t + 24).all(|p| presented(&longer, p).is_empty()));
-        assert_eq!(presented(&longer, t + 24), value(t));
-
-        let mut shorter = receiver();
-        shorter
-            .commit(&rx_flow(1, 0, PacketTime::N3, 1, 24), MediaTime(0))
-            .unwrap();
-        shorter
-            .commit(&rx_flow(1, 0, PacketTime::N3, 1, 16), MediaTime(t))
-            .unwrap();
-        feed(&mut shorter, 0, t - 12, t + 12);
-        assert_eq!(presented(&shorter, t + 23), value(t - 1));
-        assert_eq!(presented(&shorter, t + 24), value(t + 8));
-    }
-
-    /// [WIRE-27]: a commit moves sink 0 from flow 1 (L = 24) to flow 2
-    /// (L = 16). From T + 16 to T + 23 both maps target the sink; the map
-    /// with the earlier activation (flow 1) presents, and the sink gets one
-    /// sample per presentation time. The allocating path and the prepared
-    /// path ([`PreparedRx::after`]) agree.
-    #[test]
-    fn moved_sink_presents_once() {
-        let t = BASE + 240;
-        let (old, new) = (
-            rx_flow(1, 0, PacketTime::N3, 1, 24),
-            rx_flow(2, 0, PacketTime::N3, 1, 16),
-        );
-        let mut allocating = receiver();
-        allocating.commit(&old, MediaTime(0)).unwrap();
-        allocating.remove(flow_id(1), MediaTime(t)).unwrap();
-        allocating.commit(&new, MediaTime(t)).unwrap();
-        let mut prepared =
-            Receiver::with_capacity(RATE, InternalTime::Hardware(Duration::ZERO), 1_000, 2);
-        let prepare = |flow: &FlowRx, at: u64| PreparedRx::new(flow, MediaTime(at), 1_000).unwrap();
-        prepared.install(prepare(&old, 0), &mut drop).unwrap();
-        prepared
-            .remove_retiring(flow_id(1), MediaTime(t), &mut drop)
-            .unwrap();
-        prepared
-            .install(prepare(&new, t).after([&old]), &mut drop)
-            .unwrap();
-        for rx in [&mut allocating, &mut prepared] {
-            for (flow, from) in [(1, t - 24), (2, t)] {
-                for t0 in (from..from + 24).step_by(3) {
-                    rx.receive(
-                        &datagram(flow, 0, Path::A, t0, PacketTime::N3, 1),
-                        &arrival(at(t0 + 3, 0), Path::A),
-                    );
-                }
-            }
-            let value = |time: u64| [(0, crate::test_pattern(0, MediaTime(time)))];
-            assert_eq!(presented(rx, t + 15), value(t - 9));
-            assert_eq!(presented(rx, t + 16), value(t - 8));
-            assert_eq!(presented(rx, t + 23), value(t - 1));
-            assert_eq!(presented(rx, t + 24), value(t + 8));
-        }
     }
 
     /// [TIME-46] and [TIME-47]: a slot is lost when no copy arrived by L

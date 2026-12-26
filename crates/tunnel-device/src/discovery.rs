@@ -61,24 +61,12 @@ impl From<mdns_sd::Error> for DiscoveryError {
 pub trait Discovery: Send {
     /// Advertises this device, or updates its TXT record within 1 s
     /// ([DISC-04]).
-    ///
-    /// # Errors
-    ///
-    /// [`DiscoveryError`].
     fn advertise(&mut self, service: &ServiceInstance) -> Result<(), DiscoveryError>;
 
     /// Stops advertising.
-    ///
-    /// # Errors
-    ///
-    /// [`DiscoveryError`].
     fn withdraw(&mut self) -> Result<(), DiscoveryError>;
 
     /// Starts browsing for `_tunnel._udp`.
-    ///
-    /// # Errors
-    ///
-    /// [`DiscoveryError`].
     fn browse(&mut self) -> Result<(), DiscoveryError>;
 
     /// The next browse result, or `None`.

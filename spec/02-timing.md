@@ -1,6 +1,6 @@
 # 02 Timing
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
+Part of the [Tunnel v0 specification](README.md). Terms, identifiers and constants are defined in README.md.
 
 This document defines the timescale, media time, the Tunnel PTP profile, the Tunnel Announce TLV, the device clock state machine, sync accuracy per latency class, the sender timestamp rule, presentation time, late packets, holdover, and master changes as the clock sees them. It also defines the timing of DMX flows (the DMX tick) and of video flows (the RTP clock and frame timing).
 

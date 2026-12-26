@@ -1,8 +1,8 @@
 # Tunnel
 
-Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system. The spec also defines DMX flows (for Photon), ST 2110-22 video streams (for Wavefront) and 256×256 host profiles under the same control plane; the library does not implement them yet (plan).
+Tunnel is the Quanta protocol for low-latency network audio between Quanta devices: 128×128 channels at 96 kHz, under 0.25 ms one way on FPGA devices and under 2 ms on PCs, over UDP/IPv4 with PTP timing and one master per system. The spec also defines DMX flows (for Photon), ST 2110-22 video streams (for Wavefront) and 256×256 host profiles under the same control plane; the library does not implement them yet.
 
-Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests. A [one-flow FPGA media test target](fpga/README.md) now implements payload RX, scheduled samples and TX, with injected time and a PS-controlled AXI test interface; board and Ethernet/PTP qualification remain open. The PC path has run only on Linux. The Linux sound card (a PipeWire driver) passes isolated release checks up to 128 channels at 48/96 kHz, with WirePlumber policy, plus a five-minute bit-exact stream. Later soak and short-matrix reruns exposed intermittent capture gaps and graph discontinuities. The host was also running unrelated builds during the later matrix reruns; the cause is not isolated. Repeatable qualification under load remains open. A full desktop/DAW session, an eight-hour recording and physical-network timing remain unverified. Protected flows (spec 03 section 9, 05 section 8.8: a main and a backup sender for redundant Lambda servers) are implemented in the library and pass their conformance tests and a simulated-system test; Phonon and Observer firmware for them is open.
+Status: **v0 draft**. The spec is draft 0.1. The Rust library implements it and passes its own tests. A [one-flow FPGA media test target](fpga/README.md) now implements payload RX, scheduled samples and TX, with injected time and a PS-controlled AXI test interface; board and Ethernet/PTP qualification remain open. The PC path has run only on Linux. The Linux sound card (a PipeWire driver) passes isolated release checks up to 128 channels at 48/96 kHz, with WirePlumber policy, plus a five-minute bit-exact stream. It has an open capture fault under load ([architecture](docs/architecture.md#17-known-gaps-and-decisions), section 17). Protected flows (spec 03 section 9, 05 section 8.8: a main and a backup sender for redundant Lambda servers) are implemented in the library and pass their conformance tests and a simulated-system test; Phonon and Observer firmware for them is open.
 
 | Document | Contents |
 | --- | --- |
@@ -22,10 +22,10 @@ Tunnel replaces RTP/AES67-style audio between Quanta devices and does not intero
 | `tunnel-routing` | yes | Flow building, latency budget, staged commit, master and device authority, preflight |
 | `tunnel-product` | yes | Product control channel |
 | `tunnel-core` | yes | One facade over the six crates above |
-| `tunnel-os` | no | The few OS calls that std and socket2 do not wrap (`unsafe`, like the PipeWire driver calls of `tunnel-pipewire`) |
+| `tunnel-os` | no | The OS calls that std and socket2 do not wrap: Don't Fragment ([WIRE-01]), and on Windows the high-resolution waitable timer and MMCSS "Pro Audio" ([PROF-35]). One of two crates outside `unsafe_code = forbid`; each `unsafe` block states why it is sound |
 | `tunnel-host` | no | Data plane runtime: UDP and simulated networks, software PTP clock, media cycle, threads and simulation scheduler; for the hardware class the PS driver of the PL MAC (`mac`) and the MAC-timestamp time base of the PTP driver |
 | `tunnel-device` | no | Control plane, `Device` and `Client` API, `SimSystem` for multi-device tests |
-| `tunnel-pipewire` | no | The Linux sound card: two PipeWire nodes that Tunnel media time drives (Linux only) |
+| `tunnel-pipewire` | no | The Linux sound card: two PipeWire nodes that Tunnel media time drives (Linux only). The other crate outside `unsafe_code = forbid`, for the PipeWire driver calls that the safe bindings lack |
 | `tunnel-cli` | no | The `tunnel` command |
 | `tunnel-conformance` | no | Test vector generator (`tunnel-vectors`) and vector checks |
 
@@ -42,13 +42,14 @@ nix develop
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo build -p tunnel-core --target thumbv7em-none-eabihf   # the core builds without std
-cargo run -p tunnel-conformance --bin tunnel-vectors -- --check
+cargo test -p tunnel-conformance --test committed           # the committed vectors match the generator
+cargo run -p tunnel-conformance --bin tunnel-vectors        # writes the vector files
 cargo run -p tunnel-cli -- --help
 ```
 
 The production end-to-end test (`crates/tunnel-cli/tests/production.rs`) runs two devices on real UDP sockets in a private network namespace. It is ignored by default because it needs real-time thread priority (`RLIMIT_RTPRIO`). Run it with `--include-ignored` on a machine that grants it.
 
-The sound card test (`crates/tunnel-cli/tests/sound_card.rs`) loops a signal through the PipeWire nodes and another device, with a private PipeWire daemon in a private namespace, and checks that it comes back bit-exact. It is ignored by default because it needs the PipeWire tools (`pipewire`, `pw-play`, `pw-record`, `pw-link`). Like the production test, it passes reliably only with real-time priority.
+The sound card test (`crates/tunnel-cli/tests/sound_card.rs`) loops a signal through the PipeWire nodes and another device, with a private PipeWire daemon in a private namespace, and checks that it comes back bit-exact. It is ignored by default because it needs the PipeWire tools (`pipewire`, `pw-play`, `pw-record`, `pw-link`). Like the production test, it passes reliably only with real-time priority. Run it with `cargo test --release -p tunnel-cli --test sound_card -- --include-ignored`.
 
 ## Isolated Linux qualification
 
@@ -123,5 +124,5 @@ tunnel run --name studio-pc --interface 192.168.10.20/24 --state-dir ~/.local/st
 ## Open items
 
 - Where the IO role runs in a Lambda system with a single Qubit 2 (split plan question 5; Qubit owns it).
-- Stream permissions: the route policy is specified and implemented (spec 05 section 8.6). Qubit System Manager does not use it yet. Product channel permissions remain deferred.
+- Stream permissions: the route policy is specified and implemented (spec 05 section 8.6). Qubit System Manager writes it when it runs with `--tunnel-state`; this has not run on a board. Product channel permissions remain deferred.
 - Spec decisions waiting for sign-off: listed at the end of `docs/architecture.md`.

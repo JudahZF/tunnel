@@ -50,7 +50,7 @@ pub enum AdoptError {
 
 impl AdoptError {
     /// The error name of the `adoption` vector set (vectors/README.md
-    /// section 3.6). The all-zero check has no name in the set.
+    /// section 3.6).
     pub const fn vector_code(self) -> &'static str {
         match self {
             Self::NonContributory => "contributory",

@@ -21,7 +21,6 @@ Terms used here:
 - The link does not limit channel count. These limit it first: the host packet rate (about 200 packets/s per channel at 96 kHz), the Qubit 2 block RAM, and Lambda's 128 × 128 mixer size.
 - USB4 has no switches. It is a point-to-point host/router tree, five USB4 router levels deep at most. Passive 80 Gbps cables are about 1 m long. This does not fit Tunnel's model of many devices, switches, multicast, one PTP master and A/B paths. At best, USB4 is a host-attach local link.
 - Qubit 1 and Qubit 2 (XC7Z010/XC7Z020) have no serial transceivers and no PCIe block. They cannot do USB4 in any form. A future Qubit would need an FPGA with PCIe Gen3/Gen4 x4 and an external USB4 controller chip (Intel JHL9480 or ASMedia ASM2464PDX).
-- **Recommendation:** do not add USB4 v2 to Tunnel or to Qubit 2. Use the spare 1 GbE capacity first. If a product needs more than about 300 channels per link, or video, plan 10 GbE (SFP+) on a next-generation Qubit. The smallest useful USB4 step needs no code: measure the current host library over `thunderbolt-net` between two PCs.
 
 ## Findings
 
@@ -177,23 +176,6 @@ What a Qubit would need for USB4:
 4. Or, for USB4 net instead of PCIe: an SoC with a PCIe root port + a USB4 **host** controller (JHL9580 or ASM4242), with Linux `thunderbolt` + `thunderbolt-net` on the ARM cores. This gives an IP link with no host driver work, but media goes through the ARM kernel stack. That is host class, like Qubit 1. **Unverified** on ARM with discrete controllers.
 
 Compare 10 GbE: the same Artix/Zynq UltraScale+ parts can drive SFP+ 10GBASE-R with GTH. That keeps switches, multicast, A/B, PL MAC timestamps and the hardware class. The spec impact is small (new budget values, since t(w) at 10 Gb/s is 10× smaller).
-
-## Recommendation
-
-1. **Do not add USB4 v2 to Tunnel v0 or to Qubit 2.** Capacity is not the constraint today. 128 × 128 at 96 kHz uses 32 % of 1 GbE. Qubit 2 cannot do USB4 at all.
-2. **Use the 1 GbE headroom first.** One 1 GbE link has a ceiling of about 400 channels per direction at 96 kHz (about 300 for planning). Qubit 2 has two data ports.
-3. **For more capacity or for video, plan 10 GbE, not USB4.** A future Qubit with GTH transceivers (Zynq UltraScale+ or Artix UltraScale+) and SFP+ ports gets about 4 000 channels per direction at 96 kHz. It keeps the network model. JPEG XS 2160p60 fits beside the audio.
-4. **Treat USB4 as an optional host-attach local link.** It may be useful for PC ↔ PC (for example the Superposition Mac ↔ a Linux host) or PC ↔ one interface on a desk. It is host class and point-to-point. It is not a stage network.
-5. **First fix the host packet path if channel counts grow.** Add `sendmmsg`/UDP GSO on send and measure above 128 channels. This helps on every link, including 1 GbE.
-
-**Smallest viable first step (no code, no spec change):** connect two Linux PCs with one USB4/Thunderbolt cable. Load `thunderbolt-net`, give `thunderbolt0` static IPv4 addresses on both ends, and run the current host library over it (`tunnel run --interface ...`). Measure at 128, 512 and 1 024 channels, 96 kHz, N = 12:
-
-- late, lost and minimum arrival margin (Status);
-- network-thread CPU and cycle lateness;
-- PTP offset (host-class bound 100 µs);
-- whether multicast PTP (224.0.1.129) and IGMP work on `thunderbolt0`. The driver uses `alloc_etherdev`, so multicast should pass on the two-node segment. **Unverified.**
-
-Repeat on a 1 GbE NIC for comparison. Go further only if a product asks for more than about 300 channels per host link.
 
 ## Open questions
 

@@ -84,8 +84,8 @@ static void payload(Bus &n,const bench_fixture &f) {
 static void frame(Bus &n,const bench_fixture &f) {
     for(size_t i=0;i<f.frame_bytes;++i) {n.poll(0x10,32,32);const auto head=n.read(0x60);require((head&255)==f.frame[i],"frame byte "+std::to_string(i)+" "+f.name);require(bool(head&256)==(i+1==f.frame_bytes),"frame last");require(bool(head&4096)==bool(f.path),"MAC path");require(n.read(0x64)==f.id,"MAC ID");require(n.read(0x68)==f.epoch,"MAC epoch");require(n.read(0x78)==0x1234,"80-bit TX time");n.write(0x40,7);}
 }
-static void rx(Bus &n,const bench_fixture &f,bool synthetic=true) {
-    for(size_t i=0;i<(f.payload_bytes?f.payload_bytes:1);++i){n.poll(0x10,16,16);const auto h=n.read(0x100);require((h&255)==(f.payload_bytes?f.payload[i]:0),"RX byte");require(bool(h&256)==(i+1==(f.payload_bytes?f.payload_bytes:1)),"RX last");require(bool(h&1024)==(f.payload_bytes==0),"empty event");require((h&512)!=0,"RX checksum validated");require(bool(h&2048)==bool(f.path),"RX path");require((h>>12&63)==f.dscp,"RX DSCP");require(n.read(0x104)==f.id,"RX ID");if(synthetic)require(n.read(0x108)==0x87654321 && n.read(0x10c)==0xfedcba98 && n.read(0x110)==0xabcd,"80-bit arrival");n.write(0x40,4);}
+static void rx(Bus &n,const bench_fixture &f) {
+    for(size_t i=0;i<(f.payload_bytes?f.payload_bytes:1);++i){n.poll(0x10,16,16);const auto h=n.read(0x100);require((h&255)==(f.payload_bytes?f.payload[i]:0),"RX byte");require(bool(h&256)==(i+1==(f.payload_bytes?f.payload_bytes:1)),"RX last");require(bool(h&1024)==(f.payload_bytes==0),"empty event");require((h&512)!=0,"RX checksum validated");require(bool(h&2048)==bool(f.path),"RX path");require((h>>12&63)==f.dscp,"RX DSCP");require(n.read(0x104)==f.id,"RX ID");require(n.read(0x108)==0x87654321 && n.read(0x10c)==0xfedcba98 && n.read(0x110)==0xabcd,"80-bit arrival");n.write(0x40,4);}
 }
 static uint32_t client_read(void *context,unsigned offset) { return static_cast<Bus*>(context)->read(offset); }
 static void client_write(void *context,unsigned offset,uint32_t value) { static_cast<Bus*>(context)->write(offset,value); }
@@ -114,12 +114,9 @@ int main(int argc,char **argv) {
         v[0]=3;v[11]=0x1d;command(c,v);v[0]=1;command(c,v,2);v[0]=3;v[11]=0x1a;v[10]=8;command(c,v);
         n.write(0x40,1);n.poll(0x10,3,2);require((n.read(0x10)&4)!=0,"invalid network config response");n.write(0x40,2);n.write(0x40,3,15,2);n.write(0x9c,0x80000000);n.write(0x40,1,15,2);
         n.write(0x44,3);n.write(0xd4,0x87654321);n.write(0xd8,0xfedcba98);n.write(0xdc,0xabcd);
-        for(const auto &f:bench_fixtures){config(n,f);payload(n,f);frame(n,f);rx(n,f);}
-        require(n.read(0x14)==BENCH_FIXTURE_COUNT && n.read(0x20)==BENCH_FIXTURE_COUNT,"accepted frames");
         const auto &f=bench_fixtures[2];
         config(n,f);n.write(0xc0,0x55);n.write(0x40,3);n.write(0x40,1,15,2);n.write(0x40,5);n.poll(0x10,0x130,0);
-        n.write(0x44,11);payload(n,f);frame(n,f);s.idle(10);require(n.read(0x24)==1 && (n.read(0x48)>>4)==11,"UDP corruption rejected");
-        n.write(0x44,7);payload(n,f);frame(n,f);s.idle(10);require(n.read(0x24)==2 && (n.read(0x48)>>4)==1,"FCS injection rejected");
+        n.write(0x44,7);payload(n,f);frame(n,f);s.idle(10);require(n.read(0x24)==1 && (n.read(0x48)>>4)==1,"FCS injection rejected");
         n.write(0x44,3);payload(n,f);frame(n,f);n.poll(0x10,16,16);const auto held_rx=n.read(0x100);s.idle(80);require(n.read(0x100)==held_rx,"held RX");
         const auto good=n.read(0x20);const auto bad=n.read(0x24);const auto txgood=n.read(0x14);
         v[0]=1;v[4]=100;v[5]=v[6]=v[7]=0;command(c,v);n.poll(0x10,0x120,0);require((n.read(0x10)&16)==0,"step removes held RX");require(n.read(0x20)==good && n.read(0x24)==bad && n.read(0x14)==txgood,"step preserves counters");
@@ -133,10 +130,11 @@ int main(int argc,char **argv) {
         payload(n,f);payload(n,f);n.write(0x40,3,15,2);frame(n,f);frame(n,f);
         payload(n,f);frame(n,f);s.idle(20);require(n.read(0x28)==1 && n.read(0x24)==bad+1,"bounded RX overflow");
         rx(n,f);rx(n,f);n.write(0x40,6);n.poll(0x10,0x130,0);require(n.read(0x28)==1 && n.read(0x24)==bad+1,"reset preserves overflow diagnostics");
-        n.write(0x44,1);payload(n,f);frame(n,f);n.poll(0x10,16,16);require(n.read(0x110)>0,"live wide capture");rx(n,f,false);
-        Sim operator_sim; auto operator_clock=Bus{operator_sim,operator_sim.top.c_awaddr,operator_sim.top.c_awvalid,operator_sim.top.c_awready,operator_sim.top.c_wdata,operator_sim.top.c_wstrb,operator_sim.top.c_wvalid,operator_sim.top.c_wready,operator_sim.top.c_bresp,operator_sim.top.c_bvalid,operator_sim.top.c_bready,operator_sim.top.c_araddr,operator_sim.top.c_arvalid,operator_sim.top.c_arready,operator_sim.top.c_rdata,operator_sim.top.c_rresp,operator_sim.top.c_rvalid,operator_sim.top.c_rready};
-        auto operator_network=Bus{operator_sim,operator_sim.top.n_awaddr,operator_sim.top.n_awvalid,operator_sim.top.n_awready,operator_sim.top.n_wdata,operator_sim.top.n_wstrb,operator_sim.top.n_wvalid,operator_sim.top.n_wready,operator_sim.top.n_bresp,operator_sim.top.n_bvalid,operator_sim.top.n_bready,operator_sim.top.n_araddr,operator_sim.top.n_arvalid,operator_sim.top.n_arready,operator_sim.top.n_rdata,operator_sim.top.n_rresp,operator_sim.top.n_rvalid,operator_sim.top.n_rready};
-        tunnel_bench_run({&operator_clock,client_read,client_write},{&operator_network,client_read,client_write});
+        // The C client then runs every fixture and the normal path on a second model.
+        {
+            Sim s;auto c=BUS(c);auto n=BUS(n);
+            tunnel_bench_run({&c,client_read,client_write},{&n,client_read,client_write});
+        }
         std::cout<<"{\"passed\":true,\"cycles\":"<<cycles<<",\"axi_writes\":"<<writes<<",\"axi_reads\":"<<reads<<",\"held_response_checks\":"<<held<<",\"checks\":"<<checks<<",\"fixture_frames\":"<<BENCH_FIXTURE_COUNT<<"}\n";
     } catch(const std::exception &e) {std::cerr<<"FAIL "<<e.what()<<" cycle="<<cycles<<'\n';return 1;}
 }

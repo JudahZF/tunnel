@@ -10,14 +10,11 @@ Citation keys [S1]–[S22] refer to Sources. Spec links point into this repo. "M
 
 ## Summary
 
-- **Recommendation: do not carry video on the Tunnel wire now (option c).** Wavefront sends and receives standard SMPTE ST 2110-20 (uncompressed) or ST 2110-22 with JPEG XS (compressed) on its own video ports. Tunnel carries Wavefront's audio and its product control (07). This answers open question 4 for v0.
 - **Tunnel and ST 2110 already share one clock model.** The SMPTE Epoch is the PTP epoch [S7, 6.1], and ST 2110 RTP timestamps have zero offset from it [S1, 7.3]. So a Tunnel device can compute the 90 kHz video RTP timestamp from media time with one exact formula: `floor(m × 15 / 16)` at 96 kHz. Lip sync needs no new clock.
 - **The 1 GbE assumption holds only with compression.** 128 × 128 audio at 96 kHz uses 317 Mb/s. Uncompressed 1080p60 4:2:2 10-bit needs about 2.68 Gb/s on the wire, and 2160p60 needs about 10.7 Gb/s, more than one 10 GbE link. JPEG XS at 2 bpp (10:1) puts 1080p60 at about 265 Mb/s, so two such streams fit next to full audio on 1 GbE.
 - **Video can share an audio path without breaking the audio budget, under two conditions:** video uses a queue below the media DSCP (34), and every video frame is at most 1522 bytes. Then video adds at most one frame of blocking per hop, which [08 §6](../../spec/08-network.md) already budgets (t_blk). If video shares the audio queue, one ST 2110-21 burst of 4 packets adds about 49 µs per hop at 1 GbE, and the hardware-class target fails (my analysis).
 - **Qubit 2 cannot do useful video.** The XC7Z020 has no serial transceivers [S20], so its data ports stay at 1 GbE RGMII. One uncompressed 1080p60 frame (5.2 MB) nearly fills the 8 MiB media reserve. Wavefront needs 10 GbE for 1080p uncompressed, 25 GbE for 2160p60 uncompressed, transceivers of the GTH/GTY class [S21], DDR frame buffers, and a JPEG XS core such as intoPIX TicoXS [S19].
 - **If Tunnel ever carries video, use option (b), not (a).** Keep standard ST 2110-20/-22 RTP packets on the wire, and reuse Tunnel PTP, discovery, master routing and staged commit for them. A new Tunnel media type (a) would rebuild RFC 4175 inside a header that has no sequence number, a fixed audio payload and a one-packet-per-slot model.
-- **Smallest first step is documentation only:** (1) close open question 4 as above; (2) extend the informative note in [02 §2.3](../../spec/02-timing.md) with the video RTP and frame-boundary formulas; (3) add an informative section to [08](../../spec/08-network.md) on video on an audio path (queue, frame size, load). Then measure: run PF-7 with a JPEG XS or synthetic ST 2110 stream on the same link.
-- **Defer:** a native video type, video flows in the master, video A/B, 10/25 GbE Tunnel profiles, NMOS, and JPEG XS on Qubit. One small spec change is needed later and is shared with the IO role: a declared added latency per endpoint, so audio can wait for video.
 
 ## Findings
 
@@ -139,52 +136,11 @@ The Wavefront plan's "Versal-class Qubit 16 or 32" covers all three rows (Versal
 | Spec size | Largest: touches 01, 02, 03, 05, 08, 09, CDDL. | Large: 02, 03, 05, 08, 09, CDDL (01 untouched). | None now. |
 | Fit with the product split | Breaks "Tunnel does not interoperate; the IO role does". | Keeps it, but grows Tunnel scope. | Keeps it exactly. |
 
-**Verdict.** (c) now. (b) is the only good route if Quanta later wants one control plane for audio and video inside a system. Reject (a).
-
-## Recommendation
-
-1. **Decide open question 4:** Tunnel v0 carries audio and product control only. Wavefront moves video as ST 2110-20 / ST 2110-22 (JPEG XS per TR-08), with IPMX where Pro AV interop matters. Wavefront also runs a Tunnel device for its audio and its product channel namespace.
-2. **Smallest viable first step (documentation, no wire or rule change):**
-   - Extend the informative note at the end of [02 §2.3](../../spec/02-timing.md) with the 90 kHz video RTP formula and the frame-start formula of Finding 4.
-   - Add an informative section to [08](../../spec/08-network.md), "Video on an audio path": video uses a DSCP whose queue is below the media DSCP; frames are at most 1522 bytes (no ST 2110 Extended UDP Size); total media load stays under 90 % of the link; with these, the budget of §6 holds. Senders that mix video and Tunnel audio on one MAC give audio strict priority.
-3. **Measure before anything else:** on the sandbox or the FPGA test target, run PF-7 ([08 §10](../../spec/08-network.md)) while a synthetic ST 2110-22 stream (or iperf UDP at the same rate and frame size) shares the link, once in a lower queue and once in the audio queue. This checks Finding 3 with real switches.
-4. **First real spec change, when IO-2 or Wavefront phase 1 starts:** a declared added latency per endpoint (in `endpoint-decl`, [cddl/common.cddl](../../spec/cddl/common.cddl)), reported to clients, so that audio can be delayed to match video and the IO role's conversion delay. This one change serves both products.
-5. **Defer:** native video in Tunnel (option b), video routes in the master, video A/B, 10/25 GbE Tunnel profiles, NMOS IS-04/IS-05, ST 2110-40, and any video on Qubit 2.
-
-Bold idea, for later: if Wavefront grows into multi-device systems, option (b) gives "ST 2110 with the Tunnel master as the connection manager". Packets stay standard, so third-party ST 2110 gear works through only a PTP-domain bridge, and Quanta gets one staged commit for audio and video cuts at one frame-aligned T. This is worth a design study only after a Wavefront customer needs it.
-
-## Spec impact
-
-For the recommended step (c):
-
-| Section | Change | Kind |
-| --- | --- | --- |
-| [02 §2.3](../../spec/02-timing.md), informative note | Add video RTP and frame-start formulas | Informative |
-| [08](../../spec/08-network.md), new section after §5 | Video on an audio path: queue, frame size, load | Informative (one optional SHOULD rule, next free NET ID) |
-| [README](../../README.md), scope | State that video is out of Tunnel scope; Wavefront uses ST 2110 | Editorial |
-| Later: [cddl/common.cddl](../../spec/cddl/common.cddl) `endpoint-decl`, [05 §8.4](../../spec/05-authority-and-routing.md) ROUTE-40/41, [05 §11](../../spec/05-authority-and-routing.md) | Declared added latency per endpoint; audio-follow-video delay | Normative, shared with the IO role |
-
-If option (b) is ever chosen, these sections change (exact list):
-
-- **README** Terminology: "Channel", "Flow", "Packet time", "Slot", "Media time" are audio-only; add "video stream". Constants: sample format, maximum channels per flow.
-- **01** WIRE-07, WIRE-28 steps 2–3 (receivers on the media port must ignore non-Tunnel RTP on other ports; a separate video port is simpler). WIRE-01 and WIRE-16 still apply (one frame, ≤ 1500-byte IPv4).
-- **02** TIME-03/TIME-04 (alignment), TIME-38/39 (sender timestamp), TIME-40/41 (presentation per stream, D_LO), TIME-43/45 (deadline and buffer), TIME-46/48 (concealment: repeat or freeze a frame, not zeros), TIME-36 (step behaviour for video).
-- **03** §1 merge key, AB-05, AB-06 (5 µs copy skew for multi-packet frames), AB-09/AB-10 (merge by RTP sequence number per [S6]), AB-11 counters.
-- **05** ROUTE-34/35 (stream routes), ROUTE-36/37 (video flow building, no frame-rule split), ROUTE-38 (flow halves: format, destination, sender type), ROUTE-40 (video latency), ROUTE-42/43 (diff), ROUTE-45 (multicast groups, one per video stream and path), ROUTE-46 (limits), ROUTE-49 and ROUTE-53 (switch at the first frame start at or after T), ROUTE-52 (validation), §11 telemetry.
-- **08** §3 `system-config` (video DSCP), NET-05 (link rate per format), NET-07 (queue order), NET-08 (no Extended UDP), NET-15 (rate limits), §6.1–6.2 (sender blocking term), NET-20/NET-21 (E_rx and checks with video), §10 PF-5 to PF-7 (video test flow).
-- **09** PROF-03 to PROF-05, capabilities §2 (new keys from 8: video formats, sender type N/NL/W, link rate, maximum video streams), §5.1 Qubit 2 (declares no video).
-- **CDDL** `capabilities`, `endpoint-decl`, `endpoint-kind`, `flow-tx`, `flow-rx`, `route`, `system-config`.
-- **10** conformance: video timing tests (ST 2110-21 compliance per RP 2110-25 [S9]).
-
 ## Open questions
 
 1. **First Wavefront format.** The role plan leaves it open. 1080p60 JPEG XS needs only 1 GbE; 1080p60 uncompressed needs 10 GbE; 2160p60 uncompressed needs 25 GbE. This choice sets the board, not Tunnel.
-2. **One network or two?** Does Wavefront put video on the Tunnel path (needs Finding 3 rules and measurement) or on a separate video network (simplest)? The IO role already uses data port B for an external network.
-3. **PTP sharing.** Can ST 2059-2 followers lock directly to a Tunnel master in domain 84 (sdoId, Announce TLV, Delay_Req handling)? Unverified. Until checked, use the IO role's locked mode with a separate external domain.
-4. **Latency declaration.** Where does D_LO live: in `endpoint-decl`, in Status, or per flow? This is the same open question as in the IO role plan; solve it once.
-5. **NET ID coordination.** The sibling lighting note also proposes the next free NET ID (NET-26) for its 08 section. If both land, one 08 section "Other traffic on an audio path" with one rule may serve both.
-6. **JPEG XS on small FPGAs.** Resource use of TicoXS next to the Tunnel engine is not public [S19]. Ask the vendor before any plan puts a codec on Zynq-7000.
-7. **IPMX or plain ST 2110?** IPMX adds asynchronous senders, HDCP and H.264/H.265 [S14, S15]. Pro AV customers may need it; broadcast customers need ST 2110 and NMOS.
+2. **PTP sharing.** Can ST 2059-2 followers lock directly to a Tunnel master in domain 84 (sdoId, Announce TLV, Delay_Req handling)? Unverified. Until checked, use the IO role's locked mode with a separate external domain.
+3. **IPMX or plain ST 2110?** IPMX adds asynchronous senders, HDCP and H.264/H.265 [S14, S15]. Pro AV customers may need it; broadcast customers need ST 2110 and NMOS.
 
 ## Sources
 

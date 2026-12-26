@@ -27,11 +27,6 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def require_hash(path, expected):
-    if sha(path) != expected:
-        raise RuntimeError(f"input mutated after freeze: {path}")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -50,11 +45,7 @@ def main():
     results = {"format_version": 1, "invocation": [sys.executable, *sys.argv], "cwd": str(ROOT), "sanitized_child_environment_keys": ["LD_LIBRARY_PATH", "NIX_LDFLAGS", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK"], "status": "running", "pass": False, "inputs_frozen": False, "sources_sha256": frozen, "commands": [], "runs": {}, "mutants": [], "tools": {}, "limits": ["Fixed CHANNELS=40/40/40/8 N12 L144 96k host profile; no runtime layouts", "Accepted UDP payload fabric; upstream must retain stalled packets and hold metadata", "Finite 64-burst (8 ms) 50 MHz simulation, not sustained physical wire-rate", "No MAC/PHY, DMA, board fit, or physical hardware proof"], "rtl_warning_exception": {"rule": "VARHIDDEN", "file": "fpga/rtl/tunnel_media_tx.sv", "line": 43, "reason": "Immutable module-local media_scaled function name shadows parent only with repeated media core instances", "source_sha256": sha(RTL[2]), "scope": "Only exact immutable TX declaration line; all new-source warnings fatal"}}
     def save():
         (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
-    def guard():
-        for p in sources:
-            require_hash(p, frozen[str(p.relative_to(ROOT))])
     def command(argv, name, expect=0):
-        guard()
         print("+ " + " ".join(map(str, argv)), flush=True)
         completed = subprocess.run(list(map(str, argv)), cwd=ROOT, env=ENV, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         path = logs / (name + ".log")
@@ -137,15 +128,8 @@ def main():
             if "FAIL " not in log or (reason not in log and token != "RX"):
                 raise RuntimeError(f"mutant failed for unexpected reason: {token}")
             results["mutants"].append({"type": token, "rejected": True, "reason": log.strip()})
-        source_mutant = output / "source-mutant.sv"
-        source_mutant.write_bytes(TOP.read_bytes() + b"\n// mutation guard probe\n")
-        try:
-            require_hash(source_mutant, sha(TOP))
-        except RuntimeError:
-            results["mutants"].append({"type": "source hash guard", "rejected": True})
-        else:
-            raise RuntimeError("source hash guard accepted mutation")
-        guard()
+        if frozen != {str(p.relative_to(ROOT)): sha(p) for p in sources}:
+            raise RuntimeError("source changed during qualification")
         results.update(status="passed", **{"pass": True, "inputs_frozen": True})
         save()
     except Exception as error:
@@ -156,8 +140,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        print(f"FAIL {error}", file=sys.stderr)
-        sys.exit(1)
+    main()

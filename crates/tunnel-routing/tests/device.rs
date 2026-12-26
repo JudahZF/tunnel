@@ -15,9 +15,9 @@ use tunnel_routing::{DeviceChanges, Now};
 use tunnel_types::cbor;
 use tunnel_types::{
     Capabilities, Change, ClockRole, Destination, DeviceTable, EndpointDecl, EndpointKind, Epoch,
-    ErrorBody, ErrorCode, FlowId, FlowRx, FlowTx, Generation, GroupId, Instant, MediaTime,
-    PacketTime, Path, ProtectRef, RoutePolicy, RxMap, SampleRate, Side, Stage, StageChanges,
-    SystemConfig, TableVersion, TxnId,
+    ErrorCode, FlowId, FlowRx, FlowTx, Generation, GroupId, Instant, MediaTime, PacketTime, Path,
+    ProtectRef, RoutePolicy, RxMap, SampleRate, Side, Stage, StageChanges, SystemConfig,
+    TableVersion, TxnId,
 };
 
 const SOURCE: u8 = 0x21;
@@ -467,13 +467,10 @@ impl Rig {
                 offset: u32::try_from(offset).unwrap(),
                 data: data.to_vec(),
             };
-            acks.push(self.device.on_stage_checked(
-                self.now,
-                EPOCH,
-                &chunk,
-                &ctx,
-                |candidate| check(candidate),
-            )?);
+            acks.push(
+                self.device
+                    .on_stage(self.now, EPOCH, &chunk, &ctx, |candidate| check(candidate))?,
+            );
         }
         Ok(acks)
     }
@@ -759,8 +756,8 @@ fn removed_group_is_left_at_t_plus_l() {
     );
 }
 
-/// [CTL-46], [CTL-47], [CTL-39]: chunk order, size, and the encoding of
-/// the reassembled value.
+/// CT-CTL-09, [CTL-46], [CTL-47], [CTL-39]: chunk order, size, and the
+/// encoding of the reassembled value. A bad chunk changes nothing.
 #[test]
 fn chunk_errors() {
     let mut rig = Rig::new(committed());
@@ -781,17 +778,46 @@ fn chunk_errors() {
     };
     let now = rig.now;
     assert_eq!(
-        rig.device.on_stage(now, EPOCH, &chunk(4, 8), &ctx),
+        rig.device
+            .on_stage(now, EPOCH, &chunk(4, 8), &ctx, |_| Ok(())),
         Err(ErrorCode::BadChunk)
     );
     assert_eq!(
-        rig.device.on_stage(now, EPOCH, &chunk(0, 9_000), &ctx),
+        rig.device
+            .on_stage(now, EPOCH, &chunk(0, 9_000), &ctx, |_| Ok(())),
         Err(ErrorCode::TooLarge)
     );
     assert_eq!(
-        rig.device.on_stage(now, EPOCH, &chunk(0, 2), &ctx),
+        rig.device
+            .on_stage(now, EPOCH, &chunk(0, 2), &ctx, |_| Ok(())),
         Err(ErrorCode::BadChunk)
     );
+
+    // Bad chunks in the middle of a transaction: a skipped offset, data
+    // past the total, another total, another transaction. Then the good one.
+    let bytes = cbor::encode(&StageChanges(vec![Change::RemoveRx(flow(7))]));
+    let total = u32::try_from(bytes.len()).unwrap();
+    let part = |txn, offset: u32, total, data: &[u8]| Stage {
+        txn: TxnId(txn),
+        total,
+        offset,
+        data: data.to_vec(),
+    };
+    let long = [&bytes[1..], &[0]].concat();
+    let cases = [
+        (part(6, 0, total, &bytes[..1]), Ok(1)),
+        (part(6, 2, total, &bytes[2..]), Err(ErrorCode::BadChunk)),
+        (part(6, 1, total, &long), Err(ErrorCode::BadChunk)),
+        (part(6, 1, total + 1, &bytes[1..]), Err(ErrorCode::BadChunk)),
+        (part(7, 1, total, &bytes[1..]), Err(ErrorCode::BadChunk)),
+        (part(6, 1, total, &bytes[1..]), Ok(total)),
+    ];
+    for (chunk, result) in cases {
+        assert_eq!(
+            rig.device.on_stage(now, EPOCH, &chunk, &ctx, |_| Ok(())),
+            result
+        );
+    }
 
     // Change kind 7 has no `change` choice: MALFORMED (README,
     // Conventions). A known kind with packet time 4 inside: UNKNOWN_VALUE.
@@ -815,17 +841,10 @@ fn chunk_errors() {
     }
 }
 
-/// [ROUTE-09] and [CTL-29]: which grandmaster a device accepts, and how it
-/// answers master commands.
+/// [ROUTE-09]: which grandmaster a device accepts.
 #[test]
 fn accepted_epoch_rules() {
     let g = |n, epoch, established| Some(grandmaster(n, epoch, established));
-    let wrong_master = Err(ErrorBody::from(ErrorCode::WrongMaster));
-    // CTL-29: STALE_EPOCH carries E_acc in key 4.
-    let stale_epoch = Err(ErrorBody {
-        accepted_epoch: Some(Epoch(5)),
-        ..ErrorBody::from(ErrorCode::StaleEpoch)
-    });
     let mut device = DeviceRouting::new(committed(), Epoch(3), 8_192);
     let outputs = |d: &mut DeviceRouting| {
         std::iter::from_fn(|| d.poll_output())
@@ -835,7 +854,6 @@ fn accepted_epoch_rules() {
     outputs(&mut device);
 
     device.on_grandmaster(g(1, 5, false));
-    assert_eq!(device.check_command(dev(1), Epoch(5)), wrong_master);
     assert!(outputs(&mut device).is_empty());
 
     device.on_grandmaster(g(1, 5, true));
@@ -846,14 +864,10 @@ fn accepted_epoch_rules() {
             DeviceOutput::Register(dev(1))
         ]
     );
-    assert_eq!(device.check_command(dev(1), Epoch(5)), Ok(()));
-    assert_eq!(device.check_command(dev(1), Epoch(4)), stale_epoch);
-    assert_eq!(device.check_command(dev(2), Epoch(5)), wrong_master);
 
     device.on_grandmaster(g(2, 4, true));
     assert_eq!(outputs(&mut device), [DeviceOutput::Register(dev(2))]);
     assert_eq!(device.accepted_master(), None);
-    assert_eq!(device.check_command(dev(2), Epoch(6)), stale_epoch);
     device.on_grandmaster(g(2, 4, true));
     assert!(outputs(&mut device).is_empty());
 

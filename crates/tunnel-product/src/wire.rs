@@ -48,12 +48,6 @@ impl Namespace {
     pub const COHERENCE: Self = Self(4);
     /// Observer.
     pub const OBSERVER: Self = Self(5);
-
-    /// True for the private-use range, 32 768 to 65 535. A product must not
-    /// ship with one of these ([PROD-43]).
-    pub const fn is_private_use(self) -> bool {
-        self.0 >= 0x8000
-    }
 }
 
 /// The lane key: (source endpoint, destination endpoint, namespace, lane

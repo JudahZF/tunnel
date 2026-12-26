@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 use std::task::{Wake, Waker};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
@@ -48,6 +48,15 @@ const FIRST_PERIOD: Period = Period {
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The real-time priority that a driver thread of `class` asks for.
+fn asked_priority(class: DriverClass) -> Option<u8> {
+    match class {
+        DriverClass::Realtime => Some(priority::NETWORK),
+        DriverClass::Timing if cfg!(target_os = "linux") => Some(priority::PTP),
+        DriverClass::Normal | DriverClass::Timing => None,
+    }
+}
+
 fn diagnostic_role(spec: WorkerSpec) -> DiagnosticThreadRole {
     match spec.name {
         "tunnel-media" => DiagnosticThreadRole::Media,
@@ -71,17 +80,18 @@ pub(crate) fn diagnostic_startup(
 /// [`crate::clock::SystemClock`] and [`crate::random::OsRandom`].
 ///
 /// A thread polls its driver, then sleeps until the deadline or a wake-up
-/// (`std::thread::park_timeout`). A [`crate::driver::DriverClass::Realtime`]
-/// thread asks for real-time priority with the mechanism of its OS
-/// ([PROF-35]): `SCHED_FIFO` 80 or the highest permitted on Linux, a time
-/// constraint with the driver's cycle period on macOS (again when the period
-/// changes), MMCSS "Pro Audio" at critical priority on Windows. It reports
-/// the result in its diagnostics, runs on after a refusal, and waits for its
-/// deadline precisely: on Windows with a high-resolution waitable timer. A
-/// [`crate::driver::DriverClass::Timing`] thread asks for `SCHED_FIFO` 81 on
-/// Linux in the same way and waits like a normal thread. Under the Zybo
-/// diagnostic policy that policy sets every thread instead.
-/// Dropping the runtime stops and joins every thread.
+/// (`std::thread::park_timeout`). A
+/// [`crate::driver::DriverClass::Realtime`] thread asks for real-time
+/// priority with the mechanism of its OS ([PROF-35]): `SCHED_FIFO` 80 or
+/// the highest permitted on Linux, a time constraint with the driver's
+/// cycle period on macOS (again when the period changes), MMCSS "Pro
+/// Audio" at critical priority on Windows. It prints a refusal or a lower
+/// grant on stderr, runs on, and waits for its deadline precisely: on
+/// Windows with a high-resolution waitable timer. A
+/// [`crate::driver::DriverClass::Timing`] thread asks for `SCHED_FIFO` 81
+/// on Linux in the same way and waits like a normal thread. Under the Zybo
+/// diagnostic policy that policy sets every thread instead. Dropping the
+/// runtime stops and joins every thread.
 ///
 /// Memory is not locked (`mlockall`, [PROF-35] on Linux): with
 /// `MCL_FUTURE`, every later allocation fails once the locked memory
@@ -94,7 +104,6 @@ pub struct ThreadRuntime {
     /// Workers made and not started yet.
     waiting: BTreeMap<WorkerId, Arc<Signal>>,
     running: BTreeMap<WorkerId, (Arc<Signal>, JoinHandle<()>)>,
-    diagnostics: Arc<Mutex<Vec<String>>>,
 }
 
 /// The wake-up and stop flags of one driver thread: its waker's target.
@@ -135,17 +144,7 @@ impl ThreadRuntime {
             next: 0,
             waiting: BTreeMap::new(),
             running: BTreeMap::new(),
-            diagnostics: Arc::default(),
         }
-    }
-
-    /// What the threads reported so far: the real-time priority that each
-    /// real-time thread got, or the refusal ([PROF-35]).
-    pub fn diagnostics(&self) -> Vec<String> {
-        self.diagnostics
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
     }
 }
 
@@ -194,7 +193,6 @@ impl Runtime for ThreadRuntime {
             net: worker.net,
             clock: Arc::clone(&self.clock),
             signal: Arc::clone(&signal),
-            diagnostics: Arc::clone(&self.diagnostics),
             started,
         };
         let thread = thread::Builder::new()
@@ -261,7 +259,6 @@ struct Run {
     net: UdpNet,
     clock: Arc<SystemClock>,
     signal: Arc<Signal>,
-    diagnostics: Arc<Mutex<Vec<String>>>,
     started: Option<mpsc::SyncSender<io::Result<()>>>,
 }
 
@@ -279,15 +276,10 @@ impl Run {
             return;
         }
         let realtime = self.spec.class == DriverClass::Realtime;
-        let priority = match self.spec.class {
-            DriverClass::Realtime => Some(priority::NETWORK),
-            DriverClass::Timing if cfg!(target_os = "linux") => Some(priority::PTP),
-            DriverClass::Normal | DriverClass::Timing => None,
-        };
-        let mut _promotion = priority
+        let mut _promotion = asked_priority(self.spec.class)
             .filter(|_| !diagnostic)
             .and_then(|priority| self.promote(priority, FIRST_PERIOD));
-        let timer = Timer::new(realtime, &self.diagnostics);
+        let timer = Timer::new(realtime);
         let mut period = None;
         while !self.signal.stop.load(Ordering::Acquire) {
             self.signal.woken.store(false, Ordering::Release);
@@ -303,26 +295,22 @@ impl Run {
         }
     }
 
-    /// Asks for real-time `priority` ([PROF-35]). The result goes to the
-    /// diagnostics; after a refusal the thread runs on at normal priority.
+    /// Asks for real-time `priority` ([PROF-35]). Prints a refusal, after
+    /// which the thread runs on at normal priority, and a lower grant.
     fn promote(&self, priority: u8, period: Period) -> Option<Promotion> {
         let name = self.spec.name;
-        let (message, promotion) = match priority::promote(priority, period) {
-            Ok(promotion) => (
-                format!("{name}: real-time priority: {}", promotion.granted),
-                Some(promotion),
-            ),
-            Err(error) => {
-                let message = format!("{name}: real-time priority refused: {error}");
-                eprintln!("tunnel: {message}");
-                (message, None)
+        match priority::promote(priority, period) {
+            Ok(promotion) => {
+                if promotion.lowered {
+                    eprintln!("tunnel: {name}: real-time priority: {}", promotion.granted);
+                }
+                Some(promotion)
             }
-        };
-        self.diagnostics
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(message);
-        promotion
+            Err(error) => {
+                eprintln!("tunnel: {name}: real-time priority refused: {error}");
+                None
+            }
+        }
     }
 
     /// Waits until the deadline, a wake-up or a stop. A real-time thread
@@ -389,47 +377,17 @@ mod diagnostic_tests {
         );
     }
 
-    /// J6: the PTP driver asks for `SCHED_FIFO` 81 on Linux, and reports
-    /// the grant or the refusal ([PROF-35]).
+    /// The PTP driver asks for `SCHED_FIFO` 81 on Linux, and the promotion
+    /// says what it got ([PROF-35]).
     #[cfg(target_os = "linux")]
     #[test]
     fn the_ptp_driver_asks_for_real_time_priority() {
-        struct Idle;
-        impl Driver for Idle {
-            fn poll(&mut self, _: Instant, _: &mut dyn crate::net::Net) -> Option<Instant> {
-                None
-            }
+        let asked = asked_priority(DriverClass::Timing).unwrap();
+        assert_eq!(asked, 81);
+        if let Ok(promotion) = priority::promote(asked, FIRST_PERIOD) {
+            assert!(promotion.granted.ends_with("(asked 81)"));
+            assert_eq!(promotion.lowered, !promotion.granted.contains(" 81 "));
         }
-        if tunnel_os::zybo_diagnostic_thread_policy_enabled() {
-            return;
-        }
-        let mut runtime = ThreadRuntime::new(Interfaces {
-            a: tunnel_types::Interface {
-                address: std::net::Ipv4Addr::LOCALHOST,
-                prefix: 8,
-            },
-            b: None,
-        });
-        let spec = WorkerSpec {
-            name: "tunnel-ptp",
-            class: DriverClass::Timing,
-        };
-        let worker = runtime.worker(spec).unwrap();
-        runtime.start(worker, Box::new(Idle)).unwrap();
-        let reported = (0..2_000)
-            .find_map(|_| {
-                let diagnostics = runtime.diagnostics();
-                if diagnostics.is_empty() {
-                    thread::sleep(Duration::from_millis(1));
-                }
-                diagnostics.into_iter().next()
-            })
-            .expect("a promotion report");
-        assert!(
-            reported.starts_with("tunnel-ptp: real-time priority refused")
-                || reported.ends_with("(asked 81)"),
-            "{reported}"
-        );
     }
 
     #[test]
@@ -468,26 +426,21 @@ struct Timer {
 }
 
 impl Timer {
-    fn new(realtime: bool, diagnostics: &Mutex<Vec<String>>) -> Self {
+    fn new(realtime: bool) -> Self {
         #[cfg(windows)]
         {
             let high_resolution = realtime
                 .then(tunnel_os::windows::HighResolutionTimer::new)
                 .transpose()
                 .unwrap_or_else(|error| {
-                    diagnostics
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .push(format!(
-                            "no high-resolution timer, the thread spins: {error}"
-                        ));
+                    eprintln!("tunnel: no high-resolution timer, the thread spins: {error}");
                     None
                 });
             Self { high_resolution }
         }
         #[cfg(not(windows))]
         {
-            let _ = (realtime, diagnostics);
+            let _ = realtime;
             Self {}
         }
     }

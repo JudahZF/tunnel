@@ -25,6 +25,8 @@ pub const READER: u8 = 70;
 pub struct Promotion {
     /// What the thread got, for diagnostics.
     pub granted: String,
+    /// Whether that is below the priority that it asked for.
+    pub(super) lowered: bool,
     _guard: Guard,
 }
 
@@ -55,6 +57,7 @@ pub fn promote(priority: u8, period: Period) -> Result<Promotion, String> {
         return ProAudio::enter()
             .map(|task| Promotion {
                 granted: String::from("MMCSS Pro Audio, critical"),
+                lowered: false,
                 _guard: Guard::ProAudio(task),
             })
             .map_err(|error| error.to_string());
@@ -78,6 +81,7 @@ fn promote_thread(priority: u8, period: Period) -> Result<Promotion, String> {
             Ok(handle) => {
                 return Ok(Promotion {
                     granted: format!("SCHED_FIFO {granted} (asked {priority})"),
+                    lowered: granted < priority,
                     _guard: Guard::Thread(handle),
                 });
             }
@@ -96,6 +100,7 @@ fn promote_thread(_priority: u8, period: Period) -> Result<Promotion, String> {
                 "real-time, period {} frames at {} Hz",
                 period.frames, period.rate
             ),
+            lowered: false,
             _guard: Guard::Thread(handle),
         })
         .map_err(|error| error.to_string())

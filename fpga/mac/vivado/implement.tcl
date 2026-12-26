@@ -1,5 +1,5 @@
-# Place and route the Qubit 2 harness (two RGMII MACs + disciplined clock,
-# 125 MHz from the 25 MHz reference) on the board plan's pins; no bitstream.
+# Place and route the harness (two RGMII MACs + disciplined clock, 125 MHz
+# from the 25 MHz reference) on the Qubit 1 CLG400 pin plan; no bitstream.
 # Usage: vivado -mode batch -source implement.tcl -tclargs PART OUTPUT TX_MODE RX_SHIFT_NS
 #   TX_MODE aligned (PHY TX delay off, 90 degree TXC) or shifted (PHY TX delay on)
 #   RX_SHIFT_NS PHY RX delay for the final report: 0 (aligned) or 0.25 .. 4.00
@@ -24,7 +24,7 @@ set sources [concat [lsort [glob [file join $fpga mac rtl *.sv]]] [lsort [glob [
 read_verilog -sv $sources
 set txc_shift [expr {$tx_mode eq "aligned" ? 2 : 0}]
 synth_design -top tunnel_mac_timing_top -part $part -generic TXC_SHIFT_NS=$txc_shift
-read_xdc [file join $here qubit2_pins.xdc]
+read_xdc [file join $here qubit1_pins.xdc]
 source [file join $here tunnel_rgmii.tcl]
 set ports {a b}
 foreach prefix $ports {

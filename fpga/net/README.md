@@ -28,7 +28,7 @@ RAM is not reset. No transfer is made on a reset edge.
 | `mac_abort` | Cancel the current incomplete frame on this edge; queue contents remain. `mac_ready=0` while abort or reset is high. An active abort produces reason 13. An idle abort has no diagnostic. The next transferred byte starts a fresh frame. |
 | `cfg_valid`, `cfg_ready`, `cfg_error` | Atomic configuration transaction. Ready only when no frame is active and `mac_valid=mac_abort=0`. Error is a one-cycle response to an invalid transferred config; the previous accepted config remains. Queued frames keep their original admission result and metadata. |
 | `rx_valid`, `rx_ready`, `rx_data[7:0]`, `rx_last` | Exact UDP payload, one byte per transfer. Data, last and all metadata stay stable while stalled. Packets remain in arrival order. There is a one-cycle bubble between output packets. |
-| `rx_empty` | A zero-byte UDP payload uses one transfer with valid=1, last=1, empty=1; data is ignored. Every nonempty byte has empty=0. This requires the parent-owned media-core `rx_empty` input. |
+| `rx_empty` | A zero-byte UDP payload uses one transfer with valid=1, last=1, empty=1; data is ignored. Every nonempty byte has empty=0. This drives the `rx_empty` input of the media core (`fpga/rtl`). |
 | `rx_frame_ok`, `rx_arrival_ns[79:0]`, `rx_path`, `rx_packet_id[31:0]`, `rx_dscp[5:0]` | Metadata accompanies every output transfer. Frame-ok is always 1 for published packets, including empty packets. DSCP is the received IPv4 DSCP; it is telemetry, not an admission filter. |
 | `accepted_count`, `rejected_count`, `overflow_count` | 32-bit wrapping frame counters. Accepted counts enqueue, before downstream consumption. Rejected counts every reject/active abort; overflow is its queue-full subset. Reset clears all counters. |
 | `reject_valid`, `reject_reason[3:0]`, `reject_packet_id[31:0]` | One-cycle event on rejected EOF or active abort. These events have no backpressure; consecutive frame decisions can produce consecutive events. Consumers must sample every cycle or use counters. |
@@ -54,7 +54,7 @@ with exact `cfg_vlan_id[11:0]`. At least one tag form must be enabled. VLAN ID
 4095 is rejected; IDs 0..4094 can be configured. PCP and DEI are ignored. VID 0
 is a local receive policy, not permission for a Tunnel sender to send priority
 tags (NET-06). Double tagging and 0x88a8 service tags are rejected. Multiple
-multicast groups need a wider parent-owned classifier/table; this block admits
+multicast groups need a wider classifier/table in the integrating shell; this block admits
 one group and one unicast endpoint per configuration.
 
 IPv4 version/IHL must be 4/5: all options are dropped under WIRE-02, including
@@ -136,15 +136,14 @@ The runner removes inherited `LD_LIBRARY_PATH`, `NIX_LDFLAGS`,
 `NIX_CFLAGS_COMPILE` and `NIX_CFLAGS_LINK` from child environments, matching the
 existing simulation runners. It leaves the repository Nix shell/toolchain
 selection intact. Use `--fixtures-only` for the Rust oracle or
-`--standalone-only` to test the adapter before parent-owned media port changes.
+`--standalone-only` to test the adapter without the media core.
 Default evidence is ignored under `fpga/net/.build/`; `--output PATH` overrides
 it. `results.json` records exact RTL run counts; build/run/synthesis logs and
 `fixtures/manifest.json` give the full case list and provenance.
 
 The Rust generator independently checks Ethernet/IPv4/UDP frames from slices;
 there is no existing Tunnel Ethernet parser to call. It anchors checksums with
-two fixed vectors and verifies all 22 official media-header vectors through
-the real `MediaHeader` API. Media payloads use real `MediaHeader::encode`,
+two fixed vectors. Media payloads use real `MediaHeader::encode`,
 `PayloadShape` and `pack`; downstream results come from real
 `Receiver::receive`, including WIRE-28 precedence and path mismatch counters.
 The composition harness connects the adapter to actual media RTL, never a
@@ -168,8 +167,7 @@ Validated results on 8 October 2026:
 - Eight runs total: 3224 scenarios, 9506 frame/prefix injections, 8114 completed
   output packets, 5262828 compared output bytes and 1368 observed diagnostics.
   Byte totals include the deliberately consumed prefix before an output reset.
-- Three driver mutations rejected, 22 official header vectors and two fixed
-  checksum vectors passed. Rust Clippy with warnings denied and rustfmt passed.
+- Three driver mutations rejected and two fixed checksum vectors passed. Rust Clippy with warnings denied and rustfmt passed.
 - Yosys logic check passed with zero problems. Additional
   `synth_xilinx -family xc7 -top tunnel_net_rx; check -assert; stat` mapping passed
   and used three RAMB18E1 primitives, 900 FDRE cells and 24 RAM32M primitives;
@@ -178,5 +176,4 @@ Validated results on 8 October 2026:
 Simulation and synthesis checks qualify this logic boundary for integration
 tests. They do not qualify physical Ethernet, CRC implementation, 125 MHz routed
 timing, a board image, PTP accuracy, packet timestamp capture, IGMP reachability,
-or an end-to-end audio path. Zybo Z7-10 image generation and board tests remain
-parent-owned work.
+or an end-to-end audio path. `fpga/board/test-shell` builds the Zybo Z7-10 image.

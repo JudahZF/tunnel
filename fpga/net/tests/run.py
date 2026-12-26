@@ -96,7 +96,7 @@ def main() -> None:
     fixtures = output / "fixtures"
     fixtures.mkdir(exist_ok=True)
     sources = [Path(__file__).resolve(), STRICT_CPP, NET / "tests/net_rx_tb.cpp",
-               NET / "rtl/tunnel_net_rx.sv", ROOT / "spec/vectors/media-header.json",
+               NET / "rtl/tunnel_net_rx.sv",
                ROOT / "crates/tunnel-conformance/src/bin/tunnel-fpga-net-oracle.rs"]
     if not args.standalone_only:
         sources += [NET / "tests/tunnel_net_media_test.sv", *sorted((ROOT / "fpga/rtl").glob("*.sv"))]
@@ -161,8 +161,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, RuntimeError) as error:
-        print(f"FAIL {error}", file=sys.stderr)
-        sys.exit(1)
+    main()

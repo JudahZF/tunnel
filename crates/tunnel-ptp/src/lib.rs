@@ -43,15 +43,12 @@ pub use dataset::{
     OFFSET_SCALED_LOG_VARIANCE, TIME_SOURCE_INTERNAL_OSCILLATOR, accepts_priority1,
 };
 pub use message::{
-    ANNOUNCE_LEN, Announce, Body, Correction, DELAY_RESP_LEN, DecodeError, Flags, HEADER_LEN,
-    Header, LOG_INTERVAL_DELAY_REQ, MINOR_VERSION_PTP, Message, MessageType, PortIdentity, SDO_ID,
+    ANNOUNCE_LEN, Announce, Body, Correction, DELAY_RESP_LEN, DecodeError, Flags, Header,
+    LOG_INTERVAL_DELAY_REQ, MINOR_VERSION_PTP, Message, MessageType, PortIdentity, SDO_ID,
     TIMESTAMP_MESSAGE_LEN, VERSION_PTP,
 };
 pub use servo::FrequencyAdjust;
-pub use timing::{
-    DELAY_REQ_INTERVAL_MAX, DELAY_REQ_INTERVAL_MIN, FOREIGN_MASTER_THRESHOLD,
-    FOREIGN_MASTER_TIME_WINDOW, LOCK_COUNT, OFFSET_WINDOW, T_ANNOUNCE_RX, T_SYNC_RX,
-};
+pub use timing::{DELAY_REQ_INTERVAL_MIN, LOCK_COUNT, OFFSET_WINDOW};
 pub use tlv::{
     AnnounceContext, AnnounceError, CONTROL_ADDRESS_LEN, SealedAnnounce, TLV_LENGTH_BASE,
     TunnelTlv, VerifiedAnnounce, seal_announce, verify_announce,

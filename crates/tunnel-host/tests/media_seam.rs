@@ -593,7 +593,7 @@ fn the_judged_seam_counts_as_the_cpu_path_and_loss_runs_while_owned() {
     assert_eq!(u64::try_from(forwarded).unwrap(), rx.received);
 }
 
-/// [TIME-36], F3: a datagram of a packet-owned flow whose captured mapping
+/// [TIME-36]: a datagram of a packet-owned flow whose captured mapping
 /// belongs to another timeline is dropped and counted before the judge: it
 /// neither reaches the backend nor marks its slot, so a later valid copy
 /// is accepted, and a slot with only stale copies is lost.
@@ -655,7 +655,7 @@ fn stale_steps_are_dropped_and_counted_before_the_judge() {
     assert_eq!((rx.received, rx.lost, rx.duplicate), (SLOTS - 1, 1, 0));
 }
 
-/// F7: each accepted datagram carries the receiver's held map for its
+/// Each accepted datagram carries the receiver's held map for its
 /// timestamp. Around a commit at T that changes the generation, the map
 /// and L, datagrams before T carry the first map and those from T the new
 /// one, with the presentation start of [TIME-41].
@@ -729,7 +729,7 @@ fn accepted_after_close(events: &[Event]) -> usize {
     count
 }
 
-/// Sem S1/F1: batched readers make datagrams readable 0 to 1.5 ms after
+/// Batched readers make datagrams readable 0 to 1.5 ms after
 /// their stamp. With the drain watermark and a timer wake every 8 cycles,
 /// the backend sees the same packets and cycles in the same order as with
 /// one read per datagram and a wake per cycle, so nothing is accepted
@@ -802,7 +802,7 @@ fn the_drain_watermark_keeps_batched_cycles_identical_to_per_datagram_reads() {
     );
 }
 
-/// One early-drop run (W16): flow 7 slots sent by the sender at
+/// One early-drop run: flow 7 slots sent by the sender at
 /// instant(t0), on the wire 100 µs later. The receiver's PTP time is
 /// `behind` the sender's, so the wire time reads `100 µs − behind` after
 /// the receiver's instant(t0). The reader stamp is that plus
@@ -888,11 +888,11 @@ fn delays(model: Stamp) -> impl FnMut() -> Duration {
     }
 }
 
-/// B0 (W16 reproduction A): a receiver PTP time behind the sender's by
-/// more than the early slack N marks normal datagrams early ([TIME-45]),
-/// and earlier (better) stamps give more of them. The seam's drain lag
-/// changes no disposition, a receiver clock within the slack gives none
-/// with any stamp, and `arrival_offset` reads the bias directly.
+/// A receiver PTP time behind the sender's by more than the early slack N
+/// marks normal datagrams early ([TIME-45]), and earlier (better) stamps
+/// give more of them. The seam's drain lag changes no disposition, a
+/// receiver clock within the slack gives none with any stamp, and
+/// `arrival_offset` reads the bias directly.
 #[test]
 fn early_drops_follow_the_receiver_clock_not_the_seam() {
     for behind in [0_u64, 150, 250, 400] {

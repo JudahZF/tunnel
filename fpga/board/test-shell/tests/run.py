@@ -2,7 +2,6 @@
 """Strict AXI clock/network composition and production C client qualification."""
 from __future__ import annotations
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,10 +17,6 @@ for key in ("LD_LIBRARY_PATH", "NIX_LDFLAGS", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_
     ENV.pop(key, None)
 COMMANDS: list[dict[str, object]] = []
 STRICT_C = ["-O2", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion", "-Wshadow", "-pedantic"]
-
-
-def digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def run(command: list[str], output: Path, name: str, expected: int = 0) -> str:
@@ -87,10 +82,8 @@ def main() -> None:
     output.mkdir(parents=True, exist_ok=False)
     sources = sorted([*(SHELL/"rtl").glob("*.sv"),*(ROOT/"fpga/clock/rtl").glob("*.sv"),
                       *(ROOT/"fpga/net/rtl").glob("*.sv"),*(ROOT/"fpga/net_tx/rtl").glob("*.sv")])
-    tests = [SHELL/"tests/tunnel_test_shell.sv", SHELL/"tests/bench_tb.cpp", SHELL/"client/tunnel_bench.c",
-             SHELL/"client/tunnel_bench.h", SHELL/"client/fixtures.h", Path(__file__).resolve(), SHELL/"client/fixtures.json", ROOT/"fpga/tools/strict_cpp.py"]
-    hashes = {str(p.relative_to(ROOT)):digest(p) for p in sources+tests}
-    report: dict[str, object] = {"pass":False,"status":"running","source_sha256":hashes,"commands":COMMANDS,
+    tests = [SHELL/"tests/tunnel_test_shell.sv", SHELL/"tests/bench_tb.cpp", SHELL/"client/tunnel_bench.c"]
+    report: dict[str, object] = {"pass":False,"status":"running","commands":COMMANDS,
                                 "physical_hardware_tested":False,"verilator_flags":["--assert","-Wall"],
                                 "cxx_flags":["-std=c++20","-Wall","-Wextra","-Werror"],"c_flags":STRICT_C}
     started = time.monotonic()
@@ -133,15 +126,13 @@ def main() -> None:
             run([sys.executable,str(ROOT/"fpga/tools/strict_cpp.py"),str(tests[1]),"--build",str(mutant/"obj")],output,label+"-strict-cpp")
             text=run([str(mutant/"obj/Vtunnel_test_shell")],output,label+"-simulation",1)
             assert "FAIL "+failure in text
-            mutations.append({"case":label,"detected":True,"expected_failure":failure,
-                              "mutant_source_sha256":{Path(p).name:digest(Path(p)) for p in replaced}})
+            mutations.append({"case":label,"detected":True,"expected_failure":failure})
         report["self_mutants"] = mutations
         (output/"handoff.h").write_text('#define CLOCK_UIO_NAME "clockbench"\n#define CLOCK_MAP_NAME "reg0"\n#define CLOCK_BASE 0x43c11000u\n#define NET_UIO_NAME "netloop"\n#define NET_MAP_NAME "reg0"\n#define NET_BASE 0x43c12000u\n')
         binary=output/"tunnel-bench-host"
         run([gcc,*STRICT_C,"-DBENCH_ALLOW_STUB","-I",str(output),str(tests[2]),"-o",str(binary)],output,"host-client")
         report["refusal_tests"] = refusal_tests(binary,output)
-        assert hashes == {str(p.relative_to(ROOT)):digest(p) for p in sources+tests}
-        report.update({"pass":True,"status":"passed","inputs_frozen":True,
+        report.update({"pass":True,"status":"passed",
                        "tool_versions":{"verilator":run([verilator,"--version"],output,"verilator-version").strip(),
                                         "gcc":run([gcc,"--version"],output,"gcc-version").splitlines()[0]}})
         print(json.dumps({"pass":True,"status":"passed","counts":counts,"refusal_tests":8}),flush=True)

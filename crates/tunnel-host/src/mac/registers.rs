@@ -26,83 +26,58 @@ impl Registers for tunnel_os::uio::Map {
 }
 
 /// `tunnel_mac` (ABI 1.0).
+#[allow(missing_docs, reason = "the names are those of the register map")]
 pub mod mac {
     /// "TMAC".
     pub const ID_VALUE: u32 = 0x544d_4143;
-    /// ABI 1.0.
     pub const ABI_VALUE: u32 = 0x0001_0000;
-    /// Signature.
     pub const ID: u32 = 0x000;
-    /// ABI version.
     pub const ABI: u32 = 0x004;
-    /// `RX_PIPELINE_NS`.
     pub const RX_PIPELINE: u32 = 0x008;
-    /// `TX_PIPELINE_NS`.
     pub const TX_PIPELINE: u32 = 0x00c;
-    /// Control.
     pub const CONTROL: u32 = 0x010;
-    /// Media UDP port.
     pub const MEDIA_PORT: u32 = 0x014;
     /// RX latency in ns.
     pub const RX_LATENCY: u32 = 0x018;
     /// TX latency in ns.
     pub const TX_LATENCY: u32 = 0x01c;
-    /// Status.
     pub const STATUS: u32 = 0x020;
     /// RX records lost (queue full).
     pub const RX_LOST: u32 = 0x02c;
-    /// RX records flushed.
     pub const RX_FLUSHED: u32 = 0x030;
     /// TX records lost (queue full).
     pub const TX_LOST: u32 = 0x034;
-    /// TX records flushed.
     pub const TX_FLUSHED: u32 = 0x038;
     /// `[31:24]` `TS_DEPTH`.
     pub const SHAPE: u32 = 0x03c;
-    /// RX head word 0.
     pub const RX_HEAD: u32 = 0x100;
-    /// Pop the RX head.
     pub const RX_POP: u32 = 0x130;
-    /// TX head word 0.
     pub const TX_HEAD: u32 = 0x140;
-    /// Pop the TX head.
     pub const TX_POP: u32 = 0x170;
 
-    /// Control bit: RX enable.
     pub const RX_ENABLE: u32 = 1 << 0;
-    /// Control bit: TX enable.
     pub const TX_ENABLE: u32 = 1 << 1;
-    /// Control bit: media lane enable.
     pub const MEDIA_ENABLE: u32 = 1 << 2;
-    /// Control bit: RX timestamps.
     pub const RX_TIMESTAMPS: u32 = 1 << 3;
-    /// Control bit: TX timestamps.
     pub const TX_TIMESTAMPS: u32 = 1 << 4;
-    /// Control bit: path B.
     pub const PATH_B: u32 = 1 << 5;
-    /// Control bit: IRQ enable.
     pub const IRQ_ENABLE: u32 = 1 << 6;
 
-    /// Status bit: RX record ready.
     pub const RX_READY: u32 = 1 << 0;
-    /// Status bit: TX record ready.
     pub const TX_READY: u32 = 1 << 1;
 
     /// RX counters at 0x040..0x068 and TX counters at 0x080..0x094.
     pub const RX_COUNTERS: u32 = 0x040;
-    /// TX counters.
     pub const TX_COUNTERS: u32 = 0x080;
 }
 
 /// `tunnel_mac_frame_port` (ABI 1.0).
+#[allow(missing_docs, reason = "the names are those of the register map")]
 pub mod port {
     /// "TMFP".
     pub const ID_VALUE: u32 = 0x544d_4650;
-    /// ABI 1.0.
     pub const ABI_VALUE: u32 = 0x0001_0000;
-    /// Signature.
     pub const ID: u32 = 0x000;
-    /// ABI version.
     pub const ABI: u32 = 0x004;
     /// Control: `[0]` IRQ on a held RX frame, `[1]` IRQ on the MAC IRQ.
     pub const CONTROL: u32 = 0x008;
@@ -120,7 +95,6 @@ pub mod port {
     pub const TX_INDEX: u32 = 0x020;
     /// RX buffer, word n = bytes 4n..4n+3, little-endian.
     pub const RX_WINDOW: u32 = 0x400;
-    /// TX buffer.
     pub const TX_WINDOW: u32 = 0xa00;
     /// Bytes in each window.
     pub const WINDOW_BYTES: usize = 1536;
@@ -131,36 +105,26 @@ pub mod port {
     pub const IRQ_MAC: u32 = 1 << 1;
     /// Status bit: an RX frame is held.
     pub const RX_HELD: u32 = 1 << 0;
-    /// Status bit: TX buffer busy.
     pub const TX_BUSY: u32 = 1 << 1;
 }
 
 /// `tunnel_mdio` (ABI 1.0).
+#[allow(missing_docs, reason = "the names are those of the register map")]
 pub mod mdio {
     /// "TMDI".
     pub const ID_VALUE: u32 = 0x544d_4449;
-    /// ABI 1.0.
     pub const ABI_VALUE: u32 = 0x0001_0000;
-    /// Signature.
     pub const ID: u32 = 0x000;
-    /// ABI version.
     pub const ABI: u32 = 0x004;
     /// `[31:16]` PHYS, `[15:0]` minimum divider.
     pub const SHAPE: u32 = 0x008;
-    /// MDC divider.
     pub const DIVIDER: u32 = 0x00c;
-    /// PHY reset bits.
     pub const PHY_RESET: u32 = 0x010;
-    /// Status.
     pub const STATUS: u32 = 0x014;
-    /// Command.
     pub const COMMAND: u32 = 0x018;
-    /// Extended register address.
     pub const EXT_ADDRESS: u32 = 0x01c;
-    /// Result of the last read.
     pub const RESULT: u32 = 0x020;
 
-    /// Status bit: busy.
     pub const BUSY: u32 = 1 << 0;
     /// Status bit: no response to the last read.
     pub const NO_RESPONSE: u32 = 1 << 2;

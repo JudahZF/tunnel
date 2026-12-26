@@ -1,12 +1,12 @@
 //! The operating system calls of the Tunnel host runtime that the standard
 //! library and socket2 do not wrap: the IPv4 Don't Fragment option
-//! ([WIRE-01]), on Linux the batched media receive ([`batch`]) and, on Windows, the high-resolution timer and the MMCSS
-//! task of [PROF-35]. Also the datagram ring of the socket readers
+//! ([WIRE-01]), on Linux the batched media receive ([`batch`]) and, on
+//! Windows, the high-resolution timer and the MMCSS task of [PROF-35]. Also the datagram ring of the socket readers
 //! ([`ring`]), whose windows a receive fills in place. On Linux, for the
 //! hardware class: UIO register maps and interrupts ([`uio`]) and a TAP
 //! interface ([`tap`]) for the PL MAC.
 //!
-//! The rest of the workspace forbids `unsafe` code. Here each foreign call
+//! All other crates but tunnel-pipewire forbid `unsafe` code. Here each foreign call
 //! sits in one small function: its arguments are plain values that live
 //! for the call, and its result is checked. Each `unsafe` block says why
 //! the call is sound.
@@ -31,22 +31,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// each role depends on the [`ZyboPlacement`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiagnosticThreadRole {
-    /// The Observer output worker: FIFO85 on CPU0 (clock90), FIFO68 on CPU1
-    /// (frame).
+    /// The Observer output worker.
     Output,
-    /// The media thread: FIFO80 on CPU1 (clock90), FIFO70 on CPU1 (frame).
+    /// The media thread.
     Media,
-    /// The readers of precise (media) sockets: FIFO70 on CPU0 (clock90),
-    /// FIFO72 on CPU1 (frame), above the media thread that their drain
-    /// watermark releases.
+    /// The readers of precise (media) sockets.
     PreciseReader,
-    /// Both PTP socket readers: FIFO90 (clock90) or FIFO80 (frame) on CPU0.
+    /// Both PTP socket readers.
     PtpReader,
     /// The device control group (the PTP, control and product drivers and
-    /// the control socket readers): FIFO90 (clock90) or FIFO40 (frame) on
-    /// CPU0. The group shares one level: its threads talk over std mpsc
-    /// channels, and a receiver above a preempted sender on the same CPU
-    /// spins in `sched_yield`.
+    /// the control socket readers). The group shares one level: its threads
+    /// talk over std mpsc channels, and a receiver above a preempted sender
+    /// on the same CPU spins in `sched_yield`.
     Control,
     /// Normal priority on CPUs 0 and 1.
     Ordinary,
@@ -56,13 +52,11 @@ pub enum DiagnosticThreadRole {
 /// is reset-on-fork.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ZyboPlacement {
-    /// The capture-pool-16 placement: control and PTP above the output on
-    /// CPU0, media alone on CPU1.
+    /// Control and PTP above the output on CPU0, media alone on CPU1.
     #[default]
     Clock90,
-    /// The frame path (Observer V0, plan H): PTP readers and the control
-    /// group on CPU0, below threaded NAPI (FIFO85, set outside the
-    /// process); reader, media and output on CPU1.
+    /// The frame path: PTP readers, output and control group on CPU0;
+    /// reader and media on CPU1.
     Frame,
 }
 

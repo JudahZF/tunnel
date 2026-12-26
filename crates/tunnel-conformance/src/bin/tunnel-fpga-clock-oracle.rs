@@ -286,10 +286,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "rust_step_actions": step_actions,
         "rust_frequency_actions": frequency_actions,
         "rust_state_actions": state_actions,
-        "rust_rtc_actions": rtc_actions,
-        "source": "PtpTimestamp, MediaTime, ClockMachine, ClockAction, FrequencyAdjust",
         "ideal_ptp_timestamps": true,
-        "phy_accuracy_qualified": false,
     });
     fs::write(output.join("fixtures.txt"), trace)?;
     fs::write(

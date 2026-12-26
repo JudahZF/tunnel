@@ -6,16 +6,9 @@ import argparse
 import json
 from pathlib import Path
 import shutil
-from types import ModuleType
+import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def load(path: Path, name: str) -> ModuleType:
-    module = ModuleType(name)
-    module.__file__ = str(path)
-    exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
-    return module
 
 
 def main() -> None:
@@ -29,8 +22,10 @@ def main() -> None:
                  "fpga/rtl", "fpga/board/test-shell", "fpga/clock/rtl", "fpga/net/rtl", "fpga/net_tx/rtl"):
         shutil.copytree(ROOT / name, fixture / name, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(ROOT / "fpga/board/tunnel_media_axi.sv", fixture / "fpga/board/tunnel_media_axi.sv")
-    manual = load(fixture / "fpga/tools/build_zybo.py", "manual")
-    combined = load(fixture / "fpga/tools/build_zybo_test_shell.py", "combined")
+    # Import the copies: their ROOT is the fixture.
+    sys.path.insert(0, str(fixture / "fpga/tools"))
+    import build_zybo as manual
+    import build_zybo_test_shell as combined
     cases = []
 
     def refuses(name: str, action) -> None:
@@ -49,7 +44,7 @@ def main() -> None:
         paths = manual.hardware_sources(tcl)
         if builder is combined:
             paths += [fixture / "fpga/tools/build_zybo_test_shell.py", *combined.rtl_sources()]
-        hashes = builder.frozen(paths)
+        hashes = manual.frozen(paths)
         required = [*dependencies, f"fpga/board/tcl/{tcl}", "fpga/board/reset-tests/run.py", "fpga/board/reset-tests/reset_tb.sv"]
         if not set(required) <= hashes.keys():
             raise AssertionError("hardware dependency closure omits required inputs")
@@ -57,15 +52,9 @@ def main() -> None:
             path = fixture / name
             original = path.read_bytes()
             path.write_bytes(original + b"\nchanged fixture input\n")
-            refuses(f"{tcl}:{name}", lambda: builder.guard(hashes))
+            refuses(f"{tcl}:{name}", lambda: manual.guard(hashes))
             path.write_bytes(original)
-        builder.guard(hashes)
-
-    helper = fixture / "fpga/tools/build_zybo.py"
-    original = helper.read_bytes()
-    helper.write_bytes(original + b"\n# changed after dynamic import\n")
-    refuses("loaded helper hash must describe executed bytes", lambda: combined.frozen([]))
-    helper.write_bytes(original)
+        manual.guard(hashes)
 
     hw = out / "hardware-fixture"
     (hw / "ip").mkdir(parents=True)

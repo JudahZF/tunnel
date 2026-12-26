@@ -1,4 +1,4 @@
-//! NAPI deferral on a follower (W16 reproduction B, W32, W35): datagrams
+//! NAPI deferral on a follower (kernel receive batching): datagrams
 //! reach the host only at NAPI poll instants, master → follower only,
 //! against Tunnel's real PTP driver and servo on `SimNet`. PTP assumes
 //! symmetric paths, so the hold biases the follower behind the master.
@@ -8,7 +8,7 @@
 //! host-class servo (smallest-delay Sync of 12, integral-term projection,
 //! 2 s loop, rate step cap) keeps the hold out of the clock rate. It also
 //! weighs the Sync and the `Delay_Req` direction by their spread, so that a
-//! hold on one direction does not bias the offset (W35). The master's Sync
+//! hold on one direction does not bias the offset. The master's Sync
 //! dither ([TIME-53]) keeps the holds of consecutive Syncs independent when
 //! the poll grid keeps its phase against the Sync grid for seconds.
 
@@ -60,11 +60,11 @@ enum Poll {
     /// Per-IRQ NAPI: no hold.
     Off,
     /// Each period is `period` + U(0, `jitter`): a random walk that
-    /// changes the Sync phase in the poll interval within a few Syncs (W23).
+    /// changes the Sync phase in the poll interval within a few Syncs.
     Walk { period: u64, jitter: u64 },
     /// A grid on the master's time scale that slips by one period every
     /// `beat_s` seconds, plus a U(0, `jitter`) per poll that does not add
-    /// up (W32). Without a Sync dither, consecutive Syncs then wait about
+    /// up. Without a Sync dither, consecutive Syncs then wait about
     /// as long as each other for seconds. A negative beat slips the
     /// Sync phase so that the hold jumps up once per beat.
     Grid {
@@ -160,7 +160,7 @@ struct Follower {
     fault: Option<Fault>,
 }
 
-/// A change of the network from true time 200 s (R4).
+/// A change of the network from true time 200 s.
 #[derive(Clone, Copy, Debug)]
 enum Fault {
     /// Only the `Delay_Resp` messages whose sequenceId is a multiple of
@@ -194,7 +194,7 @@ impl Fault {
 }
 
 impl Follower {
-    /// The W23 and W32 follower: a 50 µs link, no send jitter.
+    /// A 50 µs link, no send jitter.
     const W32: Self = Self {
         poll: Poll::Off,
         tx_us: [0, 0],
@@ -206,16 +206,16 @@ impl Follower {
         fault: None,
     };
 
-    /// The board of B4b (W35), gro 200 µs: the W32 poll grid, a master send
-    /// jitter of U(0, 40 µs) + U(0, 150 µs) (publisher wake-up and USB NIC),
-    /// a Sync-only episode every 90 s on average, and a 24 µs link. With
-    /// the previous servo (the Sync direction alone) this model gives the
-    /// board's B4b numbers: |`offset_f`| per second p50 / p95 / p99 34 / 88 /
-    /// 115 µs (board 28 / 84 / 113), rate standard deviation 30 ppm (26),
-    /// earliest arrival per second p10 / p50 / p90 −87 / −41 / −3 µs (−87 /
-    /// −39 / +5), about 20 early datagrams per 180 s (29). Several
-    /// independent delays on the Sync path put its lucky Sync 60–90 µs
-    /// above the delay floor; that is the board's standing early bias.
+    /// The board of B4b, gro 200 µs: a phase-locked poll grid, a master send
+    /// jitter of U(0, 40 µs) + U(0, 150 µs) (publisher wake-up and USB NIC), a
+    /// Sync-only episode every 90 s on average, and a 24 µs link. With the
+    /// Sync direction alone this model gives the board's B4b numbers:
+    /// |`offset_f`| per second p50 / p95 / p99 34 / 88 / 115 µs (board 28 / 84
+    /// / 113), rate standard deviation 30 ppm (26), earliest arrival per
+    /// second p10 / p50 / p90 −87 / −41 / −3 µs (−87 / −39 / +5), about 20
+    /// early datagrams per 180 s (29). Several independent delays on the Sync
+    /// path put its lucky Sync 60–90 µs above the delay floor; that is the
+    /// board's standing early bias.
     const B4B: Self = Self {
         poll: Poll::Grid {
             period: 250,
@@ -236,8 +236,8 @@ impl Follower {
         fault: None,
     };
 
-    /// B4b with `gro_flush_timeout` 100 µs or 300 µs: W32's poll grid for
-    /// each.
+    /// B4b with `gro_flush_timeout` 100 µs or 300 µs, each with its own poll
+    /// grid.
     const fn b4b_gro(gro_us: u64) -> Self {
         let poll = match gro_us {
             100 => Poll::Grid {
@@ -445,12 +445,12 @@ fn run(follower: Follower, seed: u64, secs: usize) -> Run {
     run
 }
 
-/// W16 table rows "fix a+b" with the host servo: deferral off and
-/// `gro_flush_timeout` 100 µs and 200 µs (`deploy/observer-rt.sh`) with a
-/// random-walk poll grid keep the follower Locked on at least 99 % of the
-/// samples, with a median |offset| of at most 5 µs, no or almost no early
-/// datagrams, and a locked rate that moves by at most 50 ppm per Sync.
-/// With the Sync direction alone (W23) the medians were 9 and 15 µs.
+/// Deferral off and `gro_flush_timeout` 100 µs and 200 µs
+/// (`deploy/observer-rt.sh`) with a random-walk poll grid keep the
+/// follower Locked on at least 99 % of the samples, with a median |offset|
+/// of at most 5 µs, no or almost no early datagrams, and a locked rate
+/// that moves by at most 50 ppm per Sync. With the Sync direction alone
+/// the medians were 9 and 15 µs.
 #[test]
 fn short_napi_deferral_keeps_ptp_locked_inside_the_early_slack() {
     // Poll, preempt % and µs, least locked samples of 600, most early in
@@ -504,16 +504,15 @@ fn short_napi_deferral_keeps_ptp_locked_inside_the_early_slack() {
     }
 }
 
-/// W32: the board's poll grid holds its phase against the Sync grid and
-/// slips once per 20–40 s. With the Sync dither, `gro_flush_timeout` 100,
-/// 200 and 300 µs give no early datagram in 180 s. So does a static gro
-/// 500 grid (poll 625 µs, W16's B0) since W35: the clean `Delay_Req`
-/// direction carries the offset (it gave about 300 ppm with the Sync
-/// direction alone). The dither is still needed: without it the static
-/// grid holds every Sync for the same time, so the Sync direction shows no
-/// spread, takes the weight, and the follower sits 290 µs behind (15 %
-/// early). A follower 200 µs behind the master shows that the early count
-/// sees such drops.
+/// The board's poll grid holds its phase against the Sync grid and slips
+/// once per 20–40 s. With the Sync dither, `gro_flush_timeout` 100, 200
+/// and 300 µs give no early datagram in 180 s. So does a static gro 500
+/// grid (poll 625 µs): the clean `Delay_Req` direction carries the offset
+/// (it gave about 300 ppm with the Sync direction alone). The dither is
+/// still needed: without it the static grid holds every Sync for the same
+/// time, so the Sync direction shows no spread, takes the weight, and the
+/// follower sits 290 µs behind (15 % early). A follower 200 µs behind the
+/// master shows that the early count sees such drops.
 #[test]
 fn sync_dither_keeps_a_phase_locked_napi_grid_inside_the_early_slack() {
     let grid = |period, jitter, beat_s| Poll::Grid {
@@ -554,12 +553,12 @@ fn sync_dither_keeps_a_phase_locked_napi_grid_inside_the_early_slack() {
     }
 }
 
-/// The W35 gates on the B4b model ([`Follower::B4B`]) at `gro_flush_timeout`
+/// The gates on the B4b model ([`Follower::B4B`]) at `gro_flush_timeout`
 /// 100, 200 and 300 µs, and with the hold on the master instead (the
 /// publisher following the board): no early datagram, Locked on at least
 /// 99.9 % of the samples, a mean offset under 15 µs and no offset beyond
-/// 80 µs. `seeds` × `secs` per row; the path delay window fills in about
-/// 3 minutes, so short runs see a larger bias.
+/// 80 µs. `seeds` × `secs` per row; the path delay window fills in about 3
+/// minutes, so short runs see a larger bias.
 fn b4b_gates(seeds: u64, secs: usize, bias_us: i128) {
     for follower in [
         Follower::b4b_gro(100),
@@ -570,7 +569,7 @@ fn b4b_gates(seeds: u64, secs: usize, bias_us: i128) {
             ..Follower::B4B
         },
     ] {
-        let (mut locked, mut samples, mut early, mut worst) = (0, 0, 0, 0);
+        let (mut locked, mut samples, mut worst) = (0, 0, 0);
         let mut means = Vec::new();
         for seed in 1..=seeds {
             let run = run(follower, seed, secs);
@@ -596,41 +595,40 @@ fn b4b_gates(seeds: u64, secs: usize, bias_us: i128) {
             );
             locked += run.locked;
             samples += run.offsets.len();
-            early += seen;
             worst = worst.max(run.worst_us());
             means.push(run.mean_us());
         }
         println!(
             "{:?} swapped {}: locked {locked}/{samples}, mean offset per seed {means:?} µs, \
-             worst {worst} µs, early {early} ppm",
+             worst {worst} µs",
             follower.poll, follower.swapped,
         );
     }
 }
 
-/// [`b4b_gates`] for one seed and 300 s. The previous servo held this
-/// follower 57 µs behind the master, swung to 190 µs, and dropped early
-/// datagrams.
+/// [`b4b_gates`] for one seed and 300 s. A servo with the Sync direction
+/// alone holds this follower 57 µs behind the master and swings to 190 µs.
 #[test]
 fn b4b_follower_has_no_offset_bias_or_excursion() {
     b4b_gates(1, 300, 20);
 }
 
-/// [`b4b_gates`] as W35 ran them: 10 seeds × 1800 s per row. Run with
-/// `cargo test --release -p tunnel-host --test ptp_deferral -- --ignored`.
+/// [`b4b_gates`] for 10 seeds × 1800 s per row. Run with
+/// `cargo test --release -p tunnel-host --test ptp_deferral -- --ignored
+/// --nocapture` to see the table.
 #[test]
-#[ignore = "W35 gate run: 4 rows × 10 seeds × 1800 s"]
+#[ignore = "long run: 4 rows × 10 seeds × 1800 s"]
 fn b4b_gates_over_ten_seeds() {
     b4b_gates(10, 1_800, 15);
 }
 
-/// R4-3: the B4b model, seed 1, keeps only one `Delay_Resp` in 3 or in 20
-/// from 200 s to 500 s. The `Delay_Req` window then goes stale or holds
-/// fewer than 8 exchanges, and `offset_f` is the lucky Sync of 12 alone,
-/// 60–90 µs above the floor here. Before, the follower stayed Locked on
-/// that estimate with up to 192 µs offset (about 1000 samples beyond bound
-/// A). It now leaves Locked, and once all responses arrive again it locks
-/// within 40 s, with no early datagram and no offset beyond 80 µs.
+/// The B4b model, seed 1, keeps only one `Delay_Resp` in 3 or in 20 from
+/// 200 s to 500 s. The `Delay_Req` window then goes stale or holds fewer
+/// than 8 exchanges, and `offset_f` is the lucky Sync of 12 alone, 60–90
+/// µs above the floor here. Locked on that estimate, the follower would be
+/// up to 192 µs off. It leaves Locked, and once all responses arrive again
+/// it locks within 40 s, with no early datagram and no offset beyond 80
+/// µs.
 #[test]
 fn b4b_follower_is_not_locked_on_the_sync_estimate_alone() {
     for n in [3, 20] {
@@ -658,12 +656,11 @@ fn b4b_follower_is_not_locked_on_the_sync_estimate_alone() {
     }
 }
 
-/// R5-1: the B4b model, seed 90, loses every `Delay_Resp` from 200 s to
-/// 500 s. The 200 s age empties the delay window, and the first
-/// measurements after the loss build a new floor. Before, that floor was
-/// current at once, and the follower locked again at 501 s while the floor
-/// and the frequency estimate still moved: 37 samples Locked beyond bound
-/// A, up to 158 µs off. It now locks only once the new floor settles.
+/// The B4b model, seed 90, loses every `Delay_Resp` from 200 s to 500 s.
+/// The 200 s age empties the delay window, and the first measurements
+/// after the loss build a new floor. The follower locks only once the new
+/// floor settles: at 501 s, while the floor still moves, it would be up to
+/// 158 µs off.
 #[test]
 fn b4b_follower_relocks_on_a_settled_floor_after_a_long_loss() {
     let follower = Follower {
@@ -686,13 +683,12 @@ fn b4b_follower_relocks_on_a_settled_floor_after_a_long_loss() {
     );
 }
 
-/// R4-1: the B4b model, seed 1, with a path delay that rises by 10 µs in
-/// both directions every 10 s from 200 s to 500 s, in both orientations.
-/// Before, the floor check followed the rise, and the follower stayed
-/// Locked up to 178 µs off (about 2500 samples beyond bound A). It now
-/// restarts the delay window when no measurement confirms the old floor
-/// for 30 s or 48 in a row are 100 µs above it, and acquires again until
-/// 128 measurements set the new floor.
+/// The B4b model, seed 1, with a path delay that rises by 10 µs in both
+/// directions every 10 s from 200 s to 500 s, in both orientations. A
+/// floor check that follows the rise leaves the follower Locked up to 178
+/// µs off. The filter restarts the delay window when no measurement
+/// confirms the old floor for 30 s or 48 in a row are 100 µs above it, and
+/// acquires again until 128 measurements set the new floor.
 #[test]
 fn b4b_follower_is_not_locked_on_a_rising_path_delay() {
     for swapped in [false, true] {

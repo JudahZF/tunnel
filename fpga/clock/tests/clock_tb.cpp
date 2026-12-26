@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <deque>
 #include <fstream>
-#include <functional>
 #include <iostream>
 #include <limits>
 #include <stdexcept>

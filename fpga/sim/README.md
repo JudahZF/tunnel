@@ -6,15 +6,14 @@ Run from the repository root in the FPGA development shell:
 nix develop -c python3 fpga/sim/run.py --output /tmp/tunnel-fpga
 ```
 
-The default suite runs 18 media profiles and the exact time converter. Each runs
-with continuous transfers and deterministic input bubbles/output stalls. Builds
+The default suite runs 18 media profiles. Each runs with continuous transfers and deterministic input bubbles/output stalls. Builds
 use Verilator `-Wall --assert` and C++20 `-Wall -Wextra -Werror`.
 
 Expected bytes, signed samples, missing-sample flags, and counters come from real
-Rust `MediaHeader`, packing APIs, `Receiver`, `TxFlow`, and PTP/media time APIs.
+Rust `MediaHeader`, packing APIs, `Receiver` and `TxFlow`.
 A second real receiver with nonzero marker samples identifies sample presence,
 including valid zero samples. The harness rejects intentional changes to a
-capture sample, TX byte, receiver counter, and time-conversion result.
+capture sample, TX byte and receiver counter.
 
 | Profiles | Rate | N | Channels | L | Internal time |
 | --- | --- | --- | --- | --- | --- |
@@ -31,8 +30,8 @@ All profiles use a 16-packet ring. The suite covers the exact N/C shapes of all
 25 packing vectors, plus one channel at every N and the maximum channel counts
 161/80/40/20. Every signed edge value is tested even in one-channel/N3 packets.
 
-The committed sets are 22 media-header, 25 payload-packing, 36 media-time, and
-12 A/B-merge vectors: 95 unique IDs. Header tests include zero-byte UDP via
+The committed sets are 22 media-header, 25 payload-packing and 12 A/B-merge
+vectors: 59 unique IDs. Header tests include zero-byte UDP via
 `rx_empty`. The header is exact; the payload uses the selected profile. Packing
 vectors use their exact committed payloads in matching profiles. A/B traces
 replay stable chronological arrivals before equal-time presentations, compare
@@ -49,6 +48,8 @@ expectations are counted separately from completed transfers.
 The `c128` profile also sends 64 packets with each 128-channel source frame paced
 at 96 kHz on a 50 MHz simulation clock. Continuous mode requires each frame to
 complete before the next sample handoff. Stalled mode reports missed handoffs.
+In that test 192 frames complete with zero late handoffs in continuous mode
+and 177 in stalled mode.
 A separate eight-packet burst checks both-bank FIFO order and requires source
 backpressure when both packet banks fill.
 
@@ -58,10 +59,8 @@ backpressure when both packet banks fill.
 # Generate and verify real Rust fixtures; no RTL PASS is claimed.
 python3 fpga/sim/run.py --fixtures-only --output /tmp/tunnel-fixtures
 
-# Legacy channel selection remains supported.
-nix develop -c python3 fpga/sim/run.py --channels 2 --channels 128 --output /tmp/tunnel-small
-
-# Select profiles; the time converter still runs.
+# Select profiles.
+nix develop -c python3 fpga/sim/run.py --profile c2 --profile c128 --output /tmp/tunnel-small
 nix develop -c python3 fpga/sim/run.py --profile host-48k --profile d5000 --output /tmp/tunnel-focused
 
 # Record bounded VCDs; default bound is 20000 cycles per file.
@@ -74,15 +73,7 @@ parameters, comparison totals, and waveform paths/hashes. It reports partial
 coverage for selected profiles and zero RTL passes for fixtures-only runs. A
 source change during verification fails the run. Each profile directory contains
 its `trace.txt`, `manifest.json`, build, and continuous/stalled logs. Waveforms
-cover the clock-step case and the time converter's bounded initial command run.
-
-The converter under `fpga/time` checks all 36 official vectors directly in RTL,
-plus 520 deterministic supplemental cases. It accepts full PTP seconds48/ns32
-values, rejects malformed seconds via its wider 64-bit command input, and
-reports range/overflow errors. Floor PTP-to-media takes 64 divider cycles; ceil
-media-to-PTP takes 128. Responses remain stable under backpressure. Serial
-restoring division and reduced constant shift/add fractions use no division or
-multiplication operators. Both directions have reset-cancellation tests.
+cover the clock-step case.
 
 These are port-level simulation results. The paced TX case is a bounded 64-packet
 case; it does not qualify sustained RX/TX wire rate, Ethernet framing, DMA,

@@ -36,15 +36,6 @@
 //! ([`media::handle::MediaHandle`]); what the cycle stops using comes back
 //! the same way and is freed there. The PTP clock is read lock-free
 //! ([`ptp_clock::PtpClock`]).
-//!
-//! # Seams with tunnel-device
-//!
-//! The control driver of tunnel-device uses these modules: [`driver`],
-//! [`clock`], [`ptp_clock`], [`net`] (the trait and its types), [`config`],
-//! [`store`], [`records`], [`random`], [`link`], [`runtime`] (the trait),
-//! [`ptp::messages`], [`product::messages`], [`product::port`],
-//! [`media::types`], [`media::handle`], [`media::packet`] and [`audio`]
-//! (the API).
 
 pub mod audio;
 #[cfg(target_os = "linux")]

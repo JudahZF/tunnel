@@ -3,14 +3,13 @@
 //! The generator makes every vector set of section 3 (VEC-12) with Tunnel
 //! core, as UTF-8 JSON with LF line ends, two-space indents and the key
 //! order of the README (VEC-02). Each vector is made from its inputs: the
-//! inputs run through Tunnel core to give `expected` ([`format::Operation`]).
+//! inputs run through Tunnel core to give `expected` (`format::Operation`).
 //! Every made-up input (sample values, message bytes, key bytes) comes from
 //! a fixed seed, so the output is the same on every run.
 //!
-//! The binary `tunnel-vectors` writes the files into [`VECTOR_DIR`]; with
-//! `--check` it fails when a file there differs from the generator output
-//! (VEC-01). The crate tests run the same check on the committed files, and
-//! read every file back as an independent reader would (VEC-11).
+//! The binary `tunnel-vectors` writes the files into [`VECTOR_DIR`]. The
+//! crate tests fail when a committed file differs from the generator output
+//! (VEC-01), and read every file back as an independent reader would (VEC-11).
 
 #![allow(
     clippy::struct_field_names,
@@ -26,7 +25,7 @@
 use std::path::Path;
 use std::{fmt, fs, io};
 
-pub mod format;
+mod format;
 pub mod sets;
 
 use format::Rendered;

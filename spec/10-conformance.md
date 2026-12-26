@@ -1,7 +1,5 @@
 # 10 Conformance
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Protected flows (codes pr and ps) added 5 November 2026.
-
 This document defines how an implementation shows that it conforms to Tunnel v0. Conformance is functional: packet formats, control behaviour and the integrity of audio, DMX and video. A test suite checks these automatically. Timing is not part of the automatic suite. Each product measures its timing by hand with the method in section 6.
 
 Terms, conventions, identifiers and constants are in [README.md](README.md). The test vector format is in [vectors/README.md](vectors/README.md).
@@ -27,19 +25,6 @@ Terms, conventions, identifiers and constants are in [README.md](README.md). The
 | ps | Devices that declare protected send, capabilities key 13 (09-device-profiles.md section 2.3). |
 
 A test with two codes joined by "and" applies to devices that have both. Tests with the code mc apply to every master-capable device, whatever its capabilities key 8 lists: the master builds and admits flows of every essence for other devices (05-authority-and-routing.md section 8).
-
-Informative: the essence tests that each named profile must pass, from the essences that 09-device-profiles.md section 5 gives it.
-
-| Profile | Essences (key 8) | Tests marked dmx | Tests marked video |
-| --- | --- | --- | --- |
-| Qubit 2 (5.1) | audio | No | No |
-| Qubit 1 PS version (5.2) | audio | No | No |
-| Host library (5.3) | audio, dmx | Yes | No |
-| macOS sound card (5.4), Linux sound card (5.5) | audio | No | No |
-
-Qubit 2 and the host library are master-capable, so they pass the mc tests for DMX and video routing (CT-AB-07, CT-ROUTE-20 to CT-ROUTE-22, CT-DISC-12, CT-NET-06). v0 names no video profile. A device that lists video passes the video tests.
-
-The codes pr and ps, and the tests CT-AB-08 to CT-AB-14, CT-ROUTE-23 and CT-ROUTE-24, come from the protected flows proposal. The host library profile (09 section 5.3) declares key 12, so it passes the pr tests; a host library app that sends protected flows declares key 13 and passes the ps tests. Every master-capable device passes CT-ROUTE-23 and CT-ROUTE-24 (code mc).
 
 **[CONF-03]** An implementation MUST pass every test vector set that covers a function it implements (section 5).
 
@@ -424,7 +409,7 @@ Covers: 05: liveness.
 **CT-ROUTE-13 Split and rejoin.** Applies: mc. Network: N2, split into two halves.
 Procedure: (a) split the network so the DUT is master in one half and an emulated master takes over the other half. Commit different changes in each half. Rejoin. (b) As (a), with the emulated master at a higher epoch than the DUT. (c) A device that accepted a master with an epoch above the DUT's joins the DUT's half, with no master-capable device in its own half.
 Pass: (a) and (b): one master remains: the one with the higher epoch, or, with equal epochs, the BMCA winner with a new epoch. Each device keeps its own committed table. The master removes flow halves whose other side is gone. (c) the device registers with the DUT; within 5 s the DUT's epoch rises above the device's accepted epoch, and the device accepts the DUT.
-Covers: README: rejoin rule; 05: rejoin, epoch.
+Covers: 05: rejoin (section 5.5), epoch.
 
 **CT-ROUTE-14 Lost devices.** Applies: mc. Network: N2.
 Procedure: (a) an endpoint is active on emulated host X and declared by emulated host Y, and its media runs to emulated receivers. X goes silent. After the DUT marks X lost, a client sends SetActive for Y. Later X returns with its old table. (b) An emulated device restarts between its final StageAck and the Commit.
@@ -560,7 +545,7 @@ Covers: [PROD-17], [PROD-19].
 **CT-PROD-03 Loss, reorder and duplicates.** Applies: all. Network: N1.
 Procedure: send 1 000 messages of random lengths on one lane. Drop 10 % of the reference's data datagrams, reorder them, and send some twice.
 Pass: the DUT echoes each message once, in order. Its acks follow section 5.2 of 07. Only the first echo has the session start flag (checked through the reference's own receiver).
-Covers: [PROD-33], [PROD-36], [PROD-38], [PROD-39].
+Covers: [PROD-33], [PROD-36], [PROD-38].
 
 **CT-PROD-04 Retransmission and give-up.** Applies: all. Network: N1.
 Procedure: send one message. Do not acknowledge the echo.

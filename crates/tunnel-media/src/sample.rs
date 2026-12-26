@@ -31,13 +31,6 @@ impl Sample {
         self.0
     }
 
-    /// Returns the sample whose 24-bit two's complement word is the low 24
-    /// bits of `word`. Bits 24 to 31 are ignored.
-    pub const fn from_bits(word: u32) -> Self {
-        // Move bit 23 to bit 31, then shift back with sign extension.
-        Self((word << 8).cast_signed() >> 8)
-    }
-
     /// Returns the 3-byte big-endian wire form.
     pub const fn to_be_bytes(self) -> [u8; 3] {
         let [_, high, middle, low] = self.0.to_be_bytes();
@@ -68,10 +61,6 @@ mod tests {
         for (sample, bytes) in cases {
             assert_eq!(sample.to_be_bytes(), bytes);
             assert_eq!(Sample::from_be_bytes(bytes), sample);
-            assert_eq!(
-                Sample::from_bits(u32::from_be_bytes([0, bytes[0], bytes[1], bytes[2]])),
-                sample
-            );
         }
         assert_eq!(Sample::new(0x80_0000), None);
         assert_eq!(Sample::new(-0x80_0001), None);

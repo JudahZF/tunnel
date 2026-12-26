@@ -77,16 +77,6 @@ impl DuplicateCache {
         }
     }
 
-    /// The number of live entries, as of the last call that took `now`.
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// True when the cache holds no entry.
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     fn purge(&mut self, now: Instant) {
         self.entries.retain(|entry| now < entry.expires());
     }
@@ -261,6 +251,6 @@ mod tests {
             cache.lookup(at(40), SENDER, RequestId(1)),
             CacheLookup::Stored(&[1])
         );
-        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.entries.len(), 2);
     }
 }

@@ -585,7 +585,7 @@ fn worst_and_false_lock(samples: &[(i128, ClockState)], bound: i128) -> (i128, u
     (worst.unwrap_or(0), false_lock)
 }
 
-/// R3-1: each Sync and its `Follow_Up` wait the same 0 to 100 µs.
+/// Each Sync and its `Follow_Up` wait the same 0 to 100 µs.
 fn late_sync_pairs(message: &Message) -> u64 {
     match message.message_type() {
         MessageType::Sync | MessageType::FollowUp => {
@@ -600,16 +600,16 @@ fn late_sync_pairs(message: &Message) -> u64 {
 /// error in ppt.
 type Phase = (fn(u16) -> bool, i128);
 
-/// [TIME-54], R3-1: a host-class follower whose Syncs wait 0 to 100 µs and
-/// whose `Delay_Req` exchanges are clean puts almost all the weight on the
+/// [TIME-54]: a host-class follower whose Syncs wait 0 to 100 µs and whose
+/// `Delay_Req` exchanges are clean puts almost all the weight on the
 /// `Delay_Req` direction. The `Delay_Resp` messages then stop while Sync
 /// goes on and its oscillator moves by +20 ppm; later only one in 3
 /// arrives while it moves back by 20 ppm; then all arrive again. The
-/// follower drops the stale and old exchanges, follows the Sync direction, never
-/// steps, and stays well inside bound A. With the exchanges back, it
+/// follower drops the stale and old exchanges, follows the Sync direction,
+/// never steps, and stays well inside bound A. With the exchanges back, it
 /// weights both directions again: the Sync direction alone would hold it
-/// about 8 µs behind. Before, it moved the old exchanges with its own
-/// frequency estimate: 1.2 ms off 60 s after the change, and Locked.
+/// about 8 µs behind. Old exchanges moved with the servo's own frequency
+/// estimate would put it 1.2 ms off after 60 s, and Locked.
 #[test]
 fn host_follower_tracks_when_delay_responses_stop() {
     let mut sim = Sim::new();
@@ -648,14 +648,14 @@ fn host_follower_tracks_when_delay_responses_stop() {
     assert_eq!(sim.nodes[follower].machine.state(), ClockState::Locked);
 }
 
-/// [TIME-54], R3-2: a host-class master's time jumps back while the
+/// [TIME-54]: a host-class master's time jumps back while the
 /// follower's `Delay_Req` is in flight, so its `Delay_Resp` arrives before
 /// any Sync of the new timeline. That exchange mixes two timelines. On the
 /// 5 µs link a 10 ms jump gives it a path delay of about −5 ms: the
 /// follower rejects it. On a 3 ms path a 5 ms jump gives +0.5 ms, which
 /// only the new delay window after the step removes. Either way the
-/// follower steps at most twice and locks again. Before, the −5 ms stayed
-/// in the delay minimum: 232 steps in 300 s, and 5 ms behind. A conforming
+/// follower steps at most twice and locks again. A −5 ms that stays in the
+/// delay minimum gives 232 steps in 300 s, and 5 ms behind. A conforming
 /// master never steps ([TIME-35]); this is a fault test.
 #[test]
 fn host_follower_recovers_from_a_master_jump_across_a_delay_req() {
@@ -700,7 +700,7 @@ fn host_follower_recovers_from_a_master_jump_across_a_delay_req() {
     }
 }
 
-/// R3-4: a hardware-class master and a host-class follower whose
+/// A hardware-class master and a host-class follower whose
 /// `Delay_Req` messages wait 0 to 300 µs; Sync is clean. Every datagram
 /// waits `before` ns more for 200 s; then PTP is lost for `outage` ns,
 /// and every datagram waits `after` ns more for 60 s. Returns the samples
@@ -742,10 +742,10 @@ fn path_delay_change(
     )
 }
 
-/// [TIME-54], R3-4: the path delay rises by 300 µs in both directions.
+/// [TIME-54]: the path delay rises by 300 µs in both directions.
 /// Sync is clean and carries the weight, so on the old delay floor the
 /// follower would move 300 µs behind the master and report Locked for
-/// minutes (R3: −294 µs at 30 s, −300 µs at 120 s). It finds the new floor
+/// minutes (−294 µs at 30 s, −300 µs at 120 s). It finds the new floor
 /// in two delay blocks after the change (6 to 9 s), leaves Locked, and
 /// locks again near the master.
 #[test]
@@ -765,7 +765,7 @@ fn host_follower_relocks_after_a_path_delay_increase() {
     );
 }
 
-/// [TIME-54], R3-4: the path delay falls by 300 µs in both directions. The
+/// [TIME-54]: the path delay falls by 300 µs in both directions. The
 /// delay minimum follows at once; the follower stays Locked and inside
 /// bound A.
 #[test]
@@ -807,7 +807,7 @@ fn delay_req_jitter(message: &Message, now: u64, jitter: u64) -> u64 {
     }
 }
 
-/// R4: a hardware-class master and a host-class follower on the 5 µs link.
+/// A hardware-class master and a host-class follower on the 5 µs link.
 /// Each datagram waits what `impairment` returns for its message and send
 /// time, or is lost. Runs to `end` and returns the follower's offset and
 /// state every 100 ms from 200 s on, its states from 200 s, and its steps.
@@ -830,15 +830,15 @@ fn host_follower_from_200_s(
     )
 }
 
-/// [TIME-54], R4-1: from 200 s the path delay rises by 10 µs in both
-/// directions every 10 s, to 300 µs at 500 s; `Delay_Req` messages wait 0
-/// to 300 µs. Each step is far below the measurements' spread, so a check
-/// against the running median of the blocks missed it: the follower stayed
-/// Locked and 190 µs off (−174 µs at 400 s). Here no confirmation of the
-/// old floor comes for 30 s, the window restarts on the risen measurements
-/// and the follower acquires again; it never reports Locked beyond bound A.
-/// 50 s after the rise ends it is Locked within half of bound A: a floor
-/// that measurements still confirm can be up to 60 µs low.
+/// [TIME-54]: from 200 s the path delay rises by 10 µs in both directions
+/// every 10 s, to 300 µs at 500 s; `Delay_Req` messages wait 0 to 300 µs.
+/// Each step is far below the measurements' spread, so a check against the
+/// running median of the blocks misses it: the follower stays Locked and
+/// 190 µs off. Here no confirmation of the old floor comes for 30 s, the
+/// window restarts on the risen measurements and the follower acquires
+/// again; it never reports Locked beyond bound A. 50 s after the rise ends
+/// it is Locked within half of bound A: a floor that measurements still
+/// confirm can be up to 60 µs low.
 #[test]
 fn host_follower_does_not_stay_locked_on_a_slowly_rising_path_delay() {
     let ramp = |now: u64| 10_000 * (now.saturating_sub(200 * SECOND) / (10 * SECOND)).min(30);
@@ -861,10 +861,10 @@ fn host_follower_does_not_stay_locked_on_a_slowly_rising_path_delay() {
     );
 }
 
-/// [TIME-54], R4-1: a rise of 150 µs in both directions at 200 s, inside a
+/// [TIME-54]: a rise of 150 µs in both directions at 200 s, inside a
 /// `Delay_Req` jitter of 0 to 600 µs. The rise is smaller than the gap
-/// between the block medians and the floor, so the running median missed
-/// it, and the follower stayed Locked and 150 µs off for minutes. Here 48
+/// between the block medians and the floor, so a running median misses
+/// it, and the follower stays Locked and 150 µs off for minutes. Here 48
 /// measurements in a row more than 100 µs above the floor restart the
 /// window, and the follower locks again near the master once 128 set the
 /// new floor.
@@ -892,13 +892,13 @@ fn host_follower_relocks_after_a_path_delay_rise_inside_the_jitter() {
     );
 }
 
-/// [TIME-54], R4-2: only one `Delay_Resp` in `n` arrives, from the start;
-/// `Delay_Req` messages wait 0 to 300 µs, and the path delay rises by
-/// 300 µs in both directions at 200 s. Before, the delay window aged only
-/// with arriving exchanges: one in 100 kept the old floor for minutes, and
-/// the follower stayed Locked 290 µs off. With fewer than 8 exchanges in
-/// 3 s the offset comes from the Sync direction alone, which does not
-/// qualify timing: the follower does not report Locked at all.
+/// [TIME-54]: only one `Delay_Resp` in `n` arrives, from the start;
+/// `Delay_Req` messages wait 0 to 300 µs, and the path delay rises by 300
+/// µs in both directions at 200 s. A window that ages only with arriving
+/// exchanges keeps the old floor for minutes at one in 100, and the
+/// follower stays Locked 290 µs off. With fewer than 8 exchanges in 3 s
+/// the offset comes from the Sync direction alone, which does not qualify
+/// timing: the follower does not report Locked at all.
 #[test]
 fn host_follower_with_sparse_delay_responses_is_not_locked() {
     for n in [4, 20, 100] {
@@ -920,7 +920,7 @@ fn host_follower_with_sparse_delay_responses_is_not_locked() {
     }
 }
 
-/// [TIME-54], R4-2: every `Delay_Resp` is lost from 200 s to 300 s while
+/// [TIME-54]: every `Delay_Resp` is lost from 200 s to 300 s while
 /// the path delay rises by 300 µs in both directions; Sync goes on. The
 /// follower leaves Locked when its `Delay_Req` window goes stale, and the
 /// old floor, without a confirmation for 30 s, does not qualify timing
@@ -952,7 +952,7 @@ fn host_follower_relocks_on_fresh_delay_evidence_after_lost_responses() {
     );
 }
 
-/// R5's Sync noise: each Sync and its `Follow_Up` wait the same delay, the
+/// Sync noise: each Sync and its `Follow_Up` wait the same delay, the
 /// sum of U(0, 40 µs), U(0, 150 µs) and U(0, 250 µs) drawn from the
 /// sequenceId and `seed`. Other messages wait none.
 fn sync_noise(message: &Message, seed: u64) -> u64 {
@@ -967,12 +967,11 @@ fn sync_noise(message: &Message, seed: u64) -> u64 {
     z % 40_000 + z.rotate_left(13) % 150_000 + z.rotate_left(29) % 250_000
 }
 
-/// [TIME-54], R5-1: under R5's Sync noise every `Delay_Resp` is lost from
-/// 200 s to 500 s. The 200 s age empties the delay window, and the first
-/// measurements after the loss build a new floor. Before, that floor was
-/// current at once: seed 1 locked again 1.3 s after the loss, while the
-/// floor and the frequency estimate still moved, and was up to 139 µs off.
-/// A floor that an empty window builds now qualifies only once it settles.
+/// [TIME-54]: under [`sync_noise`] every `Delay_Resp` is lost from 200 s
+/// to 500 s. The 200 s age empties the delay window, and the first
+/// measurements after the loss build a new floor. It qualifies only once
+/// it settles: a floor that is current at once locks seed 1 up to 139 µs
+/// off.
 #[test]
 fn host_follower_relocks_on_a_settled_floor_after_the_window_ages_out() {
     for seed in 1..=4 {
@@ -997,11 +996,9 @@ fn host_follower_relocks_on_a_settled_floor_after_the_window_ages_out() {
     }
 }
 
-/// [TIME-54]: a host-class follower starts under R5's Sync noise. Before,
-/// an empty delay window counted as current, so the follower locked on the
-/// first few measurements, whose smallest sits far above the floor: 30 of
-/// 50 seeds were Locked beyond bound A, up to 667 µs off. It now locks only
-/// on a settled floor.
+/// [TIME-54]: a host-class follower starts under [`sync_noise`]. It locks
+/// only on a settled floor: the smallest of the first few measurements
+/// sits far above the floor, up to 667 µs off.
 #[test]
 fn host_follower_starts_on_a_settled_floor() {
     for seed in 1..=8 {
@@ -1021,11 +1018,10 @@ fn host_follower_starts_on_a_settled_floor() {
     }
 }
 
-/// [TIME-54]: under R5's Sync noise all PTP traffic is lost for 1 s at
-/// 200 s. Holdover clears the delay window. Before, the first measurements
-/// after it built a floor that was current at once, and the follower locked
-/// on it: 40 of 50 seeds were Locked beyond bound A. It now locks again only
-/// once the new floor settles.
+/// [TIME-54]: under [`sync_noise`] all PTP traffic is lost for 1 s at 200
+/// s. Holdover clears the delay window. The follower locks again only once
+/// the new floor settles: on the first measurements alone, 40 of 50 seeds
+/// were Locked beyond bound A.
 #[test]
 fn host_follower_relocks_on_a_settled_floor_after_holdover() {
     for seed in 1..=4 {
@@ -1049,12 +1045,11 @@ fn host_follower_relocks_on_a_settled_floor_after_holdover() {
     }
 }
 
-/// [TIME-54], R7-2: from 200 s for 15 s each Sync and its `Follow_Up` wait
-/// 300 µs more, with under 10 µs of jitter; the path is otherwise quiet. The
-/// rise restarts the delay window. Before, the quiet restarted floor
-/// qualified after 8 measurements in a row within 10 µs of it, and every
-/// seed was Locked beyond bound A until the episode ended, up to 254 µs. A
-/// restarted floor now settles only by count, which outlasts the episode.
+/// [TIME-54]: from 200 s for 15 s each Sync and its `Follow_Up` wait 300
+/// µs more, with under 10 µs of jitter; the path is otherwise quiet. The
+/// rise restarts the delay window. A restarted floor settles only by
+/// count, which outlasts the episode: 8 measurements in a row within 10 µs
+/// of it would lock every seed up to 254 µs off.
 #[test]
 fn host_follower_does_not_lock_on_a_short_quiet_rise() {
     for seed in 1..=4 {
@@ -1086,13 +1081,12 @@ fn host_follower_does_not_lock_on_a_short_quiet_rise() {
     }
 }
 
-/// [TIME-54], [AB-19], R5-2: from 200 s Sync and `Follow_Up` arrive on one
-/// path at a time, alternating every 500 ms, under R5's noise on the
-/// Syncs. Each change of parent port clears the windows, and they never
-/// fill again. Before, each change renewed the 3 s exception, and the
-/// follower stayed Locked on the Sync estimate throughout, up to 315 µs
-/// off. The exception now runs from the first change only: the follower
-/// acquires 3 s after it and does not lock again.
+/// [TIME-54], [AB-19]: from 200 s Sync and `Follow_Up` arrive on one path
+/// at a time, alternating every 500 ms, under [`sync_noise`]. Each change
+/// of parent port clears the windows, and they never fill again. The 3 s
+/// exception runs from the first change only: renewed at each change, it
+/// would keep the follower Locked on the Sync estimate, up to 315 µs off.
+/// The follower acquires 3 s after it and does not lock again.
 #[test]
 fn port_changes_do_not_extend_the_sync_estimate_exception() {
     let mut sim = Sim::new();

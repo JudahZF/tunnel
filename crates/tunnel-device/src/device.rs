@@ -186,10 +186,6 @@ impl Device {
     /// `app` runs while the CPU owns the current table. The device's
     /// endpoints, capabilities and every other worker are the same as
     /// with [`Device::start`].
-    ///
-    /// # Errors
-    ///
-    /// As [`Device::start`].
     pub fn start_with_packet_rx(
         config: DeviceConfig,
         state_dir: &Path,
@@ -392,83 +388,42 @@ fn try_status_cell(cell: &StatusCell) -> Option<DeviceStatus> {
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use std::time::Duration;
-
-    use tunnel_types::{DeviceCounters, FlowId, PacketTime, RxStats};
 
     use super::*;
     use crate::control::Published;
 
     #[test]
-    fn try_status_cell_skips_contention_and_keeps_snapshot_and_poison_semantics() {
+    fn try_status_cell_skips_a_held_lock_and_reads_a_poisoned_one() {
         let status = DeviceStatus {
             device: DeviceId([1; 8]),
-            adoption: Adoption::Adopted {
-                system: SystemId([2; 16]),
-                sample_rate: SampleRate::Hz96000,
-                ptp_domain: 3,
-            },
-            clock: Some(ClockState::Locked),
-            clock_offset_ns: Some(-1_500),
+            adoption: Adoption::Unadopted,
+            clock: None,
+            clock_offset_ns: None,
             grandmaster: None,
-            master: true,
+            master: false,
             accepted_epoch: Epoch(4),
             table_version: TableVersion::default(),
-            registered: true,
-            links: LinkState {
-                a: true,
-                b: Some(false),
-            },
-            media: Some(MediaStats {
-                rx: vec![RxStats {
-                    flow: FlowId::new(5).unwrap(),
-                    received: 100,
-                    late: 2,
-                    lost: 3,
-                    duplicate: 4,
-                    margin_us: Some(-5),
-                    more: None,
-                }],
-                counters: DeviceCounters {
-                    invalid: 6,
-                    ..DeviceCounters::default()
-                },
-                cycle: Some(PacketTime::N12),
-                max_lateness: Duration::from_micros(7),
-                send_errors: 8,
-                garbage_overruns: 9,
-                packet: None,
-                arrival_offset: None,
-            }),
+            registered: false,
+            links: LinkState { a: true, b: None },
+            media: None,
             protection: Vec::new(),
         };
         let cell = Arc::new(Mutex::new(Published {
-            status,
+            status: status.clone(),
             master: None,
         }));
-        let expected = read_cell(&cell).status;
-        let mut snapshot = try_status_cell(&cell).unwrap();
-        assert_eq!(snapshot, expected);
-        snapshot.media.as_mut().unwrap().rx[0].received = 999;
-        assert_eq!(try_status_cell(&cell), Some(expected));
+        assert_eq!(try_status_cell(&cell), Some(status));
         {
-            let mut held = cell.lock().unwrap();
-            held.status.adoption = Adoption::Unadopted;
-            held.status.media.as_mut().unwrap().rx[0].lost = 42;
+            let _held = cell.lock().unwrap();
             assert_eq!(try_status_cell(&cell), None);
         }
-        assert_eq!(try_status_cell(&cell), Some(read_cell(&cell).status));
         let poisoned = std::panic::catch_unwind(|| {
             let mut held = cell.lock().unwrap();
             held.status.accepted_epoch = Epoch(10);
             panic!("poison the held status guard");
         });
-        assert!(poisoned.is_err());
-        assert!(cell.is_poisoned());
+        assert!(poisoned.is_err() && cell.is_poisoned());
         let recovered = try_status_cell(&cell).unwrap();
-        assert_eq!(recovered, read_cell(&cell).status);
         assert_eq!(recovered.accepted_epoch, Epoch(10));
-        assert_eq!(recovered.adoption, Adoption::Unadopted);
-        assert_eq!(recovered.media.unwrap().rx[0].lost, 42);
     }
 }

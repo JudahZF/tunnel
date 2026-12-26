@@ -11,10 +11,10 @@ All ports use the same `clk`; `rst` is synchronous. The default reference is
 122.88 MHz and **25 MHz**. A PS FCLK or other reference must be configured at the selected
 frequency, and any CDC bridge must transfer each whole command and response.
 The Zybo Z7-10's verified PS FCLK choices are 100/25/50 MHz; selecting or deriving
-125 MHz requires separate board integration and timing constraints. The parent
-has built a Zybo Z7-10 image with nominal 25 MHz PS/PL clocking; compose this
-module with `REF_HZ=25000000` for that image. This does not measure the physical
-reference frequency or establish PTP accuracy.
+125 MHz requires separate board integration and timing constraints. The Zybo
+Z7-10 image (`../board/test-shell`) has nominal 25 MHz PS/PL clocking and uses
+`REF_HZ=25000000`. This does not measure the physical reference frequency or
+establish PTP accuracy.
 
 ## Command contract
 
@@ -327,9 +327,6 @@ cycle's full time, fractional phase, ceil sample edge, media count, status,
 queue record and snapshot. Rust fixtures come from actual `PtpTimestamp`,
 `ClockMachine`, `ClockAction` and `FrequencyAdjust` APIs, including a real
 servo at ±200 ppm with ideal two-step Sync/E2E delay exchanges and holdover.
-The official converter's 36 vectors remain owned by the time verification
-agent. That converter is validated/frozen; this module derives its own exact
-seed and does not depend on the converter's handshake or availability.
 
 `tests/synth_ooc.tcl PART REF_HZ OUTPUT` optionally builds and routes this
 module alone, with an explicit clock, 2 ns input delay and zero output delay.
@@ -338,65 +335,23 @@ actual synchronous register paths. It does not assign board pins or prove
 integrated board timing. Inspect its setup/hold and
 resource reports before including the actuator in an integrated board build.
 
-The frozen run on 8 October 2026 passed all four simulation configurations:
-4,679,048 checked cycles, 5,345 sample edges, 4,920 timestamp captures,
-13,704 held/current queue-head comparisons, 2,360 command results including
-180 rejections, and 228 timeline flushes. Each reference compared 28 exact
-Rust seed fixtures, 4 real ClockMachine step actions, 446 frequency fixtures
-(441 ClockMachine outputs and 5 explicit FrequencyAdjust bounds), and 10 state
-actions. See `VERIFICATION.json` for per-reference counts and source hashes.
+The strict run on 13 October 2026 (commit `fec1673`) passed all four simulation
+configurations: 4,531,208 checked cycles, 5,108 sample edges, 4,920 timestamp
+captures, 13,704 queue-head comparisons, 1,436 command results including 180
+rejections, and 228 timeline flushes.
 
-Vivado 2025.2 routed this block alone on `xc7z010clg400-1` at **25 MHz**:
-3,035 LUTs, 2,853 registers, 0 BRAM, 0 DSP; WNS +23.441 ns and WHS +0.069 ns,
-with no failing setup/hold endpoints. The latest 100 MHz reference route
-missed setup by 1.107 ns. Use `REF_HZ=25000000` in the parent's Zybo hardware
-test shell. Integrated timing, physical clock measurement, MAC/PHY capture
-and latency calibration remain separate qualification gates.
+Routed timing, Vivado 2025.2, slack in ns:
 
-**125 MHz (13 October 2026).** For one clock domain with `fpga/mac`, three
-exact restructurings shorten the per-cycle paths. Every output is unchanged:
-- The second carry compares the current nanoseconds with a registered
-  `1 s − increment` (updated with the increment), so the sum, the wrapped
-  sum and the carry are parallel carry chains.
-- `timeline == 2^64−1` is a register that changes only with the timeline.
-  The ±500 ppm range check uses 30-bit signed arithmetic.
-- In `tunnel_clock_initialize`, constant addends (seed nanoseconds, the +1
-  sample and the +2 rounding term) start the product register instead of
-  following a multiply or divide step. The 16-bit distance subtraction moves
-  to the result wait state, long before the result is accepted (edge 513).
+| Part | Reference | Scope | WNS | WHS | Date (2026) |
+| --- | --- | --- | ---: | ---: | --- |
+| `xc7z010clg400-1` | 25 MHz | this block alone (3,035 LUTs, 2,853 registers, 0 BRAM, 0 DSP) | +23.441 | +0.069 | 8 October |
+| `xc7z010clg400-1` | 100 MHz | this block alone | **−1.107** | +0.098 | 8 October |
+| `xc7z020clg400-2` | 125 MHz | this block alone (3,018 LUTs, 2,899 registers) | +0.284 | +0.052 | 13 October |
+| `xc7z020clg400-1` | 125 MHz | this block alone | **−0.039** | +0.065 | 13 October |
+| `xc7z020clg400-2` | 125 MHz | two-port MAC harness (`../mac/README.md`) | +0.129 | +0.032 | 13 October |
+| `xc7z020clg400-1` | 125 MHz | two-port MAC harness | **−0.159** | +0.019 | 13 October |
 
-The strict suite gives results identical to the previous RTL on the same
-fixtures (all four references). Routed alone at 125 MHz with this script's
-abstract 2 ns input delay: `xc7z020clg400-2` WNS +0.284 ns, WHS +0.052 ns
-(3,018 LUTs, 2,899 registers); `xc7z020clg400-1` WNS −0.039 ns, WHS
-+0.065 ns. On −1 the failing paths start at command input ports (2 ns input
-delay) and end in time loads or this module's own queue flushes. Integrated
-with the MAC (`fpga/mac/vivado`: registered command sources, the MAC keeps
-its own queues): with one MAC port, the clock met 125 MHz on both grades
-(clock-register setup +0.284 ns on −1, +0.890 ns on −2; evidence in commit
-3bb95fd). On the two-port Qubit 2 harness, −2 meets (clock-register setup
-+0.607 ns, whole harness WNS +0.129 ns) and −1 misses by 0.159 ns on three
-endpoints: the second carry compare to the `now_ns` clock enable. The Qubit 2
-plan requires −2. Before 13 October the block alone
-missed 125 MHz on `xc7z020clg400-2` by 0.831 ns.
-
-The 13 October strict run used fixtures that the current Rust servo
-produces (`tunnel-ptp` changed on 10–13 October): 4,531,208 checked cycles,
-5,108 sample edges, 4,920 timestamp captures, 13,704 queue-head comparisons,
-1,436 command results including 180 rejections and 228 timeline flushes. Each
-reference compared 28 seed fixtures, 4 step actions, 215 frequency fixtures
-and 10 state actions. The previous RTL gives identical per-reference results
-on these fixtures.
-
-The successful target command, from `fpga/clock/.build`, was:
-
-```sh
-env -u LD_LIBRARY_PATH -u NIX_CFLAGS_COMPILE -u NIX_CFLAGS_LINK -u NIX_LDFLAGS \
-  nix develop /home/user/Projects/quanta/tunnel --command sh -c \
-  'export LD_LIBRARY_PATH="$TUNNEL_VIVADO_LIBRARY_PATH"; \
-   exec /opt/Xilinx/2025.2/Vivado/bin/vivado -mode batch -nojournal \
-   -log vivado25.log \
-   -source /home/user/Projects/quanta/tunnel/fpga/clock/tests/synth_ooc.tcl \
-   -tclargs xc7z010clg400-1 25000000 \
-   /home/user/Projects/quanta/tunnel/fpga/clock/.build/ooc25'
-```
+The Zybo needs `REF_HZ=25000000` because 100 MHz misses. The -1 grade misses
+125 MHz: alone on the command input ports, in the harness on the second carry
+compare to the `now_ns` clock enable. Integrated timing, physical clock
+measurement, MAC/PHY capture and latency calibration remain separate gates.

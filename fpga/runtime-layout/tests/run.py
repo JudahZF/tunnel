@@ -65,24 +65,13 @@ def main() -> int:
     result = {"schema_version": 1, "status": "running", "pass": False, "inputs_frozen": False,
               "started_utc": datetime.now(timezone.utc).isoformat(), "physical_hardware_tested": False,
               "board_integrated": False, "scope": "one flow; two C2/N3/96k layouts L16->L8; channel permutations; injected time",
-              "source_guard_probes": [],
               "source_sha256": hashes, "commands": [], "runs": {}, "mutants": [],
               "no_actions": ["no existing source edits", "no board access", "no network or device actions", "no commit/push"]}
 
     def save() -> None:
         (output / "results.json").write_text(json.dumps(result, indent=2) + "\n")
 
-    def verify_inputs(expected: dict[str, str], current: dict[str, str]) -> None:
-        if current != expected:
-            changed = sorted(name for name in current.keys() | expected.keys() if current.get(name) != expected.get(name))
-            raise RuntimeError(f"qualification source/spec/vector mutation: {changed}")
-
-    def guard() -> None:
-        current = {str(path.relative_to(ROOT)): sha(path) for path in sources()}
-        verify_inputs(hashes, current)
-
     def command(name: str, argv: list[str], env: dict | None = None, expected: int = 0) -> str:
-        guard()
         print("+ " + " ".join(argv), flush=True)
         completed = subprocess.run(argv, cwd=ROOT, env=env, text=True,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -91,7 +80,6 @@ def main() -> int:
         result["commands"].append({"name": name, "argv": argv, "exit_code": completed.returncode,
                                     "log": str(log), "log_sha256": sha(log)})
         save()
-        guard()
         if completed.returncode != expected:
             print(completed.stdout[-12000:], flush=True)
             raise RuntimeError(f"{name}: expected exit {expected}, got {completed.returncode}; {log}")
@@ -204,19 +192,10 @@ def main() -> int:
             if "FAIL " not in log or reason not in log:
                 raise RuntimeError(f"{name} RTL mutant did not fail its intended check: {log}")
             result["mutants"].append({"name": f"rtl-{name}", "rejected": True, "sha256": sha(copy), "reason": reason})
-        for index, source in enumerate((rtl[0], rtl[3], ORACLE, ROOT / "crates/tunnel-media/src/tx.rs")):
-            probe = output / f"guard-probe-{index}-{source.name}"
-            probe.write_bytes(source.read_bytes())
-            expected_probe = {str(probe): sha(probe)}
-            probe.write_bytes(probe.read_bytes() + b"\n// intentional copied-input mutation\n")
-            try:
-                verify_inputs(expected_probe, {str(probe): sha(probe)})
-            except RuntimeError:
-                result["source_guard_probes"].append({"source": str(source.relative_to(ROOT)),
-                    "copied_input": str(probe), "rejected": True, "mutant_sha256": sha(probe)})
-            else:
-                raise RuntimeError("copied-input guard failed to refuse mutation")
-        guard()
+        current = {str(path.relative_to(ROOT)): sha(path) for path in sources()}
+        if current != hashes:
+            changed = sorted(name for name in current.keys() | hashes.keys() if current.get(name) != hashes.get(name))
+            raise RuntimeError(f"qualification source/spec/vector mutation: {changed}")
         result.update(status="passed", **{"pass": True}, inputs_frozen=True,
                       finished_utc=datetime.now(timezone.utc).isoformat())
         save()

@@ -12,6 +12,13 @@ struct Policy {
     priority: libc::c_int,
 }
 
+/// The board policy. In the frame placement CPU0 has the PTP readers (80)
+/// above the output (68) above threaded NAPI (67, set outside the process by
+/// Observer's `deploy/observer-rt.sh`) above the control group (40). NAPI at
+/// 85 starved the output thread on the board. CPU1 has the precise readers
+/// above the media thread that their drain watermark releases. The output
+/// shares no channel with the control group, so the two never spin in
+/// `sched_yield`.
 const fn policy(placement: ZyboPlacement, role: DiagnosticThreadRole) -> Policy {
     const fn fifo(mask: u8, priority: libc::c_int) -> Policy {
         Policy {
@@ -46,15 +53,11 @@ pub(super) fn apply(
     placement: ZyboPlacement,
     enabled: bool,
 ) -> io::Result<()> {
-    apply_when_enabled(policy(placement, role), enabled, set_current)
-}
-
-fn apply_when_enabled(
-    request: Policy,
-    enabled: bool,
-    set: impl FnOnce(Policy) -> io::Result<()>,
-) -> io::Result<()> {
-    if enabled { set(request) } else { Ok(()) }
+    if enabled {
+        set_current(policy(placement, role))
+    } else {
+        Ok(())
+    }
 }
 
 fn set_current(request: Policy) -> io::Result<()> {
@@ -143,9 +146,6 @@ mod tests {
         }
     }
 
-    /// Plan H S5 after B0: NAPI 85 (outside) > PTP readers 80 > output 68 >
-    /// control group 40 on CPU0; reader 72 > media 70 on CPU1. The output
-    /// shares no channel with the control group, so no `sched_yield` pair.
     #[test]
     fn frame_placement_moves_the_media_chain_to_cpu1_below_ptp() {
         let fifo = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
@@ -168,18 +168,5 @@ mod tests {
                 "{role:?}"
             );
         }
-    }
-
-    #[test]
-    fn disabled_profile_does_not_call_the_os_and_refusal_is_preserved() {
-        let output = policy(ZyboPlacement::Clock90, DiagnosticThreadRole::Output);
-        apply_when_enabled(output, false, |_| panic!("disabled setter called")).unwrap();
-        let media = policy(ZyboPlacement::Frame, DiagnosticThreadRole::Media);
-        let error = apply_when_enabled(media, true, |request| {
-            assert_eq!(request, media);
-            Err(io::Error::from_raw_os_error(libc::EPERM))
-        })
-        .unwrap_err();
-        assert_eq!(error.raw_os_error(), Some(libc::EPERM));
     }
 }

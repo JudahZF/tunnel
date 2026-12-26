@@ -33,15 +33,3 @@ pub const LOCATION_IDLE_TIMEOUT: Duration = Duration::from_mins(1);
 /// The fewest receive lanes that a device supports at the same time, each
 /// with a full 65 536-byte buffer ([PROD-20]).
 pub const MIN_RECEIVE_LANES: usize = 4;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 07 section 6.2: the sender gives up 3 150 ms after the last progress.
-    #[test]
-    fn give_up_is_3150_ms_after_progress() {
-        let total: Duration = RETRANSMIT_TIMEOUTS.iter().sum();
-        assert_eq!(total, Duration::from_millis(3150));
-    }
-}

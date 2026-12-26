@@ -18,7 +18,7 @@ fn committed_files_equal_the_generator_output() {
     );
 }
 
-/// `tunnel-vectors --check` reports a changed file, a missing file and a
+/// [`differences`] reports a changed file, a missing file and a
 /// file that the generator does not make.
 #[test]
 fn check_finds_each_kind_of_difference() {

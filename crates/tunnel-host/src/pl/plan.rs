@@ -43,10 +43,6 @@ pub struct LayoutError {
 impl Layout {
     /// The engine's channels in `endpoints`: their sink channels, then
     /// their source channels, each in declaration order, must be exactly C.
-    ///
-    /// # Errors
-    ///
-    /// [`LayoutError`].
     pub fn new(shape: PlShape, endpoints: &[EndpointDecl]) -> Result<Self, LayoutError> {
         let channels = |kind| -> Vec<ChannelRef> {
             endpoints
@@ -75,11 +71,6 @@ impl Layout {
             sources,
         })
     }
-
-    /// The shape.
-    pub fn shape(&self) -> PlShape {
-        self.shape
-    }
 }
 
 /// Resolves the MAC address of a unicast destination.
@@ -104,8 +95,6 @@ pub struct TxProgram {
     pub mac: [u8; 6],
     /// The media DSCP of the system ([NET-04]).
     pub dscp: Dscp,
-    /// The table's epoch, opaque to the PL.
-    pub epoch: u32,
 }
 
 /// What the engine runs for one table.
@@ -246,7 +235,6 @@ pub fn plan(
             destination,
             mac,
             dscp: table.system_config.dscp_media,
-            epoch: table.version.epoch.0,
         });
     }
     Ok(program)
@@ -384,7 +372,7 @@ mod tests {
         let group = Ipv4Addr::new(239, 10, 1, 2);
         let program = run(&table(vec![tx(5, group)], vec![rx(5)])).unwrap();
         let sent = program.tx.unwrap();
-        assert_eq!((sent.mac, sent.epoch), ([0x01, 0, 0x5e, 10, 1, 2], 7));
+        assert_eq!(sent.mac, [0x01, 0, 0x5e, 10, 1, 2]);
         assert_eq!(run(&table(vec![], vec![])), Ok(Program::default()));
     }
 

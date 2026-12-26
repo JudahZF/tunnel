@@ -1,7 +1,5 @@
 # 09 Device profiles
 
-Status: **draft 0.1**, 2 October 2026. DMX, video and 256-channel changes 19 October 2026. Protected flows (keys 12 and 13, section 2.3) added 5 November 2026.
-
 This document defines the two latency classes, the capability declaration, the rules for DMX and video devices, persistence, the host OS requirements and the named device profiles. Terms, conventions, identifiers and constants are in [README.md](README.md). The `capabilities` type is in [cddl/common.cddl](cddl/common.cddl).
 
 ## 1. Latency classes
@@ -113,7 +111,7 @@ The buffer holds about *L*<sub>v</sub> of the stream plus one frame. For example
 
 ### 2.3 Protected flows
 
-From the protected flows proposal, accepted 5 November 2026. [03-redundancy.md](03-redundancy.md) section 9 has the device rules.
+[03-redundancy.md](03-redundancy.md) section 9 has the device rules.
 
 **[PROF-58]** A device MUST declare protected receive (key 12) only if it meets every receiver rule of 03 section 9 (AB-23, AB-24, AB-26 to AB-31, AB-33, AB-34) for every protected RX half that it accepts, up to its declared RX flow limit (key 5). Each main and each backup RX half counts as one RX flow. The receiver holds both halves of a group in buffers of L + 2 × N samples per channel, as [TIME-45] says for each half.
 

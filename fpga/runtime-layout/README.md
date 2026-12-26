@@ -82,12 +82,12 @@ the deferred packet boundary, and delay TX generation past that boundary.
 Another mutant forgets the cursor after a completed packet; the held-bank
 commit and clock-step fixture must reject that change.
 Source, spec and vector hashes
-are checked before and after every command. The freeze includes all workspace
-Cargo manifests and all consumed conformance library modules. Copied wrapper,
-immutable TX, oracle and Rust TX inputs demonstrate byte-mutation refusal.
+are checked at the end of the run. The freeze includes all workspace
+Cargo manifests and all consumed conformance library modules.
 `results.json` records exact command
 arguments, tool versions, logs, counts, waveforms, mutations and frozen status.
 
-This closes a bounded two-layout differential proof. It does not establish
+The fixtures hold 14 scenarios, compared in both modes. This closes a bounded
+two-layout differential proof. It does not establish
 runtime N/C/rate tables, flow removal, multiple flows/destinations, board
 integration, sustained throughput or physical conformance.

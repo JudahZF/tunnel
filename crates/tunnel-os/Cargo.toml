@@ -22,8 +22,8 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Threading",
 ] }
 
-# The only crate outside the workspace's `unsafe_code = "forbid"`: the same
-# lints, with each `unsafe` block documented instead.
+# With tunnel-pipewire, one of two crates outside the workspace's
+# `unsafe_code = "forbid"`: the same lints, with each `unsafe` block documented instead.
 [lints.rust]
 missing_docs = "warn"
 unsafe_op_in_unsafe_fn = "deny"

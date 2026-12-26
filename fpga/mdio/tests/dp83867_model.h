@@ -193,8 +193,6 @@ public:
         partner_ = partner;
         negotiate();
     }
-    Speed speed() const { return speed_; }
-    bool full_duplex() const { return full_duplex_; }
     bool link() const { return speed_ != Speed::none; }
 
     // A reset that the PHY makes without the station: IEEE (BMCR[15]) or
@@ -210,13 +208,11 @@ public:
         const auto found = extended_.find(reg);
         return found == extended_.end() ? 0 : found->second;
     }
-    void set_extended_for_test(unsigned reg, uint16_t value) { extended_[reg] = value; }
-    unsigned address() const { return address_; }
 
     std::vector<Frame> frames;
     std::vector<std::string> errors;
     uint64_t unmodeled_writes = 0, ignored_frames = 0, short_preambles = 0;
-    uint64_t hardware_resets = 0, ieee_resets = 0, global_resets = 0, negotiations = 0;
+    uint64_t hardware_resets = 0, ieee_resets = 0, global_resets = 0;
 
 private:
     enum class State { preamble, start, op, address, turnaround, data_in, skip };
@@ -365,7 +361,6 @@ private:
         extended_[0x55] = 0;
         const uint16_t bmcr = basic_[0x00], anar = basic_[0x04], cfg1 = basic_[0x09];
         if (cable_ && !in_reset_ && (bmcr & 0x1000)) {
-            ++negotiations;
             const Partner& p = partner_;
             if ((cfg1 & 0x0200) && p.fd1000) { speed_ = Speed::s1000; full_duplex_ = true; }
             else if ((cfg1 & 0x0100) && p.hd1000) speed_ = Speed::s1000;

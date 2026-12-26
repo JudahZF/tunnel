@@ -289,10 +289,6 @@ impl SimSystem {
     /// Powers a device on again with `app`: the same host, config and store
     /// ([ROUTE-32]); a hardware-class device keeps its PL models (its
     /// assembly resets the engine) and gets no packet backend of its own.
-    ///
-    /// # Errors
-    ///
-    /// The [`DeviceError`] of the assembly.
     pub fn power_on(
         &mut self,
         device: DeviceIndex,

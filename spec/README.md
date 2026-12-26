@@ -2,8 +2,6 @@
 
 Status: **draft 0.1**, 2 October 2026. DMX, video and the 256-channel profiles added 19 October 2026. Protected flows added 5 November 2026 (accepted as drafted). Source of decisions: Tunnel v0 protocol plan.
 
-**Protected flows** (a main flow and a backup flow from two senders, for redundant Lambda servers) are part of the spec since 5 November 2026. See [Extensions](#extensions).
-
 Tunnel moves audio, DMX, video, timing and control between Quanta devices. One control plane (PTP, discovery, master routing, staged commit) manages all three essences. This specification defines the wire formats, timing, routing authority, discovery, adoption, the product control channel, A/B redundancy, device profiles and conformance for Tunnel v0.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174.
@@ -15,7 +13,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 | [01-wire-format.md](01-wire-format.md) | Media packet header, payload, frame rule, ports and DSCP marks |
 | [02-timing.md](02-timing.md) | Tunnel PTP profile, timescale, presentation time, clock classes, master changes from the clock view |
 | [03-redundancy.md](03-redundancy.md) | A/B paths, sending, merging, skew; protected flows (main and backup senders) |
-| [04-control-protocol.md](04-control-protocol.md) | Control datagrams, envelope, authentication, retries, message catalogue |
+| [04-control-protocol.md](04-control-protocol.md) | Control datagrams, envelope, authentication, retries, message type registry |
 | [05-authority-and-routing.md](05-authority-and-routing.md) | Master role, epoch, election, handover, flow building, route policy, protected groups, staged commit, telemetry |
 | [06-discovery-and-adoption.md](06-discovery-and-adoption.md) | mDNS/DNS-SD, registry, system creation, adoption key exchange |
 | [07-product-channel.md](07-product-channel.md) | Reliable product messages between endpoints |
@@ -149,27 +147,6 @@ Development values. Ports MUST be configurable, and SHOULD be registered before 
 | Split-mix time | 1 s after a cut by the receiver ([03](03-redundancy.md) AB-33) |
 | Switch spread | 100 ms from the first receiver's cut to the last ([05](05-authority-and-routing.md) ROUTE-90) |
 | Protected groups per system | 64 ([05](05-authority-and-routing.md) ROUTE-85) |
-
-## Resolved from the plan's open questions
-
-The plan (section 13) left these open. This spec adopts the plan's recommendations:
-
-1. Ports, mDNS service and multicast range: see Constants.
-2. Default declared latency: see Constants. Each class has one declared latency per system. A client MAY tune it from arrival margin telemetry with SetSystemConfig; the master MAY suggest a value (05).
-3. PTP intervals and the dropout bound: see Constants.
-4. Rejoin after a network split: the master with the higher epoch survives. With equal epochs, the BMCA winner survives and moves to a new epoch (02 section 7.4, 05 section 5.5). The survivor reads the tables of the devices that join it. Each device's committed table is the truth for that device. The master then removes flow halves whose other side is gone (see 05).
-5. Device limits are declared in capabilities. Qubit 2 targets 32 TX and 32 RX flows. The host library defaults to 64 TX and 64 RX flows. Flows of every essence count against these limits.
-6. Endpoint IDs are 128-bit UUIDv7. Flow IDs are 32-bit and local to the system.
-
-Stream permissions: v0 has an optional route policy ([05](05-authority-and-routing.md) section 8.6). A system manager, for example Qubit System Manager, writes it with SetRoutePolicy, and the master refuses routes that it does not allow (`DENIED`). With no policy, every route is allowed, as before. The policy is admission control for honest clients, not security: every holder of the system key has full trust ([06](06-discovery-and-adoption.md) section 10). Permissions for the product channel remain deferred.
-
-## Extensions
-
-These extensions were accepted after draft 0.1 and are part of the spec. Each is optional to build: a device declares it in its capabilities.
-
-| Extension | Accepted | Proposal | Where |
-| --- | --- | --- | --- |
-| Protected flows | 5 November 2026, as drafted, with the suggested answer to each open question | 2026-11-05 | 02 TIME-37 and TIME-39; 03 section 9 (AB-23 to AB-34); 04 section 7 and 10.4 (types 73, 74, 92, 93; CTL-49); 05 section 8.8 (ROUTE-85 to ROUTE-93) and the clauses it changes (ROUTE-03, ROUTE-22, ROUTE-24, ROUTE-26, ROUTE-30, ROUTE-34, ROUTE-37, ROUTE-38, ROUTE-42, ROUTE-47 to ROUTE-49, ROUTE-52, ROUTE-53, ROUTE-62, ROUTE-69); 09 capabilities keys 12 and 13, section 2.3 (PROF-58, PROF-59), PROF-21, PROF-38; 10 codes pr and ps, CT-AB-08 to CT-AB-14, CT-ROUTE-23, CT-ROUTE-24; cddl/common.cddl and cddl/control.cddl |
 
 ## Versions
 

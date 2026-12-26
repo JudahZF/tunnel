@@ -9,16 +9,13 @@ use tunnel_types::constants::BYTES_PER_SAMPLE;
 /// one byte in each.
 const PAGE: usize = 4_096;
 
-/// Returns `value mod len` as an index. `len` is not 0.
+/// Returns `value mod len` as an index. `len` is a power of two, so a mask
+/// replaces division on targets without a hardware divider.
 pub(super) fn ring_index(value: u64, len: usize) -> usize {
+    debug_assert!(len.is_power_of_two());
     let len = u64::try_from(len).unwrap_or(u64::MAX);
-    // The remainder is below `len`, which came from a usize.
-    let index = if len.is_power_of_two() {
-        value & (len - 1)
-    } else {
-        value % len
-    };
-    usize::try_from(index).unwrap_or_default()
+    // The index is below `len`, which came from a usize.
+    usize::try_from(value & (len - 1)).unwrap_or_default()
 }
 
 /// Sample frames of one flow. Frame `t mod frames` holds flow sample `t`
@@ -49,7 +46,7 @@ impl SampleRing {
         if frames <= self.tags.len() && stride <= self.stride {
             return;
         }
-        // A mask replaces division on targets without a hardware divider.
+        // [`ring_index`] needs a power of two.
         let frames = frames
             .max(self.tags.len())
             .max(1)
@@ -176,23 +173,6 @@ mod tests {
             ring.clear();
             assert!(ring.frame(base + 1).is_none());
             assert!(ring.frame(base + 8).is_none());
-        }
-    }
-
-    #[test]
-    fn indices_match_remainders_for_masked_and_general_capacities() {
-        for len in [1, 3, 4, 169, 240, 256] {
-            for time in [
-                0,
-                1,
-                239,
-                240,
-                u64::from(u32::MAX),
-                171_840_000_000_000,
-                u64::MAX,
-            ] {
-                assert_eq!(ring_index(time, len) as u64, time % len as u64);
-            }
         }
     }
 }

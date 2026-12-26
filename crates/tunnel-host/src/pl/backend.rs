@@ -108,7 +108,7 @@ impl<C: Registers + Send> RxControl for PlControl<C> {
                 // A restored table that this PL build cannot run: nothing
                 // plays, because media never reaches the CPU.
                 eprintln!("tunnel-pl: the PL engine cannot run the table: {reason}");
-                let _ = self.engine.stop();
+                self.engine.stop();
                 RxBackend::Cpu
             }
         }
@@ -156,9 +156,7 @@ impl<C: Registers + Send> RxControl for PlControl<C> {
     fn stop(&mut self) {
         self.staged = None;
         self.armed_rx.store(0, Ordering::Release);
-        if let Err(error) = self.engine.stop() {
-            eprintln!("tunnel-pl: cannot stop the PL engine: {error}");
-        }
+        self.engine.stop();
     }
 }
 

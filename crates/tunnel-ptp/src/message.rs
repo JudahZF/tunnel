@@ -14,8 +14,6 @@ use tunnel_types::{DeviceId, PtpTimestamp};
 
 use crate::dataset::{ClockDataSet, ClockQuality};
 
-/// Length of the common header in bytes.
-pub const HEADER_LEN: usize = 34;
 /// Length of an Announce without TLVs in bytes.
 pub const ANNOUNCE_LEN: usize = 64;
 /// Length of a Sync, `Delay_Req` or `Follow_Up` in bytes.

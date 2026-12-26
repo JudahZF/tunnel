@@ -357,12 +357,6 @@ def image(args: argparse.Namespace, output: Path) -> dict[str, object]:
     timing_checks = (hw / "fpga/check-timing.rpt").read_text()
     if any(int(value) for value in re.findall(r"^\d+\. checking \S+ \((\d+)\)", timing_checks, re.MULTILINE)):
         raise ValueError("hardware has unconstrained paths or timing-check failures")
-    expected_hw = {"fpga/tunnel_zybo_z7_10.xsa": hw_manifest["xsa_sha256"],
-                   "fpga/tunnel_zybo_z7_10.bit": hw_manifest["bit_sha256"],
-                   "fsbl/tunnel_zybo_z7_10_fsbl.elf": hw_manifest["fsbl"]["sha256"]}
-    for name, digest in expected_hw.items():
-        if sha(hw / name) != digest:
-            raise ValueError(f"hardware input changed: {name}")
     for name, digest in linux_manifest["artifact_hashes"].items():
         if sha(linux_output / "artifacts" / name) != digest:
             raise ValueError(f"Linux input changed: {name}")

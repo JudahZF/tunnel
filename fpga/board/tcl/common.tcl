@@ -24,13 +24,5 @@ proc board_setup {argv script_path} {
     set_property file_type SystemVerilog [get_files *.sv]
     set_property top tunnel_media_axi [current_fileset]
     update_compile_order -fileset sources_1
-    set gate [open [file join $output IMPLEMENTATION_GATES.txt] w]
-    puts $gate "PART=$part"
-    puts $gate "DEFAULTS: C=2 N=3 L=16 rate=96000 ring=16"
-    puts $gate "PS-controlled logic test IP only. Injected time and UDP payload bytes."
-    puts $gate "UNMET: board selection, PS AXI integration/address aperture, actual clock/reset, UIO device tree."
-    puts $gate "UNMET: board XDC, clock constraints, routed implementation, timing closure, bitstream and physical test."
-    puts $gate "UNMET: Ethernet/MAC/PHY, PTP discipline, real-time DMA/audio transport."
-    close $gate
     return [list $part $output $board]
 }

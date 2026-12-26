@@ -378,10 +378,6 @@ pub struct PreparedTx {
 impl PreparedTx {
     /// Checks `flow` and builds the flow that starts, or the layout that
     /// applies, at commit time `at` ([WIRE-23]). Allocates.
-    ///
-    /// # Errors
-    ///
-    /// The errors of [`TxFlow::new`].
     pub fn new(flow: &FlowTx, at: MediaTime) -> Result<Self, FlowError> {
         let mut flow = TxFlow::new(flow, at)?;
         flow.segments

@@ -52,7 +52,6 @@ module tunnel_mac_test #(
     output wire payload_valid, payload_ready, payload_last,
     output wire [79:0] payload_arrival_ns,
     output wire [31:0] payload_packet_id,
-    output wire [31:0] net_rx_accepted, net_rx_rejected,
     output wire net_rx_reject_valid,
     output wire [3:0] net_rx_reject_reason,
     // tunnel_net_tx configuration.
@@ -61,8 +60,7 @@ module tunnel_mac_test #(
     input wire [47:0] txcfg_src_mac, txcfg_dst_mac,
     input wire [31:0] txcfg_src_ip, txcfg_dst_ip,
     input wire [15:0] txcfg_src_port, txcfg_dst_port,
-    input wire tx_clock_step,
-    output wire [31:0] net_tx_sent
+    input wire tx_clock_step
 );
     wire media_rx_valid, media_rx_ready, media_rx_last, media_rx_frame_ok, media_rx_path;
     wire [7:0] media_rx_data;
@@ -102,6 +100,7 @@ module tunnel_mac_test #(
     /* verilator lint_off UNUSEDSIGNAL */
     wire payload_frame_ok, payload_path;
     wire [5:0] payload_dscp;
+    wire [31:0] net_rx_accepted, net_rx_rejected, net_tx_sent;
     wire [31:0] net_rx_overflow, net_rx_reject_id, net_tx_accepted, net_tx_rejected, net_tx_reject_id;
     wire net_tx_reject_valid, mac_tx_path;
     wire [2:0] net_tx_reject_reason;

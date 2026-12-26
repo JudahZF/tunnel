@@ -314,9 +314,6 @@ impl UdpNet {
     }
 }
 
-/// The ring slots of a reader: a socket that wakes its driver per
-/// datagram is read soon; a media socket, read per cycle or per drain,
-/// holds a late cycle of every flow.
 /// A datagram that a reader of a socket on `path` popped.
 fn received_on(path: Option<Path>, (len, from, at, mapping): Popped) -> Received {
     Received {
@@ -329,6 +326,9 @@ fn received_on(path: Option<Path>, (len, from, at, mapping): Popped) -> Received
     }
 }
 
+/// The ring slots of a reader: a socket that wakes its driver per
+/// datagram is read soon; a media socket, read per cycle or per drain,
+/// holds a late cycle of every flow.
 fn slots(wake: bool, batch: Option<BatchSpec>, group: bool) -> usize {
     match (is_media(wake, batch), group) {
         (false, _) => WAKE_SLOTS,

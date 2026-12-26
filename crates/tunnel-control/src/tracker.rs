@@ -166,19 +166,9 @@ impl RequestTracker {
         ))
     }
 
-    /// The number of pending requests.
-    pub fn len(&self) -> usize {
-        self.pending.len()
-    }
-
     /// True when no request is pending.
     pub fn is_empty(&self) -> bool {
         self.pending.is_empty()
-    }
-
-    /// True when request `id` waits for a response.
-    pub fn is_pending(&self, id: RequestId) -> bool {
-        self.pending.iter().any(|pending| pending.id == id)
     }
 
     /// Stops tracking request `id`, with no event. Returns false when it was
@@ -398,8 +388,6 @@ mod tests {
         );
         // Pre-adoption requests need no key.
         assert_eq!(send(&mut tracker, None, &Message::Identify), Ok(()));
-        assert!(
-            tracker.is_pending(RequestId(1)) && tracker.cancel(RequestId(1)) && tracker.is_empty()
-        );
+        assert!(tracker.cancel(RequestId(1)) && tracker.is_empty());
     }
 }

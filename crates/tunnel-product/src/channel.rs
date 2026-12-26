@@ -425,13 +425,6 @@ impl<R: FnMut() -> SessionId> ProductChannel<R> {
         }
     }
 
-    /// Removes the product handler for `(endpoint, namespace)`. Returns
-    /// false when there was none. Later data for the pair gets error
-    /// `no-handler`, except namespace 1, which goes back to the echo.
-    pub fn unregister_handler(&mut self, endpoint: EndpointId, namespace: Namespace) -> bool {
-        self.handlers.remove(&(endpoint, namespace))
-    }
-
     // -------------------------------------------------------------- inputs
 
     /// Input "Send": queues `message` on `lane` ([PROD-21], [PROD-32]). A

@@ -27,7 +27,7 @@ const RATE_BOUND: u64 = 1 << 30;
 /// stay inside.
 const NEAR: u64 = 1 << 32;
 /// |elapsed| below 2^60 ns (36 years): a mapping that nothing rebases, on a
-/// master, a claiming clock or in holdover (R2-4), keeps the 64-bit path.
+/// master, a claiming clock or in holdover, keeps the 64-bit path.
 const FAR: u64 = 1 << 60;
 
 /// ⌊`n` / 5^12⌋ for |n| < 2^61 − 5^12, with no division: ⌊−x / d⌋ =
@@ -194,37 +194,24 @@ impl ClockMapping {
         let target = i128::try_from(ptp.as_nanos()).ok()?;
         let distance = target - i128::from(self.ptp_nanos);
         let factor = PPT + i128::from(self.rate_ppt);
-        // Round up to the first elapsed nanosecond at the target.
-        let elapsed = if factor > 0 {
-            // Targets within 36 years take the 64-bit path; the
-            // full-range calculation stays for the rest.
-            i64::try_from(distance)
-                .ok()
-                .and_then(|distance| elapsed_to(distance, self.rate_ppt))
-                .map_or_else(
-                    || (distance * PPT + factor - 1).div_euclid(factor),
-                    i128::from,
-                )
-        } else {
-            (distance * PPT + factor - 1).div_euclid(factor)
-        };
-        let mut mono = i128::from(self.mono.as_nanos()) + elapsed;
-        if factor > 0 {
-            // The forward map is ptp_nanos + floor(elapsed * factor / PPT).
-            // Its first elapsed time at an integer target is this exact ceiling.
-            return u64::try_from(mono)
-                .ok()
-                .map(Instant::from_nanos)
-                .or_else(|| (mono < 0).then_some(Instant::ZERO));
-        }
-        while let Ok(nanos) = u64::try_from(mono) {
-            let at = Instant::from_nanos(nanos);
-            if self.nanos_at(at).is_some_and(|nanos| nanos >= target) {
-                return Some(at);
-            }
-            mono += 1;
-        }
-        (mono < 0).then_some(Instant::ZERO)
+        // The servo keeps the rate far above −10^12 ppt.
+        debug_assert!(factor > 0, "a clock that does not go forward");
+        // The forward map is ptp_nanos + floor(elapsed * factor / PPT). Its
+        // first elapsed time at an integer target is this exact ceiling.
+        // Targets within 36 years take the 64-bit path; the full-range
+        // calculation stays for the rest.
+        let elapsed = i64::try_from(distance)
+            .ok()
+            .and_then(|distance| elapsed_to(distance, self.rate_ppt))
+            .map_or_else(
+                || (distance * PPT + factor - 1).div_euclid(factor),
+                i128::from,
+            );
+        let mono = i128::from(self.mono.as_nanos()) + elapsed;
+        u64::try_from(mono)
+            .ok()
+            .map(Instant::from_nanos)
+            .or_else(|| (mono < 0).then_some(Instant::ZERO))
     }
 
     /// The media time at monotonic time `mono` ([TIME-02]), or `None`
@@ -521,9 +508,9 @@ mod tests {
     }
 
     /// The exact 128-bit ⌈`distance` × 10^12 / (10^12 + `rate`)⌉.
-    fn wide_elapsed_to(distance: i64, rate: i64) -> i128 {
+    fn wide_elapsed_to(distance: i128, rate: i64) -> i128 {
         let factor = PPT + i128::from(rate);
-        (i128::from(distance) * PPT + factor - 1).div_euclid(factor)
+        (distance * PPT + factor - 1).div_euclid(factor)
     }
 
     /// Checks the three 64-bit functions against the 128-bit formulas.
@@ -547,7 +534,7 @@ mod tests {
         if let Some(inverse) = inverse {
             assert_eq!(
                 i128::from(inverse),
-                wide_elapsed_to(elapsed, rate),
+                wide_elapsed_to(i128::from(elapsed), rate),
                 "{elapsed} at {rate}: elapsed"
             );
         } else {
@@ -646,9 +633,8 @@ mod tests {
         };
         let wide_mono = |mapping: &ClockMapping, ptp: PtpTimestamp| {
             let distance = i128::try_from(ptp.as_nanos()).unwrap() - i128::from(mapping.ptp_nanos);
-            let factor = PPT + i128::from(mapping.rate_ppt);
-            let mono = i128::from(mapping.mono.as_nanos())
-                + (distance * PPT + factor - 1).div_euclid(factor);
+            let mono =
+                i128::from(mapping.mono.as_nanos()) + wide_elapsed_to(distance, mapping.rate_ppt);
             u64::try_from(mono)
                 .ok()
                 .map(Instant::from_nanos)
@@ -676,44 +662,6 @@ mod tests {
                 mapping.mono(target),
                 wide_mono(&mapping, target),
                 "{mapping:?} to {target:?}"
-            );
-        }
-    }
-
-    /// R2-4: a master, claiming or holdover clock never rebases its
-    /// mapping. Every second of 8 days after the last rebase (with a random
-    /// sub-second part), `ptp` and `mono` still take the 64-bit paths and
-    /// equal the 128-bit formulas, at the rate bounds and in between.
-    #[test]
-    fn a_free_running_mapping_keeps_the_64_bit_path_for_days() {
-        let rates = [0, 37_000_000, -500_000_000, (1 << 30) - 1, -((1 << 30) - 1)];
-        let mut jitter = inputs(5);
-        for (second, &rate) in (0..8 * 86_400_i64).zip(rates.iter().cycle()) {
-            let mapping = ClockMapping {
-                mono: at(3 * SECOND),
-                ptp_nanos: 1_790_000_000 * SECOND,
-                rate_ppt: rate,
-                valid: true,
-                steps: 0,
-            };
-            let elapsed = second * 1_000_000_000 + (jitter.next().unwrap() % SECOND).cast_signed();
-            assert!(check(elapsed, rate) == (true, true), "{elapsed} at {rate}");
-            let mono = at(mapping.mono.as_nanos() + elapsed.unsigned_abs());
-            let nanos = i128::from(mapping.ptp_nanos)
-                + i128::from(elapsed)
-                + (i128::from(elapsed) * i128::from(rate)).div_euclid(PPT);
-            let ptp = PtpTimestamp::from_nanos(u128::try_from(nanos).unwrap()).unwrap();
-            assert_eq!(mapping.ptp(mono), Some(ptp), "{elapsed} at {rate}");
-            // The forward map's first instant at its own value.
-            let first = i128::from(mapping.mono.as_nanos())
-                + wide_elapsed_to(
-                    i64::try_from(nanos).unwrap() - mapping.ptp_nanos.cast_signed(),
-                    rate,
-                );
-            assert_eq!(
-                mapping.mono(ptp).map(|at| i128::from(at.as_nanos())),
-                Some(first),
-                "{elapsed} at {rate}: mono"
             );
         }
     }

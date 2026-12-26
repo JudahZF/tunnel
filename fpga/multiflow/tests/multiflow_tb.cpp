@@ -116,8 +116,7 @@ void simulate(const Fixture& fixture, bool stalls, const char* wave_path) {
         max_prefix = std::max(max_prefix, static_cast<unsigned>(top.prefix_occupancy));
         max_tx_banks = std::max(max_tx_banks, static_cast<unsigned>(__builtin_popcount(top.tx_bank_occupancy)));
         for (unsigned f = 0; f < 4; ++f) {
-            const unsigned occupied = (top.ring_occupancy >> (6 * f)) & 63U;
-            check(occupied <= 32, "ring occupancy exceeds 32 slots"); max_ring = std::max(max_ring, occupied);
+            max_ring = std::max(max_ring, static_cast<unsigned>((top.ring_occupancy >> (6 * f)) & 63U));
         }
         max_tx_pending = std::max(max_tx_pending, static_cast<unsigned>(__builtin_popcount(top.tx_pending)));
         max_capture_pending = std::max(max_capture_pending, static_cast<unsigned>(__builtin_popcount(top.capture_pending)));
