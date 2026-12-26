@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Place and route the Qubit 2 harness (two MACs + PTP clock) per part and PHY mode.
+"""Place and route the harness (two MACs + PTP clock) on the Qubit 1 CLG400 pins, per part and PHY mode.
 
 Every Vivado call takes /tmp/quanta-vivado.lock (shared with other agents)
 and implement.tcl sets general.maxThreads 4. Run inside `nix develop`, which
@@ -46,14 +46,14 @@ def main() -> int:
         env.pop(variable, None)
     sources = sorted((ROOT / "fpga/mac/rtl").glob("*.sv")) + sorted((ROOT / "fpga/clock/rtl").glob("*.sv")) + [
         HERE / "tunnel_mac_timing_top.sv",
-        HERE / "implement.tcl", HERE / "qubit2_pins.xdc", HERE / "tunnel_rgmii.tcl"]
+        HERE / "implement.tcl", HERE / "qubit1_pins.xdc", HERE / "tunnel_rgmii.tcl"]
     summary = {"format_version": 1, "vivado": str(args.vivado), "lock": LOCK, "max_threads": 4,
                "configs": {name: {"tx_mode": CONFIGS[name][0], "phy_rx_delay_ns": float(CONFIGS[name][1]),
                                   "required": CONFIGS[name][2]}
                            for name in configs},
                "sources_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                                   for p in sources},
-               "scope": "Qubit 2 pins: two MACs + tunnel_disciplined_clock (REF_HZ=125 MHz) from 25 MHz; "
+               "scope": "Qubit 1 CLG400 pins: two MACs + tunnel_disciplined_clock (REF_HZ=125 MHz) from 25 MHz; "
                         "no PS, no bitstream, no board.",
                "runs": []}
     status = 0

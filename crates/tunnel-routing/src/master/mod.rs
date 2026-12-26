@@ -435,38 +435,7 @@ struct Revisions {
 /// The master: registry, routes, rebuild, reconcile, transactions and
 /// queries.
 ///
-/// Implements, on the master side:
-///
-/// - [ROUTE-03]: one state-changing request at a time, a queue of
-///   [`QUEUE_LIMIT`], `BUSY` when full. `AdoptRequest` and `ReleaseRequest`
-///   take their turn in the queue too ([DISC-18], [DISC-34]).
-/// - [ROUTE-12]: epochs from Register, Status and `STALE_EPOCH`
-///   ([`on_device_epoch`](Self::on_device_epoch)); Announce rows 18 and 19
-///   through [`raise_epoch`](Self::raise_epoch).
-/// - [ROUTE-13]: transaction IDs from 1 in each epoch.
-/// - [ROUTE-15] step 3 and [ROUTE-22] to [ROUTE-24], [ROUTE-27]: the
-///   rebuild with its window, pending halves, cleanup and `BUSY`.
-/// - [ROUTE-17] to [ROUTE-20]: backup naming, handover, `NOT_MASTER`
-///   after a handover.
-/// - [ROUTE-28], [ROUTE-29], [ROUTE-33]: reconcile, lost devices, table
-///   version records.
-/// - [ROUTE-35], [ROUTE-42] to [ROUTE-47]: `RouteRequest`, diff, limits,
-///   stage order.
-/// - [ROUTE-48] to [ROUTE-50]: the transaction states and the commit time.
-/// - [ROUTE-55] to [ROUTE-60]: endpoint reads, activation, withdrawal,
-///   relocation, the preflight endpoint.
-/// - [ROUTE-64] to [ROUTE-71]: `StatusAck`, liveness, reconcile on Status,
-///   `SetSystemConfig`, `ResolveEndpoint`, Query, preflight runs.
-/// - [ROUTE-75] to [ROUTE-82]: the route policy: `DENIED` for
-///   `RouteRequest` and `SetActive`, `SetRoutePolicy`, refused routes
-///   removed by the master, the policy in every table.
-/// - [ROUTE-85] to [ROUTE-93]: protected groups: `SetProtection` and its
-///   checks, protected routes as main and backup flows, the arm count,
-///   `ProtectReport` and `ProtectSelect` at once, outside the queue and any
-///   transaction, the side of each group and its repair from Status.
-/// - [NET-21]: `TxnReply` key 2. [DISC-21] and [DISC-33] on Register.
-/// - [DISC-34]: release. [NET-23], [NET-24]: preflight checks PF-1 to
-///   PF-8.
+/// The method docs name the rules of 05 that each input implements.
 #[derive(Clone, Debug)]
 pub struct Master {
     own: DeviceId,
@@ -577,11 +546,6 @@ impl Master {
     /// Returns the system config.
     pub fn config(&self) -> &SystemConfig {
         &self.config
-    }
-
-    /// Returns the route policy ([ROUTE-75]).
-    pub fn route_policy(&self) -> &RoutePolicy {
-        &self.route_policy
     }
 
     /// Returns the route set.
@@ -1032,7 +996,9 @@ impl Master {
         }
     }
 
-    /// Runs the timers: device loss ([ROUTE-65]), the stage timer
+    /// Runs the timers: device loss ([ROUTE-65]), which keeps the table
+    /// copy, the routes and the active endpoints of the lost device
+    /// ([ROUTE-29], [ROUTE-59]), the stage timer
     /// ([ROUTE-48]), the end of the rebuild window ([ROUTE-22]), the
     /// pending cleanup ([ROUTE-23]), the end of a handover that did not
     /// happen ([ROUTE-20]), and the preflight timers: the end of the test

@@ -36,8 +36,7 @@ struct PortRecord {
 }
 
 impl PortRecord {
-    /// [`FOREIGN_MASTER_THRESHOLD`](crate::timing::`FOREIGN_MASTER_THRESHOLD`)
-    /// is 2: the port is qualified while the Announce before the last one
+    /// The threshold is 2 Announces (02 section 4): the port is qualified while the Announce before the last one
     /// is inside the window.
     fn qualified(&self) -> bool {
         self.previous.is_some()

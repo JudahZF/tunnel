@@ -479,7 +479,7 @@ impl ControlDriver {
         let rx = &mut self.rx;
         let result = agent
             .routing
-            .on_stage_checked(now, epoch, chunk, &context, |candidate| {
+            .on_stage(now, epoch, chunk, &context, |candidate| {
                 rx.as_mut()
                     .map_or(Ok(()), |rx| rx.stage(mono, rate, candidate))
             });
@@ -566,7 +566,6 @@ impl ControlDriver {
         }
     }
 
-    /// An output of the device routing.
     /// `ProtectSwitch` from the master, or from the master's own routing
     /// ([CTL-49], 03 AB-31, AB-32): accepted in every staging state, never
     /// `BUSY`, answered with Ack. The receiver cuts at its next group slot;
@@ -630,6 +629,7 @@ impl ControlDriver {
         }
     }
 
+    /// An output of the device routing.
     pub(super) fn on_device_output(&mut self, now: Instant, output: DeviceOutput) {
         match output {
             // Group changes follow the table. They run on this thread; a

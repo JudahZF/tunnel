@@ -9,7 +9,6 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
-tunnel-core.workspace = true
 tunnel-types.workspace = true
 tunnel-media.workspace = true
 tunnel-ptp.workspace = true

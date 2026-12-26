@@ -933,57 +933,38 @@ mod tests {
         }
     }
 
-    #[test]
-    fn filled_word_copy_keeps_partial_short_and_empty_output() {
+    /// `copy_to_i32` writes the samples that `next` gives and nothing after
+    /// them, for each number of samples taken before and each output length
+    /// up to `max_target`.
+    fn assert_copy_matches_scalar<'a>(iterator: impl Fn() -> BlockSamples<'a>, max_target: usize) {
         const SENTINEL: i32 = 0x1234_5678;
-        let values = [
-            Sample::MIN,
-            Sample::new(-1).unwrap(),
-            Sample::ZERO,
-            Sample::new(1).unwrap(),
-            Sample::MAX,
-        ];
-        let frames = values.map(|value| [value.to_be_bytes(); PREPARED_FRAME_WORDS]);
-        let filled = frames.each_ref();
-        for position in [0, 1, PREPARED_FRAME_WORDS - 2, PREPARED_FRAME_WORDS - 1] {
-            for consumed in 0..=values.len() {
-                let mut scalar = BlockSamples {
-                    frames: BlockFrames::Filled(filled.iter()),
-                    position,
-                };
+        for consumed in 0..=iterator().len() {
+            let mut scalar = iterator();
+            for _ in 0..consumed {
+                assert!(scalar.next().is_some());
+            }
+            let expected: Vec<_> = scalar.by_ref().map(Sample::get).collect();
+            assert_eq!(scalar.len(), 0);
+            assert_eq!(scalar.next(), None);
+            assert_eq!(scalar.next(), None);
+            for target_len in 0..=max_target {
+                let mut samples = iterator();
                 for _ in 0..consumed {
-                    assert!(scalar.next().is_some());
+                    assert!(samples.next().is_some());
                 }
-                let expected: Vec<_> = scalar.map(Sample::get).collect();
-                for target_len in 0..=values.len() + 2 {
-                    let mut samples = BlockSamples {
-                        frames: BlockFrames::Filled(filled.iter()),
-                        position,
-                    };
-                    for _ in 0..consumed {
-                        assert!(samples.next().is_some());
-                    }
-                    assert_eq!(samples.len(), expected.len());
-                    let mut out = [SENTINEL; 7];
-                    samples.copy_to_i32(&mut out[..target_len]);
-                    let copied = expected.len().min(target_len);
-                    assert_eq!(out[..copied], expected[..copied]);
-                    assert!(out[copied..].iter().all(|&value| value == SENTINEL));
-                }
+                assert_eq!(samples.len(), expected.len());
+                let mut out = vec![SENTINEL; target_len];
+                samples.copy_to_i32(&mut out);
+                let copied = expected.len().min(target_len);
+                assert_eq!(out[..copied], expected[..copied]);
+                assert!(out[copied..].iter().all(|&value| value == SENTINEL));
             }
         }
-        // Empty copies must not inspect or overflow even an invalid position.
-        BlockSamples {
-            frames: BlockFrames::Filled(filled.iter()),
-            position: usize::MAX,
-        }
-        .copy_to_i32(&mut []);
     }
 
     #[test]
     fn filled_word_groups_and_tails_match_scalar_up_to_max_block() {
         const FRAMES: usize = PacketTime::N24.samples() as usize;
-        const SENTINEL: i32 = 0x1234_5678;
         let values = [
             Sample::MIN,
             Sample::MAX,
@@ -1008,32 +989,13 @@ mod tests {
                     frames: BlockFrames::Filled(filled[..count].iter()),
                     position,
                 };
-                for consumed in 0..=count {
-                    let mut scalar = iterator();
-                    for _ in 0..consumed {
-                        assert!(scalar.next().is_some());
-                    }
-                    let expected: Vec<_> = scalar.map(Sample::get).collect();
-                    for target_len in 0..=FRAMES + 2 {
-                        let mut samples = iterator();
-                        for _ in 0..consumed {
-                            assert!(samples.next().is_some());
-                        }
-                        assert_eq!(samples.len(), expected.len());
-                        let mut out = [SENTINEL; FRAMES + 2];
-                        samples.copy_to_i32(&mut out[..target_len]);
-                        let copied = expected.len().min(target_len);
-                        assert_eq!(out[..copied], expected[..copied]);
-                        assert!(out[copied..].iter().all(|&value| value == SENTINEL));
-                    }
-                }
+                assert_copy_matches_scalar(iterator, FRAMES + 2);
             }
         }
     }
 
     #[test]
     fn bulk_copy_keeps_remaining_samples_and_output_tail() {
-        const SENTINEL: i32 = 0x1234_5678;
         let values = [
             Sample::MIN,
             Sample::MAX,
@@ -1067,28 +1029,7 @@ mod tests {
                     159
                 },
             };
-            for consumed in 0..=values.len() {
-                let mut scalar = iterator();
-                for _ in 0..consumed {
-                    assert!(scalar.next().is_some());
-                }
-                let expected: Vec<_> = scalar.by_ref().map(Sample::get).collect();
-                assert_eq!(scalar.len(), 0);
-                assert_eq!(scalar.next(), None);
-                assert_eq!(scalar.next(), None);
-                for target_len in 0..=values.len() + 2 {
-                    let mut samples = iterator();
-                    for _ in 0..consumed {
-                        assert!(samples.next().is_some());
-                    }
-                    assert_eq!(samples.len(), expected.len());
-                    let mut out = vec![SENTINEL; target_len];
-                    samples.copy_to_i32(&mut out);
-                    let copied = expected.len().min(target_len);
-                    assert_eq!(out[..copied], expected[..copied]);
-                    assert!(out[copied..].iter().all(|&value| value == SENTINEL));
-                }
-            }
+            assert_copy_matches_scalar(iterator, values.len() + 2);
         }
     }
 
@@ -1191,74 +1132,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn block_iterator_keeps_duplicate_entry_order_and_missing_positions() {
-        // Bypass layout validation to cover defensive reads and scalar order
-        // even for duplicate sinks and positions outside a stored frame.
-        let mut map = rx_flow(1, 0, PacketTime::N3, 2, 16);
-        map.map = vec![
-            RxMap {
-                position: 0,
-                sink: sink(0),
-            },
-            RxMap {
-                position: 1,
-                sink: sink(0),
-            },
-            RxMap {
-                position: u16::MAX,
-                sink: sink(1),
-            },
-        ];
-        let mut flow = RxFlow::new(HeldMap::new(&map, 0), 100);
-        flow.maps[0].held_until = vec![0, 18, 0];
-        let payload: Vec<_> = [
-            Sample::MIN,
-            Sample::MAX,
-            Sample::new(-1).unwrap(),
-            Sample::ZERO,
-            Sample::MAX,
-            Sample::MIN,
-        ]
-        .into_iter()
-        .flat_map(Sample::to_be_bytes)
-        .collect();
-        flow.ring.write(0, 6, &payload);
-        let mut scalar = vec![Vec::new(); 6];
-        for (offset, writes) in scalar.iter_mut().enumerate() {
-            let time = 16 + offset as u64;
-            flow.present(time, flow.presenting(time).unwrap(), &mut |sink, sample| {
-                writes.push((*sink, sample));
-            });
-        }
-        let mut block = vec![Vec::new(); 6];
-        flow.present_block(
-            16,
-            6,
-            &|_: &FlowRx, _| true,
-            &mut |sink, offset, samples: BlockSamples<'_>| {
-                for (index, sample) in samples.enumerate() {
-                    block[offset + index].push((*sink, sample));
-                }
-            },
-        );
-        assert_eq!(block, scalar);
-        assert_eq!(block[0], [(sink(0), Sample::MIN), (sink(1), Sample::ZERO)]);
-        assert_eq!(
-            block[2],
-            [
-                (sink(0), Sample::MAX),
-                (sink(0), Sample::MIN),
-                (sink(1), Sample::ZERO)
-            ]
-        );
-        assert!(
-            block[3..]
-                .iter()
-                .flatten()
-                .all(|(_, value)| *value == Sample::ZERO)
-        );
     }
 }

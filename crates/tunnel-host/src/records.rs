@@ -10,7 +10,7 @@
 //! | [`Membership`], [`SystemKey`] | tunnel-device: system creation, adoption ([PROF-22], [DISC-23]) |
 //! | [`StoredClock`] | the PTP driver, for each `Output::Store` of the clock state machine, before later outputs take effect |
 //! | [`AcceptedEpoch`] | the control driver ([ROUTE-09]) and the PTP driver (on `Authority::Start` and `NewEpoch`, before the first established Announce, [ROUTE-11]), both through [`raise_accepted_epoch`] |
-//! | [`DeviceTable`] | the control driver, within 1 s of a commit ([ROUTE-30]) |
+//! | [`DeviceTable`] | the control driver, within 1 s of a commit ([ROUTE-30]) and after a `PtpEvent::Stored` that changes the role |
 //! | [`LastMaster`] | the control driver ([DISC-13]) |
 //! | [`MasterList`] | the operator, through tunnel-device ([DISC-12]) |
 

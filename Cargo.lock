@@ -1107,13 +1107,9 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "thiserror",
- "tunnel-control",
  "tunnel-core",
  "tunnel-media",
- "tunnel-product",
  "tunnel-ptp",
- "tunnel-routing",
  "tunnel-types",
 ]
 
@@ -1135,7 +1131,6 @@ dependencies = [
 name = "tunnel-core"
 version = "0.1.0"
 dependencies = [
- "hex",
  "tunnel-control",
  "tunnel-media",
  "tunnel-product",
@@ -1148,7 +1143,6 @@ dependencies = [
 name = "tunnel-device"
 version = "0.1.0"
 dependencies = [
- "hex",
  "mdns-sd",
  "thiserror",
  "tunnel-control",
@@ -1172,7 +1166,6 @@ dependencies = [
  "sha2",
  "socket2",
  "thiserror",
- "tunnel-core",
  "tunnel-media",
  "tunnel-os",
  "tunnel-product",

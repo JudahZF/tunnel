@@ -86,16 +86,6 @@ impl AudioLayout {
         layout
     }
 
-    /// The number of sink channels of all endpoints.
-    pub const fn sink_channels(&self) -> usize {
-        self.sink_channels
-    }
-
-    /// The number of source channels of all endpoints.
-    pub const fn source_channels(&self) -> usize {
-        self.source_channels
-    }
-
     /// The buffer index of a channel of a flow: a sink channel of an RX map
     /// or a source channel of a TX flow. `None` when the device declares no
     /// such endpoint channel of `kind`. Never allocates.
@@ -312,7 +302,6 @@ mod tests {
             decl(2, EndpointKind::Source, 3),
             decl(3, EndpointKind::Sink, 4),
         ]);
-        assert_eq!((layout.sink_channels(), layout.source_channels()), (6, 3));
         let sink = ChannelRef {
             endpoint: EndpointId([3; 16]),
             channel: 1,

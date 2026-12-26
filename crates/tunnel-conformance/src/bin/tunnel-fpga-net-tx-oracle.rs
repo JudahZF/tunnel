@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
-use serde_json::{Value, json};
+use serde_json::json;
 use tunnel_media::{MediaHeader, PayloadShape, Sample, pack};
 use tunnel_types::{FlowId, Generation, MediaTime, PacketTime, Path};
 
@@ -94,44 +94,6 @@ fn frame(config: Config, payload: &[u8], id: u32) -> Vec<u8> {
     }
     bytes.resize(bytes.len().max(60), 0);
     bytes
-}
-
-fn header_from(value: &Value) -> MediaHeader {
-    MediaHeader {
-        path: if value["path"] == "a" {
-            Path::A
-        } else {
-            Path::B
-        },
-        generation: Generation(u16::try_from(value["generation"].as_u64().unwrap()).unwrap()),
-        flow: FlowId::new(u32::try_from(value["flow_id"].as_u64().unwrap()).unwrap()).unwrap(),
-        timestamp: MediaTime(value["timestamp"].as_u64().unwrap()),
-    }
-}
-
-fn official_headers() -> usize {
-    let file: Value =
-        serde_json::from_str(include_str!("../../../../spec/vectors/media-header.json")).unwrap();
-    let vectors = file["vectors"].as_array().unwrap();
-    for vector in vectors {
-        match vector["op"].as_str().unwrap() {
-            "encode" => assert_eq!(
-                hex::encode(header_from(&vector["inputs"]).encode()),
-                vector["expected"]["header_hex"].as_str().unwrap()
-            ),
-            "decode" => {
-                let bytes = hex::decode(vector["inputs"]["header_hex"].as_str().unwrap()).unwrap();
-                let decoded = MediaHeader::decode(&bytes);
-                if let Some(error) = vector["expected"]["error"].as_str() {
-                    assert_eq!(decoded.unwrap_err().code(), error);
-                } else {
-                    assert_eq!(decoded.unwrap(), header_from(&vector["expected"]));
-                }
-            }
-            op => panic!("unknown header operation {op}"),
-        }
-    }
-    vectors.len()
 }
 
 fn media(channels: u16, time: u64) -> (Vec<u8>, Vec<i32>) {
@@ -267,7 +229,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             .ok_or("usage: tunnel-fpga-net-tx-oracle OUTPUT_DIRECTORY")?,
     );
     fs::create_dir_all(&output)?;
-    let official = official_headers();
     // RFC 1071 section 3: fixed octets and independently published folded sum.
     assert_eq!(checksum(&hex::decode("0001f203f4f5f6f7")?), 0x220d);
     assert_eq!(
@@ -335,14 +296,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::write(
         output.join("manifest.json"),
         serde_json::to_string_pretty(&json!({
-            "pass":true,"cases":manifest,"official_header_vectors":official,"checksum_anchors":2,
+            "pass":true,"cases":manifest,"checksum_anchors":2,
             "composition_packets_per_profile":32,"composition_channels":[2,128],
             "payload_bytes":cases.iter().map(|case|case.payload.len()).sum::<usize>(),
             "frame_bytes":cases.iter().enumerate().map(|(i,case)|frame(case.config,&case.payload,u32::try_from(i).unwrap()).len()).sum::<usize>()
         }))? + "\n",
     )?;
     println!(
-        "PASS oracle cases={} official_headers={official} checksum_anchors=2 composition_packets=64",
+        "PASS oracle cases={} checksum_anchors=2 composition_packets=64",
         cases.len()
     );
     Ok(())

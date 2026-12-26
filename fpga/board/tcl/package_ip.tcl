@@ -65,5 +65,4 @@ ipx::check_integrity $core
 ipx::save_core $core
 puts "PASS IP integrity: $bus_name, one 4096-byte register block, associated clk/aresetn"
 puts "Packaged IP: [file join $output ip component.xml]"
-puts "See IMPLEMENTATION_GATES.txt. Packaging does not establish timing or board readiness."
 close_project

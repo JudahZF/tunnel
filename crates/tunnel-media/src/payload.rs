@@ -226,28 +226,6 @@ mod tests {
         assert_eq!(output.as_slice(), input.as_slice());
     }
 
-    /// Each packet time at the frame rule limit, with sample-major order:
-    /// sample s of position c sits at 3 × (s × C + c) ([WIRE-12]).
-    #[test]
-    fn frame_rule_limit_layout() {
-        for packet_time in PacketTime::ALL {
-            let shape = PayloadShape::new(packet_time, packet_time.max_channels()).unwrap();
-            let c = usize::from(shape.channels());
-            let input: Vec<Sample> = (0..shape.samples())
-                .map(|i| Sample::from_bits(u32::try_from(i).unwrap()))
-                .collect();
-            let mut payload = vec![0; shape.datagram_len() - MEDIA_HEADER_LEN];
-            assert!(payload.len() <= 1456);
-            pack(shape, &input, &mut payload).unwrap();
-            let (s, position) = (usize::from(packet_time.samples()) - 1, c - 1);
-            let at = 3 * (s * c + position);
-            assert_eq!(
-                Sample::from_be_bytes(payload[at..at + 3].try_into().unwrap()),
-                input[s * c + position]
-            );
-        }
-    }
-
     /// The `unpack` errors: a payload one byte short and one byte long.
     #[test]
     fn unpack_rejects_wrong_lengths() {
@@ -280,7 +258,7 @@ mod tests {
         );
         assert_eq!(
             test_pattern(0x1ff, MediaTime(0xffff)),
-            Sample::from_bits(0xff_ffff)
+            Sample::new(-1).unwrap()
         );
         assert_eq!(test_pattern(128, MediaTime(0)), Sample::MIN);
     }

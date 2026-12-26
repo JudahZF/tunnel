@@ -3,8 +3,7 @@
 //! [CTL-04] to [CTL-21], [CTL-48]; cddl/control.cddl), and the route policy
 //! (05 section 8.6, [ROUTE-77]).
 //!
-//! The route policy vectors come last, after the vectors of the first
-//! draft, so that adding them moved no earlier vector.
+//! Append new vectors at the end, so that the earlier ones do not move.
 
 use core::net::{Ipv4Addr, SocketAddrV4};
 use core::num::NonZeroU16;
@@ -374,8 +373,9 @@ fn flow(id: u32) -> FlowId {
     FlowId::new(id).expect("vector flow IDs are not 0")
 }
 
-/// One valid body of every message type of cddl/control.cddl, and a second
-/// one where a type has optional keys or nulls worth a vector.
+/// One valid body of every message type of cddl/control.cddl except those
+/// of protected flows (73, 74, 92 and 93), and a second one where a type
+/// has optional keys or nulls worth a vector.
 fn messages() -> Vec<(&'static str, &'static str, Message)> {
     let mut random = Seeded::new(0x636f_6e74_726f_6c01);
     let table_version = TableVersion {

@@ -1,7 +1,6 @@
 //! The app's port to the product channel.
 
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 use tunnel_product::{HandlerError, LaneKey, MessageHandle, Namespace, SessionId};
 use tunnel_types::EndpointId;
@@ -13,9 +12,8 @@ use crate::link::{Inbox, Mailbox};
 /// the device. It is not `Clone`: one owner sends, so its handles count
 /// in send order.
 ///
-/// Every method returns at once. Results come as [`ProductEvent`]s:
-/// production apps wait with [`ProductPort::wait_event`]; simulation tests
-/// run the scheduler, then read with [`ProductPort::poll_event`].
+/// Every method returns at once. Results come as [`ProductEvent`]s from
+/// [`ProductPort::poll_event`].
 ///
 /// Handles are the port's: they count from 0 for the life of the port,
 /// across adoptions, one per [`ProductPort::send`] ([PROD-46]).
@@ -63,18 +61,6 @@ impl ProductPort {
         Ok(())
     }
 
-    /// Removes a handler. Returns false when it was not registered.
-    pub fn unregister(&mut self, endpoint: EndpointId, namespace: Namespace) -> bool {
-        let removed = self.handlers.remove(&(endpoint, namespace));
-        if removed {
-            self.commands.send(AppCommand::Unregister {
-                endpoint,
-                namespace,
-            });
-        }
-        removed
-    }
-
     /// Sends `message` on `lane` ([PROD-21]). The result comes as
     /// `Delivered`, `Failed` or `Rejected` with the returned handle.
     pub fn send(&mut self, lane: LaneKey, message: Vec<u8>) -> MessageHandle {
@@ -101,10 +87,5 @@ impl ProductPort {
     /// The next event, or `None` when none waits.
     pub fn poll_event(&mut self) -> Option<ProductEvent> {
         self.events.try_recv()
-    }
-
-    /// The next event, waiting up to `timeout`. Production only.
-    pub fn wait_event(&mut self, timeout: Duration) -> Option<ProductEvent> {
-        self.events.recv_timeout(timeout)
     }
 }

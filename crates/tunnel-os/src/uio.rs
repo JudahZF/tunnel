@@ -189,16 +189,6 @@ impl Map {
         // SAFETY: an aligned word inside the live mapping.
         unsafe { word.write_volatile(value) }
     }
-
-    /// The map length in bytes.
-    pub fn len(&self) -> usize {
-        self.len
-    }
-
-    /// Always false: a map has at least one page.
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
 }
 
 impl Drop for Map {

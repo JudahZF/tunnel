@@ -14,9 +14,7 @@ use core::net::Ipv4Addr;
 use serde::{Serialize, Serializer};
 use tunnel_core::types::{Interface, MulticastRange, PacketTime, Path, SampleRate};
 
-/// `format`.
 pub const FORMAT: &str = "tunnel-vectors";
-/// `format_version`.
 pub const FORMAT_VERSION: u32 = 0;
 /// `spec_version`: the specification version the vectors follow.
 pub const SPEC_VERSION: &str = "0.1";
@@ -26,17 +24,12 @@ pub const GENERATOR: &str = concat!("tunnel-core ", env!("CARGO_PKG_VERSION"));
 /// One vector file (vectors/README.md section 2).
 #[derive(Clone, Debug, Serialize)]
 pub struct VectorFile<V> {
-    /// Always [`FORMAT`].
     pub format: &'static str,
-    /// [`FORMAT_VERSION`].
     pub format_version: u32,
     /// The set name; the file name without `.json`.
     pub set: &'static str,
-    /// [`SPEC_VERSION`].
     pub spec_version: &'static str,
-    /// [`GENERATOR`].
     pub generator: &'static str,
-    /// The vectors.
     pub vectors: Vec<V>,
 }
 
@@ -55,10 +48,6 @@ impl<V: Serialize> VectorFile<V> {
 
     /// Renders the file as UTF-8 JSON with LF line ends, two-space indents
     /// and a final LF (VEC-02).
-    ///
-    /// # Panics
-    ///
-    /// Never: every vector type serializes to JSON (string keys only).
     pub fn render(&self) -> Rendered {
         let mut json = serde_json::to_string_pretty(self).expect("vector types serialize to JSON");
         json.push('\n');
@@ -73,24 +62,19 @@ impl<V: Serialize> VectorFile<V> {
 /// the expected output from them. The inputs hold every value that the
 /// operation needs (VEC-08).
 pub trait Operation: Serialize {
-    /// The `op` name.
     const OP: &'static str;
-    /// The `expected` object.
     type Output: Serialize;
 
     /// Runs the operation through Tunnel core.
     fn run(&self) -> Self::Output;
 }
 
-/// One vector.
 #[derive(Clone, Debug, Serialize)]
 pub struct Vector<I, E> {
     /// Unique in the set; never reused for other inputs or outputs
     /// (VEC-10).
     pub name: String,
-    /// One or two sentences.
     pub description: String,
-    /// The operation.
     pub op: &'static str,
     /// Every input (VEC-08).
     pub inputs: I,
@@ -120,11 +104,9 @@ impl<I: Operation> Vector<I, I::Output> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Outcome<T> {
-    /// The operation succeeded.
     Ok(T),
     /// The operation rejected the input for this reason.
     Error {
-        /// The error code.
         error: &'static str,
     },
 }
@@ -154,9 +136,7 @@ impl From<&[u8]> for Hex {
 /// An IPv4 subnet or interface as `a.b.c.d/len` (VEC-05).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Subnet {
-    /// The address.
     pub address: Ipv4Addr,
-    /// The prefix length.
     pub prefix: u8,
 }
 
@@ -220,7 +200,6 @@ pub(crate) fn packet_time<S: Serializer>(
 /// A rendered file: the set name and the exact file text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rendered {
-    /// The set name.
     pub set: &'static str,
     /// The JSON text, with LF line ends, two-space indents and a final LF.
     pub json: String,

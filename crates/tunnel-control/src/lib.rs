@@ -16,8 +16,8 @@
 //! - [`Control`]: the whole receive procedure ([CTL-20]) with the role and
 //!   authority checks ([`AuthorityView`]), the [`RequestTracker`] (retries,
 //!   deadlines and response matching) and the [`DuplicateCache`].
-//! - [`read_chunk`], [`ChunkedRead`], [`StageWriter`], [`StageAssembler`]:
-//!   chunked transfer (04 section 9).
+//! - [`read_chunk`], [`ChunkedRead`], [`StageWriter`]: chunked transfer
+//!   (04 section 9).
 //! - [`MasterAdoption`], [`DeviceAdoption`] and the adoption crypto
 //!   (06 sections 4 and 6).
 //! - [`TxtRecord`]: the mDNS TXT record (06 section 1).
@@ -30,30 +30,16 @@
 //! `StageChanges`, `ErrorCode`, and the grandmaster G (`Grandmaster`,
 //! `ControlAddresses`) that [`AuthorityView`] and [`register_destinations`]
 //! take.
-//!
-//! # Test vectors (vectors/README.md sections 3.5 and 3.6)
-//!
-//! - `control-envelope` `seal`: [`seal`] with a [`Header`], the type code,
-//!   the body bytes and the key; [`SealedDatagram::envelope`],
-//!   [`SealedDatagram::tag`] and [`SealedDatagram::as_bytes`] give the three
-//!   outputs.
-//! - `open`: [`open`], then [`Opened::message`] for the type and value
-//!   checks. Error names: [`OpenError::vector_code`] and
-//!   [`BodyError::vector_code`].
-//! - `roundtrip`: [`Message::decode`], then [`Message::encode_body`].
-//! - `adoption` `exchange`: [`X25519Secret::from_bytes`],
-//!   [`X25519Secret::public_key`], [`X25519Secret::agree`],
-//!   [`AdoptionKey::derive`], [`AdoptAad::new`], `tunnel_types::cbor::encode`
-//!   of an [`AdoptSecret`], and [`AdoptionKey::seal`].
-//! - `open-key`: [`AdoptionKey::from_bytes`], then [`AdoptionKey::open`];
-//!   [`AdoptError::vector_code`]. The AAD needs both device IDs and both
-//!   public keys, which the set's inputs do not list yet.
 
 #![no_std]
 
 extern crate alloc;
 
 mod adoption;
+#[allow(
+    missing_docs,
+    reason = "wire structs: cddl/control.cddl names each key"
+)]
 mod body;
 mod cache;
 mod cbor_util;
@@ -80,10 +66,7 @@ pub use body::{
     SetActive, SetProtection, SetRoutePolicy, SetSystemConfig, StageAck, StatusAck,
 };
 pub use cache::{CACHE_HOLD, CacheFull, CacheLookup, DuplicateCache};
-pub use chunk::{
-    ChunkError, ChunkedRead, ReadProgress, StageAssembler, StageProgress, StageWriter,
-    WriteProgress, read_chunk,
-};
+pub use chunk::{ChunkError, ChunkedRead, ReadProgress, StageWriter, WriteProgress, read_chunk};
 pub use control::{
     AuthorityView, Control, DropReason, InboundRequest, Local, MatchedResponse, Received,
     RespondError, Role, Transmit,

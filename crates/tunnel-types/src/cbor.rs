@@ -321,10 +321,6 @@ pub fn non_empty<'b, C, T: Decode<'b, C>>(
 }
 
 /// Decodes an optional map value of type `[+ T]` (see [`non_empty`]).
-///
-/// # Errors
-///
-/// As [`non_empty`].
 pub fn some_non_empty<'b, C, T: Decode<'b, C>>(
     d: &mut Decoder<'b>,
     ctx: &mut C,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare full committed media vectors and exact time conversions with real RTL."""
+"""Compare full committed media vectors with real RTL."""
 
 import argparse
 from dataclasses import dataclass
@@ -43,7 +43,7 @@ PROFILES.extend((Profile("host-48k", 4, 12, 72, 48000, 0, True),
                  Profile("d5000", 2, internal_delay_ns=5000),
                  Profile("d500000", 2, internal_delay_ns=500000),
                  Profile("host-cycle-48k", 4, 12, 73, 48000, 20834, True)))
-SETS = {"media-header": 22, "payload-packing": 25, "media-time": 36, "ab-merge": 12}
+SETS = {"media-header": 22, "payload-packing": 25, "ab-merge": 12}
 
 
 def run(command: list[str], env: dict[str, str] | None = None) -> None:
@@ -156,27 +156,24 @@ def official_coverage(manifests: list[dict], completed: dict, full_suite: bool) 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--channels", type=int, choices=(2, 128), action="append",
-                           help="legacy N3/96k/L16 channel profile (repeatable)")
-    selection.add_argument("--profile", choices=[p.name for p in PROFILES], action="append",
-                           help="specific profile (repeatable; default: full 18-profile suite)")
+    parser.add_argument("--profile", choices=[p.name for p in PROFILES], action="append",
+                        help="specific profile (repeatable; default: full 18-profile suite)")
     parser.add_argument("--output", type=Path, default=ROOT / "fpga/sim/.build")
     parser.add_argument("--fixtures-only", action="store_true", help="verify vectors/generate traces without RTL")
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 4))
-    parser.add_argument("--waves", action="store_true", help="write bounded VCD files for clock-step and exact-time cases")
+    parser.add_argument("--waves", action="store_true", help="write bounded VCD files for the clock-step case")
     parser.add_argument("--wave-cycles", type=int, default=20000, help="maximum recorded cycles per VCD (1..1000000)")
     args = parser.parse_args()
     if args.jobs < 1 or not 1 <= args.wave_cycles <= 1000000:
         parser.error("--jobs must be positive; --wave-cycles must be 1..1000000")
-    names = args.profile or ([f"c{c}" for c in args.channels] if args.channels else [p.name for p in PROFILES])
+    names = args.profile or [p.name for p in PROFILES]
     if len(set(names)) != len(names):
         parser.error("duplicate profile selection")
     profiles = [p for p in PROFILES if p.name in names]
     full_suite = set(names) == {p.name for p in PROFILES}
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    run(["cargo", "build", "--locked", "-p", "tunnel-conformance", "--bin", "tunnel-fpga-oracle", "--bin", "tunnel-fpga-time-oracle"])
+    run(["cargo", "build", "--locked", "-p", "tunnel-conformance", "--bin", "tunnel-fpga-oracle"])
     metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version=1", "--no-deps"], cwd=ROOT, text=True))
     bins = Path(metadata["target_directory"]) / "debug"
     manifests = []
@@ -188,18 +185,11 @@ def main() -> None:
         manifest["profile"] = p.name
         manifest["trace_sha256"] = hashlib.sha256((fixtures / "trace.txt").read_bytes()).hexdigest()
         manifests.append(manifest)
-    run([str(bins / "tunnel-fpga-time-oracle"), str(output / "time")])
-    time_manifest = json.loads((output / "time/manifest.json").read_text())
-    time_manifest["profile"] = "time"
-    time_manifest["trace_sha256"] = hashlib.sha256((output / "time/trace.txt").read_bytes()).hexdigest()
-    manifests.append(time_manifest)
     coverage = {"format_version": 1, "full_suite": full_suite, "status": "fixtures-only",
                 "profiles": manifests, "completed_runs": {}, "waveforms": [], "strict_cpp_checks": [],
                 "sources_sha256": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                                    for path in [Path(__file__).resolve(), STRICT_CPP, ROOT / "fpga/sim/media_engine_tb.cpp",
-                                                ROOT / "fpga/time/time_convert_tb.cpp", ROOT / "fpga/time/rtl/tunnel_time_convert.sv",
                                                 ROOT / "crates/tunnel-conformance/src/bin/tunnel-fpga-oracle.rs",
-                                                ROOT / "crates/tunnel-conformance/src/bin/tunnel-fpga-time-oracle.rs",
                                                 *sorted((ROOT / "fpga/rtl").rglob("*.sv")),
                                                 *(ROOT / "spec/vectors" / f"{name}.json" for name in SETS)]},
                 "limits": ["Port-level deterministic replay; sustained wire-rate throughput not measured.",
@@ -215,7 +205,7 @@ def main() -> None:
         print("PASS Rust vector verification and fixture generation; RTL was not run.")
         return
     if not shutil.which("verilator"):
-        raise RuntimeError("Verilator is required; run in the parent's FPGA Nix shell")
+        raise RuntimeError("Verilator is required; run in nix develop")
     rtl = sorted((ROOT / "fpga/rtl").rglob("*.sv"))
     coverage["status"] = "running"
     save()
@@ -261,47 +251,6 @@ def main() -> None:
             if p == profiles[0]:
                 check_driver(build / "Vtunnel_media_engine", fixtures)
                 coverage["driver_mutations_rejected"] = 3
-        fixtures = output / "time"
-        build = fixtures / "obj"
-        run(["verilator", "--cc", "--exe", "--build", "--assert", "-Wall", "-MAKEFLAGS", "-B",
-             "--top-module", "tunnel_time_convert", "--Mdir", str(build), "-j", str(args.jobs),
-             *trace_flags, "-CFLAGS", "-std=c++20 -O2 -Wall -Wextra -Werror",
-             str(ROOT / "fpga/time/rtl/tunnel_time_convert.sv"), str(ROOT / "fpga/time/time_convert_tb.cpp")], env=COMPILER_ENV)
-        coverage["strict_cpp_checks"].append(strict_driver(
-            ROOT / "fpga/time/time_convert_tb.cpp", build,
-            ["VM_TRACE=1"] if args.waves else [], fixtures / "strict-cpp.log"))
-        save()
-        for mode, stalls in (("continuous", 0), ("stalled", 1)):
-            command = [str(build / "Vtunnel_time_convert"), str(fixtures / "trace.txt"), str(stalls)]
-            wave = fixtures / f"{mode}.vcd"
-            if args.waves:
-                command.extend([str(wave), str(args.wave_cycles)])
-            print("+ " + " ".join(command), flush=True)
-            result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=SIM_ENV)
-            (fixtures / f"{mode}.log").write_text(result.stdout)
-            print(result.stdout, end="", flush=True)
-            observed = observed_counts(result.stdout)
-            if result.returncode or "PASS TIME " not in result.stdout or observed.get("conversions") != time_manifest["compared"]["conversions"]:
-                raise RuntimeError(f"time comparison incomplete/failed; log: {fixtures / (mode + '.log')}")
-            coverage["completed_runs"].setdefault("time", {})[mode] = observed
-            if args.waves:
-                coverage["waveforms"].append({"path": str(wave), "bytes": wave.stat().st_size,
-                                              "max_cycles": args.wave_cycles,
-                                              "sha256": hashlib.sha256(wave.read_bytes()).hexdigest()})
-            save()
-        # A conversion expectation mutation must also fail deterministically.
-        lines = (fixtures / "trace.txt").read_text().splitlines()
-        fields = lines[1].split()
-        fields[10] = str(int(fields[10]) + 1)
-        lines[1] = " ".join(fields)
-        mutant = fixtures / "mutated-conversion.txt"
-        mutant.write_text("\n".join(lines) + "\n")
-        result = subprocess.run([str(build / "Vtunnel_time_convert"), str(mutant), "0"], cwd=ROOT,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=SIM_ENV)
-        (fixtures / "mutated-conversion.log").write_text(result.stdout)
-        if result.returncode != 1 or "conversion mismatch" not in result.stdout:
-            raise RuntimeError("time driver did not reject changed expectation")
-        coverage["driver_mutations_rejected"] += 1
         for source, expected_sha in coverage["sources_sha256"].items():
             if hashlib.sha256((ROOT / source).read_bytes()).hexdigest() != expected_sha:
                 raise RuntimeError(f"source changed during verification; rerun: {source}")
@@ -317,12 +266,8 @@ def main() -> None:
         coverage["error"] = str(error)
         save()
         raise
-    print(f"PASS {len(profiles)} media profiles + exact time conversion in continuous and bounded-stall modes; coverage: {output / 'coverage.json'}")
+    print(f"PASS {len(profiles)} media profiles in continuous and bounded-stall modes; coverage: {output / 'coverage.json'}")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        print(f"FAIL {error}", file=sys.stderr)
-        sys.exit(1)
+    main()

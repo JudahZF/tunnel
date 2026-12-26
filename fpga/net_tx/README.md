@@ -39,7 +39,7 @@ The integration must schedule committed flow changes and resolved ARP updates
 before the intended first transfer. This adapter cannot infer media timestamp
 or generation boundaries from a configuration epoch.
 
-The adapter treats payload bytes as opaque. The frozen media engine supplies
+The adapter treats payload bytes as opaque. The media engine supplies
 its real header and sample packing. Its current TX emits path A in its media
 header, so the tested composition uses path A. A path-B integration must supply
 a correct path-B media copy upstream; `cfg_path` does not rewrite UDP bytes.
@@ -112,8 +112,7 @@ The runner clears inherited `LD_LIBRARY_PATH`, `NIX_LDFLAGS`,
 
 The independent Rust oracle generates complete frames with a wide word-oriented
 checksum implementation. It uses actual `MediaHeader::encode`, `PayloadShape`
-and `pack` for media examples, verifies all 22 official header vectors, and
-checks the fixed RFC 1071 section 3 octets (`0001f203f4f5f6f7`, complement
+and `pack` for media examples and checks the fixed RFC 1071 section 3 octets (`0001f203f4f5f6f7`, complement
 `0x220d`) plus a fixed checksummed IPv4 header. There is no existing Rust
 Ethernet TX API. The expected network bytes are independently constructed.
 
@@ -129,8 +128,7 @@ an ID with high bits set and time with bit 72 set; changed input metadata during
 collection must not affect the output.
 
 Six standalone runs cover depths 2/3/4 and continuous/stalled output. Six real
-composition runs connect frozen `tunnel_media_engine` -> new TX -> frozen
-`tunnel_net_rx`, at C2/C128, N3/96 kHz, with continuous and bounded stalls. They
+composition runs connect `tunnel_media_engine` -> TX -> `tunnel_net_rx`, at C2/C128, N3/96 kHz, with continuous and bounded stalls. They
 compare the full Ethernet bytes and recovered payload/metadata against Rust.
 This is generic same-clock logic composition. It makes no CDC claim.
 
@@ -153,18 +151,18 @@ mapping. Mapping is unconstrained and unrouted.
 `results.json` schema 1 has `pass` (boolean), `status` (`passed`, `failed`, or
 `fixtures_only`), `runs` (kind, pass, numeric counts), `totals`, `oracle`,
 `mutations`, `synthesis`, `tools`, `commands` (argv/log/exit_code),
-`sources_sha256`, `frozen_sources_sha256`, `fixtures_sha256`, and `inputs_frozen`.
+`sources_sha256`, `fixtures_sha256`, and `inputs_frozen`.
 A failed run writes pass=false plus `error`; partial runs omit unfinished fields.
 `totals.bytes` is standalone compared frame bytes, including cancelled prefixes;
 `totals.frame_bytes` is composition frame bytes; `totals.payload_bytes` is
 composition roundtrip bytes. Frames count completed outputs only.
 Logs, fixtures/manifest.json and synthesis netlists accompany this report.
-`evidence/frozen-inputs.json` pins the existing core, RX, Rust media/types,
-specification/vector and lockfile inputs. The runner checks those hashes before
-and after qualification and rejects a changed TX source during the run.
-`evidence/results.json` records the final local pass; rerun results always live
-under the selected output path. Inputs and source results are frozen at handoff.
+The runner rejects a TX source that changes during the run.
+
+Result on 8 October 2026 (added in commit `6ca3115`): 12 runs passed, with 1,812
+scenarios, 2,838 completed frames, 1,241,448 standalone and 159,744 composition
+frame bytes. All three mutations failed as required.
 
 These checks qualify the generic adapter for integration tests. They do not
 qualify a physical network, ARP/IGMP behavior, a routed bitstream, timestamp
-accuracy, the Zybo board image or hardware execution. Those remain parent-owned.
+accuracy, the Zybo board image or hardware execution.

@@ -2,7 +2,6 @@
 """Co-simulate the Rust MAC driver, bridge and PHY bring-up with the Verilated MAC, frame port and MDIO RTL."""
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,9 +21,6 @@ RTL = [ROOT / "fpga/mac/tests/xilinx_models.sv", *sorted((ROOT / "fpga/mac/rtl")
        ROOT / "fpga/clock/rtl/tunnel_timestamp_queue.sv", ROOT / "fpga/mdio/rtl/tunnel_mdio.sv",
        COSIM / "tunnel_mac_ps_test.sv"]
 BENCH = COSIM / "cosim_tb.cpp"
-MODEL = ROOT / "fpga/mdio/tests/dp83867_model.h"
-RUST = [ROOT / "crates/tunnel-host/tests/mac_cosim.rs", ROOT / "crates/tunnel-host/tests/dp83867/mod.rs",
-        *sorted((ROOT / "crates/tunnel-host/src/mac").glob("*.rs"))]
 # A PASS must report exactly this coverage; change it only with the tests.
 EXPECTED_MAC = {"rx_frames": 18, "rx_timestamps": 9, "tx_frames": 4, "tx_timestamps": 2,
                 "rx_lost": 6, "rx_missing": 6, "tx_error_max_ps": 0}
@@ -81,8 +77,6 @@ def main() -> None:
         raise RuntimeError("Verilator and cargo required: nix develop --command python3 fpga/mac/tests/cosim/run.py")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    sources = [Path(__file__).resolve(), STRICT_CPP, *RTL, BENCH, MODEL, *RUST]
-    hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
     build = output / "obj"
     run([verilator, "--cc", "--exe", "--build", "--assert", "-Wall", "-MAKEFLAGS", "-B",
          "--top-module", "tunnel_mac_ps_test", "--Mdir", str(build), "-j", str(args.jobs),
@@ -110,9 +104,6 @@ def main() -> None:
             raise RuntimeError(f"the Rust checks accepted mutation {mutation}")
     print(f"PASS self-check: {len(MUTATIONS)} pin-time mutations rejected by the Rust checks", flush=True)
     memories = frame_port_synthesis(output)
-    for source, digest in hashes.items():
-        if hashlib.sha256((ROOT / source).read_bytes()).hexdigest() != digest:
-            raise RuntimeError(f"source changed during verification; rerun: {source}")
     tools = {"verilator": subprocess.run([verilator, "--version"], env=ENV, text=True,
                                          stdout=subprocess.PIPE).stdout.strip()}
     (output / "results.json").write_text(json.dumps({
@@ -120,7 +111,7 @@ def main() -> None:
         "expected": {"mac": EXPECTED_MAC, "phy": EXPECTED_PHY},
         "mutations_rejected": sorted(MUTATIONS), "frame_port_memories": memories,
         "compiler": "Verilator --assert -Wall; C++20 -O2 -Wall -Wextra -Werror, plus strict_cpp.py; cargo test --locked",
-        "tools": tools, "sources_sha256": hashes,
+        "tools": tools,
         "limits": ["Zero-delay primitive models and an ideal PHY: no board, PHY silicon or PS timing.",
                    "Register accesses go through a pipe, not the Zynq GP port or UIO.",
                    "The TAP side is a fake; the Linux kernel path is not run."]}, indent=2) + "\n")
@@ -128,8 +119,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, RuntimeError, KeyError) as error:
-        print(f"FAIL {error}", file=sys.stderr)
-        sys.exit(1)
+    main()

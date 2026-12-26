@@ -378,7 +378,7 @@ impl Reader {
                 return Err(error);
             }
         }
-        // Successful readers keep their existing detached stop/timeout lifecycle.
+        // A started reader is detached; it stops at its read timeout.
         Ok(Self {
             socket,
             ring,
@@ -1081,7 +1081,7 @@ mod tests {
         Script(std::sync::Mutex::new(reads.iter().copied().collect()))
     }
 
-    /// R1-3: an interrupt between the clock reads widens the bracket; the
+    /// An interrupt between the clock reads widens the bracket; the
     /// sample comes from the next narrow one, and a sample only fails
     /// after [`OFFSET_TRIES`] wide brackets.
     #[cfg(target_os = "linux")]
@@ -1177,11 +1177,11 @@ mod tests {
         assert_eq!(counters.snapshot().stamp_fallback, 0);
     }
 
-    /// Datagrams that arrive while a drain reads keep their kernel stamps:
-    /// a stamp is cut at the read that took it, not at the drain start, so
-    /// a late or long drain makes no datagram early (the board's early
-    /// drops after a delivery hole, W43). Stamps never go back, the drain's
-    /// peaks show the hold-up and the pause, and a read takes the peaks.
+    /// Datagrams that arrive while a drain reads keep their kernel stamps: a
+    /// stamp is cut at the read that took it, not at the drain start, so a
+    /// late or long drain makes no datagram early (the board's early drops
+    /// after a delivery hole). Stamps never go back, the drain's peaks show
+    /// the hold-up and the pause, and a read takes the peaks.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_drain_keeps_the_kernel_stamps_of_datagrams_that_arrive_during_it() {

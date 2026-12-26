@@ -400,14 +400,13 @@ public:
             std::string command;
             if (!(input >> command)) break;
             if (command == "FORMAT") {
-                const auto version = field<unsigned>(input);
-                if (have_format || (version != 1 && version != 2)) fail("unsupported fixture format");
+                if (have_format || field<unsigned>(input) != 2) fail("unsupported fixture format");
                 channels = field<uint16_t>(input);
                 if (channels != TEST_CHANNELS || field<unsigned>(input) != TEST_PACKET_SAMPLES ||
                     field<unsigned>(input) != TEST_LATENCY_SAMPLES || field<unsigned>(input) != TEST_RATE_HZ)
                     fail("fixture does not match compiled engine parameters");
-                if (version == 2 && (field<unsigned>(input) != TEST_RING_SLOTS ||
-                    field<uint64_t>(input) != TEST_INTERNAL_DELAY_NS)) fail("fixture ring/delay differs from build");
+                if (field<unsigned>(input) != TEST_RING_SLOTS ||
+                    field<uint64_t>(input) != TEST_INTERNAL_DELAY_NS) fail("fixture ring/delay differs from build");
                 have_format = true;
             } else if (!have_format) { fail("fixture must begin with FORMAT"); }
             else if (command == "SCENARIO") {

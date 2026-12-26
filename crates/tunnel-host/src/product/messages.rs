@@ -88,13 +88,6 @@ pub enum AppCommand {
         /// The namespace.
         namespace: Namespace,
     },
-    /// Remove a handler.
-    Unregister {
-        /// The endpoint.
-        endpoint: EndpointId,
-        /// The namespace.
-        namespace: Namespace,
-    },
     /// Send a message ([PROD-21]). `handle` is the port's handle.
     Send {
         /// The port's handle of the message.

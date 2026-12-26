@@ -427,7 +427,7 @@ fn a_full_backend_counts_a_bridge_loss_without_cpu_fallback() {
     assert!(lock(&rig.seen).blocks.is_empty());
 }
 
-/// R2-2: the seam counts each datagram that the receiver accepted and
+/// The seam counts each datagram that the receiver accepted and
 /// kept from the backend: of a flow that the table gives to the CPU, and
 /// of every flow while the backend reports a fault.
 #[test]

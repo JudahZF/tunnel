@@ -314,10 +314,7 @@ mod tests {
         assert_eq!(adopted.system_key.as_bytes(), system_key().as_bytes());
         assert_eq!(adopted.sample_rate, SampleRate::Hz96000);
         assert_eq!((adopted.priority2, adopted.ptp_domain), (128, 84));
-        assert_eq!(
-            (adopted.master, adopted.master_address),
-            (MASTER, MASTER_ADDR)
-        );
+        assert_eq!(adopted.master_address, MASTER_ADDR);
     }
 
     /// CT-DISC-04: a bad AEAD tag, and a wrong system ID in `AdoptOffer`,

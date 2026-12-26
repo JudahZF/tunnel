@@ -180,7 +180,6 @@ fn hardware_follower_locks_its_fabric_clock() {
     let before = (master.counts(), follower.counts());
     let worst = worst_offset(&mut scheduler, &master, &follower, Duration::from_secs(10));
     assert!(worst < BOUND_NS, "fabric offset {worst} ns");
-    eprintln!("worst fabric offset over 10 s: {worst} ns");
     let (master_counts, follower_counts) = (master.counts(), follower.counts());
     // 10 s of Sync (8/s) and Delay_Req (4..8/s): all timestamped.
     let synced = follower_counts.rx_taken - before.1.rx_taken;

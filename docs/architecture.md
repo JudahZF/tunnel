@@ -29,21 +29,7 @@ on.
      tunnel-types  tunnel-media  tunnel-ptp  tunnel-control  tunnel-routing  tunnel-product
 ```
 
-| Crate | Kind | Purpose |
-| --- | --- | --- |
-| tunnel-types | lib, no_std | Shared types and their CBOR: IDs, time, tables, bodies, records, error codes. |
-| tunnel-media | lib, no_std | Media header, payload packing, TX flows with sender withhold, the receiver with A/B merge and the protected-group rule (03 section 9); a two-phase (prepare, install) API for the real-time thread. |
-| tunnel-ptp | lib, no_std | PTP messages, BMCA, servo, the Tunnel Announce TLV, the clock state machine. |
-| tunnel-control | lib, no_std | Control envelope and tag, every message, the receive procedure, request tracker, duplicate cache, chunked transfer, adoption, TXT records. |
-| tunnel-routing | lib, no_std | Flow building (with protected routes), diff, latency budget, the device staging machine, the routing master (registry, client queue, transactions, release, queries, preflight, protected groups and the switch command). |
-| tunnel-product | lib, no_std | The product channel. |
-| tunnel-core | lib, no_std | Re-exports the six crates above. Builds for `thumbv7em-none-eabihf` and `armv7a-none-eabi`. |
-| tunnel-host | lib, std | The driver model, `UdpNet` and `SimNet`, the thread runner and the simulation scheduler, the software PTP clock, storage, the PTP, media and product drivers, the app audio API and its bridge for sound cards. |
-| tunnel-os | lib, std | The OS calls that std and socket2 do not wrap: Don't Fragment ([WIRE-01]), and on Windows the high-resolution waitable timer and MMCSS "Pro Audio" ([PROF-35]). One of two crates outside `unsafe_code = forbid`; each `unsafe` block states why it is sound. |
-| tunnel-device | lib, std | The control driver (device agent and master runtime), device assembly, `Device`, `Client`, `SimSystem`, mDNS discovery. |
-| tunnel-pipewire | lib, std, Linux only | The Linux sound card (09 section 5.5): two PipeWire nodes that a pacing thread drives on Tunnel media time (section 14). The other crate outside `unsafe_code = forbid`, for the PipeWire driver calls that the safe bindings lack. |
-| tunnel-cli | bin `tunnel` | Run a host device; create a system; identify, discover, adopt, release, route, set-active, handover, backup, list, telemetry, system-config, route-policy, preflight. |
-| tunnel-conformance | lib + bin `tunnel-vectors` | The test vector generator (`spec/vectors/README.md`) and its tests. |
+The [README](../README.md#crates) says what each crate holds.
 
 The core crates are sans-IO: each state machine takes events with the
 current time and gives actions, and each machine with a timer has a
@@ -87,22 +73,6 @@ The same driver code runs in two ways:
 
 ### 2.1 The Runtime trait (`tunnel_host::runtime`)
 
-```rust
-pub struct WorkerId(pub u32);
-pub struct WorkerSpec { pub name: &'static str, pub class: DriverClass }
-pub struct Worker<N> { pub waker: Waker, pub net: N, /* id, spec */ }
-pub enum RuntimeError { Net(NetError), Spawn(io::Error), UnknownWorker(WorkerId) }
-
-pub trait Runtime {
-    type Net: Net + 'static;
-    fn clock(&self) -> Arc<dyn Clock>;
-    fn random(&mut self) -> Box<dyn Random>;
-    fn worker(&mut self, spec: WorkerSpec) -> Result<Worker<Self::Net>, RuntimeError>;
-    fn start(&mut self, worker: Worker<Self::Net>, driver: Box<dyn Driver>) -> Result<(), RuntimeError>;
-    fn stop(&mut self, worker: WorkerId);
-}
-```
-
 Assembly takes two steps, because drivers need each other's wakers:
 
 1. `worker()` for each driver: its waker and its network view.
@@ -117,32 +87,21 @@ tunnel-device assembles a device once, generic over `R: Runtime`
 
 ## 3. Seams between tunnel-host and tunnel-device
 
+The rustdoc of each module below has the signatures. The modules are in
+`tunnel_host`.
+
 ### 3.1 Clock
 
-```rust
-pub trait Clock: Send + Sync {
-    fn now(&self) -> Instant;   // monotonic, never goes back
-    fn utc(&self) -> Duration;  // UTC since the Unix epoch; for SetFromRealTimeClock only
-}
-pub struct SystemClock;         // SystemClock::new(): Instant::ZERO is "now"
-```
+`clock::Clock` gives `now()`, the monotonic time, and `utc()`.
+`SystemClock` is the production clock.
 
 The PTP driver turns `utc()` into PTP time by adding the TAI − UTC offset
 (`ClockConfig::utc_offset`, 37 s).
 
 ### 3.2 Software PTP clock (`ptp_clock`)
 
-```rust
-pub struct ClockMapping { pub mono: Instant, pub ptp_nanos: u64, pub rate_ppt: i64, pub valid: bool, pub steps: u32 }
-impl ClockMapping {
-    pub fn ptp(&self, mono: Instant) -> Option<PtpTimestamp>;           // defined also while !valid
-    pub fn mono(&self, ptp: PtpTimestamp) -> Option<Instant>;           // earliest mono with ptp(mono) >= ptp
-    pub fn media(&self, mono: Instant, rate: SampleRate) -> Option<MediaTime>;
-    pub fn mono_at(&self, media: MediaTime, rate: SampleRate) -> Option<Instant>;
-}
-pub struct PtpClock;        // Clone; fn mapping(&self) -> ClockMapping (two seqlock slots: never waits for the writer, no allocation)
-pub struct PtpClockWriter;  // owned by the PTP driver only: step, set_frequency, set_time, set_valid
-```
+`ClockMapping` is one linear map from monotonic time to PTP time and media
+time. `PtpClock` reads it. The PTP driver owns the only `PtpClockWriter`.
 
 - `rate_ppt` is the absolute correction against the monotonic clock (the
   servo's `FrequencyAdjust`), not a delta.
@@ -158,32 +117,8 @@ pub struct PtpClockWriter;  // owned by the PTP driver only: step, set_frequency
 
 ### 3.3 Net
 
-```rust
-pub const MAX_DATAGRAM: usize = 1472;
-pub struct Interfaces { pub a: Interface, pub b: Option<Interface> }
-pub enum BindAt { Path(Path), Loopback }
-pub struct BindSpec { pub at: BindAt, pub port: u16 /*0 = any*/, pub dscp: Dscp, pub multicast_ttl: NonZeroU8, pub dont_fragment: bool, pub wake: bool, pub precise: bool }
-pub struct Received { pub len: usize, pub from: SocketAddrV4, pub at: Instant, pub path: Option<Path>, pub dscp: Option<Dscp> }
-pub trait Net {
-    fn interfaces(&self) -> Interfaces;
-    fn link_up(&self, path: Path) -> bool;
-    fn bind(&mut self, spec: &BindSpec) -> Result<SocketId, NetError>;
-    fn local_addr(&self, socket: SocketId) -> Result<SocketAddrV4, NetError>;
-    fn close(&mut self, socket: SocketId);
-    fn send(&mut self, socket: SocketId, to: SocketAddrV4, datagram: &[u8]) -> Result<Instant /*tx timestamp*/, NetError>;
-    fn recv(&mut self, socket: SocketId, buf: &mut [u8]) -> Result<Option<Received>, NetError>;  // recv_until(.., Instant::MAX)
-    fn recv_until(&mut self, socket: SocketId, buf: &mut [u8], until: Instant) -> Result<Option<Received>, NetError>;
-    fn join(&mut self, socket: SocketId, group: Ipv4Addr) -> Result<(), NetError>;
-    fn leave(&mut self, socket: SocketId, group: Ipv4Addr) -> Result<(), NetError>;
-    fn memberships(&mut self, socket: SocketId, groups: usize) -> Result<Box<dyn Memberships>, NetError>;
-    fn set_dscp(&mut self, socket: SocketId, dscp: Dscp) -> Result<(), NetError>;
-    fn set_multicast_ttl(&mut self, socket: SocketId, ttl: NonZeroU8) -> Result<(), NetError>;
-}
-pub trait Memberships: Send {   // used from another thread than the net's
-    fn join(&mut self, group: Ipv4Addr) -> Result<(), NetError>;
-    fn leave(&mut self, group: Ipv4Addr) -> Result<(), NetError>;
-}
-```
+`net::Net` is one driver's view of the network. `BindSpec` says how to
+bind a socket, and `Received` is one datagram.
 
 - Nothing blocks. `recv` gives `None` when no datagram waits.
   `recv_until` gives only a datagram that arrived at or before `until`;
@@ -208,32 +143,9 @@ pub trait Memberships: Send {   // used from another thread than the net's
 
 ### 3.4 Store and records
 
-```rust
-pub enum StoreKey { DeviceId, Membership, SystemKey, Clock, AcceptedEpoch, Table, LastMaster, MasterList }
-pub trait Store: Send + Sync {
-    fn load(&self, key) -> Result<Option<Vec<u8>>, StoreError>;
-    fn save(&self, key, value: &[u8]) -> Result<(), StoreError>;          // atomic ([PROF-20])
-    fn update(&self, key, change: &mut Update<'_>) -> Result<(), StoreError>; // read-modify-write, serialised
-    fn erase(&self, key) -> Result<(), StoreError>;                       // zero, then delete ([PROF-27])
-}
-FileStore::open(dir)   // dir 0700 (set when it is looser), files 0600 made new (no symlink is followed), SHA-256 check value per file
-MemoryStore::new()     // clones share; survives simulated power cycles
-
-pub fn load<R: Record>(store: &dyn Store) -> Result<Option<R>, StoreError>;  // bad bytes -> Corrupt; bytes wiped after
-pub fn save<R: Record>(store: &dyn Store, record: &R) -> Result<(), StoreError>;  // bytes wiped after
-pub fn raise_accepted_epoch(store: &dyn Store, epoch: Epoch) -> Result<(), StoreError>; // never lowers E_acc
-pub fn wipe_membership(store: &dyn Store) -> Result<(), StoreError>;  // DISC-35: keeps DeviceId and MasterList
-```
-
-| Record | Writer |
-| --- | --- |
-| `DeviceId` | assembly, once ([DISC-08]) |
-| `Membership`, `SystemKey` | control driver: before `CreateSystemReply` / `AdoptDone` ([PROF-22], [DISC-23]) |
-| `StoredClock` | PTP driver, for every `Output::Store`, before later outputs |
-| `AcceptedEpoch` | PTP driver on `Authority::Start`/`NewEpoch` (before the first established Announce, [ROUTE-11]); control driver on `DeviceOutput::StoreAcceptedEpoch` and `MasterAction::StoreEpoch`; both through `raise_accepted_epoch` |
-| `DeviceTable` | control driver, at each swap, and after `PtpEvent::Stored` changes the role |
-| `LastMaster` | control driver ([DISC-13]) |
-| `MasterList` | control driver, from `DeviceConfig::master_addresses` ([DISC-12]) |
+`store::Store` holds one byte value per `StoreKey`: `FileStore` in
+production, `MemoryStore` in the simulation. `records` has the typed
+records and says who writes each one.
 
 The table is restored with `tunnel_routing::table::restore_table` (it
 applies [PROF-24] and [TIME-19]). A corrupt membership means "start
@@ -241,16 +153,8 @@ unadopted" ([PROF-24]).
 
 ### 3.5 Random and channels
 
-```rust
-pub trait Random: Send { fn fill(&mut self, bytes: &mut [u8]); }
-impl dyn Random + '_ { pub fn array<const N: usize>(&mut self) -> [u8; N]; }
-pub struct OsRandom;       // getrandom
-pub struct SeededRandom;   // simulation only, NOT secure
-
-pub struct Mailbox<T>;     // Clone; send(&self, item) -> bool (wakes the receiver)
-pub struct Inbox<T>;       // try_recv; recv_timeout (app threads only)
-pub fn channel<T>(wake: Waker) -> (Mailbox<T>, Inbox<T>);
-```
+`random::Random` gives random bytes. `link::channel` gives a `Mailbox`,
+which wakes its receiver, and an `Inbox`.
 
 Every random value in a driver comes from its `Box<dyn Random>`, never from
 a global, so a simulation run repeats. The network thread never uses the
@@ -258,57 +162,14 @@ channels (section 9).
 
 ### 3.6 PTP seam (`ptp::messages`)
 
-```rust
-pub enum PtpCommand {
-    Start { config: ClockConfig, stored: StoredClock },   // boot (row 4) or after adoption (row 1)
-    CreateSystem { config: ClockConfig, priority2: u8 },  // row 2
-    Stop,                                                 // release: no machine, clock not valid
-    SetClockRole(ClockRole),                              // committed [5, clock-role], at T
-    SetSystemConfig(SystemConfig),                        // committed config: keys 3, 6, 7
-    NoteDeviceEpoch(Epoch),                               // [ROUTE-12]
-    TakeStatus,                                           // answered by PtpEvent::Status
-}
-pub enum PtpEvent {
-    Authority(Authority),                 // E_s and E_acc already stored
-    Grandmaster(Option<Grandmaster>),
-    State(ClockState),
-    Stored(StoredClock),                  // already persisted
-    ForeignAnnounce(ForeignAnnounce),     // PF-2 input
-    Status(Option<PtpStatus>),            // None while no machine runs
-    NotMasterCapable,
-    RoleRejected(ClockRole),              // [TIME-17]
-}
-impl PtpDriver { pub fn new(net: &mut dyn Net, setup: PtpSetup) -> Result<Self, NetError>; }
-```
+The control driver sends `PtpCommand`s to `PtpDriver` and gets `PtpEvent`s
+back. When `Authority` or `Stored` arrives, its values are already stored.
 
 ### 3.7 Media seam (`media::types`, `media::handle`)
 
-```rust
-pub struct MediaConfig { pub port: u16, pub endpoints: Vec<EndpointDecl>, pub max_tx_flows: u16, pub max_rx_flows: u16 }
-pub struct MediaStats {
-    pub rx: Vec<RxStats>, pub counters: DeviceCounters, pub cycle: Option<PacketTime>, pub max_lateness: Duration,
-    pub send_errors: u64,        // media datagrams the network did not take, since start
-    pub garbage_overruns: u64,   // objects freed on the network thread: the return ring was full
-}
-pub enum MediaError { NotStarted, Busy, Layout(FlowError) }
-
-impl MediaDriver {
-    pub fn new(net: &mut dyn Net, waker: Waker, config: MediaConfig, clock: PtpClock, app: Box<dyn AudioApp>)
-        -> Result<(MediaDriver, MediaHandle), NetError>;
-}
-impl MediaHandle {   // control thread
-    pub fn start(&mut self, rate: SampleRate) -> Result<(), MediaError>;
-    pub fn stop(&mut self);
-    pub fn commit(&mut self, table: &DeviceTable, at: MediaTime) -> Result<(), MediaError>;
-    pub fn join(&mut self, path: Path, group: Ipv4Addr) -> Result<(), MediaError>;   // on this thread; retried
-    pub fn leave(&mut self, path: Path, group: Ipv4Addr) -> Result<(), MediaError>;  // on this thread, at once
-    pub fn joined(&self) -> impl Iterator<Item = (Path, Ipv4Addr)>;
-    pub fn stats(&mut self) -> Option<MediaStats>;   // newest report, about 1 per second
-    pub fn protect_switch(&mut self, group: GroupId, side: Side) -> Result<(), MediaError>; // 03 AB-31
-    pub fn cuts(&mut self) -> impl Iterator<Item = (GroupId, MediaTime)>;  // self-made cuts, 03 AB-27
-    pub fn protect_states(&mut self) -> &[ProtectState];                    // status key 7, 03 AB-34
-}
-```
+`MediaHandle` is the control thread's side of `MediaDriver`: `start`,
+`stop`, `commit`, `join`, `leave` and `stats`, and for protected groups
+`protect_switch`, `cuts` and `protect_states`.
 
 Protected groups (03 section 9): the network thread decides each group
 slot at the start of the cycle that presents its first sample, which is
@@ -348,18 +209,8 @@ must be in place before T ([ROUTE-53], [WIRE-26]).
 
 ### 3.8 Product seam (`product::messages`, `product::port`)
 
-```rust
-pub enum ProductCommand {
-    Start { config: tunnel_product::Config, dscp: Dscp, rate: SampleRate }, // new channel; app handlers carry over
-    Stop,                                                       // queued/in-flight fail with `released`
-    SetEndpointActive { endpoint: EndpointId, active: bool, at: MediaTime },  // applied when PTP reaches `at`
-    LookupResult { endpoint: EndpointId, result: LookupResult },
-    SetDscp { dscp: Dscp, at: MediaTime },
-}
-pub struct Lookup { pub endpoint: EndpointId }   // product driver -> control driver
-pub fn wire(product: Waker, control: Waker) -> (ProductControlEnds, ProductDriverEnds, ProductPort);
-impl ProductDriver { pub fn new(net: &mut dyn Net, port: u16, ends: ProductDriverEnds, clock: PtpClock, random: Box<dyn Random>) -> Result<Self, NetError>; }
-```
+The control driver sends `ProductCommand`s to `ProductDriver` and answers
+its `Lookup`s. The app holds the `ProductPort`.
 
 `rate` is the system rate: the driver turns each commit time `at` into PTP
 time with it. Changes wait only while a channel runs; `Start` and `Stop`
@@ -369,21 +220,9 @@ restarts its own numbering).
 
 ### 3.9 App audio API (`audio`)
 
-```rust
-pub const MAX_FRAMES: usize = 24;
-pub const FULL_SCALE: f32 = 8_388_608.0;
-pub trait AudioApp: Send { fn process(&mut self, block: &mut Block<'_>); }   // real-time rules apply (section 10)
-impl Block<'_> {
-    pub const fn time(&self) -> MediaTime;     // c
-    pub const fn frames(&self) -> usize;       // B
-    pub fn sink(&self, endpoint: usize, channel: u16) -> Option<&[i32]>;          // presented at c..c+B-1
-    pub fn source(&mut self, endpoint: usize, channel: u16) -> Option<&mut [i32]>; // timestamps c..c+B-1; starts zeroed
-    pub const fn withhold(&mut self);          // this cycle is not rendered (03 AB-25, [PROF-59])
-    pub const fn is_withheld(&self) -> bool;
-}
-pub fn to_f32(samples: &[i32], out: &mut [f32]);
-pub fn from_f32(samples: &[f32], out: &mut [i32]);   // rounds, clips, NaN -> 0
-```
+The network thread calls `AudioApp::process` once per cycle with a
+`Block`: the media time c, B frames, the sink samples presented at c to
+c + B − 1 and the source samples to fill. The rules of section 10 apply.
 
 `endpoint` is the position in `DeviceConfig::endpoints`. Samples are `i32`
 holding 24-bit values. `withhold` is sender withhold: the device sends no
@@ -393,16 +232,9 @@ is withheld when any of its cycles is. It sets a flag only. Example apps (`audio
 `Loopback::new(sink, source)`, `TestPattern::new(source, marker)` (pattern,
 or the [CONF-08] impulse), `Recorder::new(sink, channels, blocks)`.
 
-An app with its own audio thread (a sound card) uses `audio::bridge`:
-
-```rust
-pub struct BridgeEndpoint { pub position: usize, pub channels: u16 }
-pub fn bridge(capture: Option<BridgeEndpoint>, playback: Option<BridgeEndpoint>, frames: usize) -> (BridgeApp, BridgePort);
-impl AudioApp for BridgeApp { .. }      // the network thread's side
-pub struct BridgePort { pub capture: Option<CaptureReader>, pub playback: Option<PlaybackWriter>, pub counters: BridgeCounters }
-impl CaptureReader  { pub fn read(&self, at: MediaTime, out: &mut [i32]) -> u64; }   // frames that were not there
-impl PlaybackWriter { pub fn write(&self, at: MediaTime, samples: &[i32]); }
-```
+An app with its own audio thread (a sound card) uses `audio::bridge`.
+`bridge` gives a `BridgeApp` for the network thread and a `BridgePort` for
+the app's thread, with a `CaptureReader` and a `PlaybackWriter`.
 
 Each direction is a ring of interleaved frames indexed by media time, one
 writer and one reader: the two threads share no read or write position.
@@ -419,94 +251,21 @@ allocation, no system call ([PROF-36]).
 
 ### 3.10 Simulated network and scheduler
 
-```rust
-pub struct HostClock { pub offset: Duration, pub drift_ppb: i32, pub utc: Duration }
-pub struct HostSpec { pub name: String, pub interfaces: Interfaces, pub clock: HostClock }
-pub struct Impairment { pub latency, pub jitter: Duration, pub loss_ppm, pub duplicate_ppm, pub reorder_ppm: u32, pub reorder_delay: Duration }
-pub enum Verdict { Deliver, Drop, Delay(Duration) }
-pub type Filter = Box<dyn FnMut(&SimPacket) -> Verdict + Send>;
-impl SimNet {   // Clone handle
-    pub fn new(seed: u64) -> Self; pub fn now(&self) -> Instant;
-    pub fn add_host(&self, spec: HostSpec) -> HostId; pub fn clock(&self, host: HostId) -> Arc<dyn Clock>;
-    pub fn view(&self, host: HostId, waker: Waker) -> SimHost;
-    pub fn set_default(&self, Impairment); pub fn set_link(&self, from, to, path, Impairment);
-    pub fn set_link_up(&self, host, path, up: bool); pub fn set_filter(&self, Option<Filter>);
-    pub fn set_capture(&self, on: bool); pub fn take_capture(&self) -> Vec<SimPacket>; pub fn stats(&self) -> SimNetStats;
-}
-impl Scheduler {
-    pub fn new(seed: u64) -> Self; pub fn net(&self) -> &SimNet; pub fn now(&self) -> Instant;
-    pub fn host(&mut self, host: HostId) -> SimRuntime<'_>;      // impl Runtime<Net = SimHost>
-    pub fn run_until(&mut self, until: Instant); pub fn run_for(&mut self, Duration); pub fn step(&mut self) -> Option<Instant>;
-}
-impl ThreadRuntime { pub fn new(interfaces: Interfaces) -> Self; pub fn diagnostics(&self) -> Vec<String>; }  // Drop stops and joins
-impl UdpNet { pub fn new(clock: Arc<dyn Clock>, interfaces: Interfaces, waker: Waker) -> Self; }
-```
+`net::sim::SimNet` has the hosts, their clocks, the impairments, a filter
+and a capture. `runtime::sim::Scheduler` runs the drivers of every host.
+Section 11 describes the model.
 
 ---
 
 ## 4. tunnel-device public API
 
-```rust
-pub struct DeviceConfig { pub info: DeviceInfo, pub capabilities: Capabilities, pub interfaces: Interfaces, pub ports: Ports,
-                          pub endpoints: Vec<EndpointDecl>, pub master_addresses: Vec<SocketAddrV4>, pub device_id: Option<DeviceId> }
-impl DeviceConfig {
-    pub fn host(name: &str, interfaces: Interfaces) -> Self;   // 09 section 5.3 profile, with protected receive (key 12)
-    pub fn protected_sender(self) -> Self;                     // key 13 and not master-capable ([PROF-59])
-}
-
-pub enum Adoption { Unadopted, Adopted { system: SystemId, sample_rate: SampleRate, ptp_domain: u8 } }
-pub struct DeviceStatus { pub device: DeviceId, pub adoption: Adoption, pub clock: Option<ClockState>, pub grandmaster: Option<Grandmaster>,
-                          pub master: bool, pub accepted_epoch: Epoch, pub table_version: TableVersion, pub registered: bool,
-                          pub links: LinkState, pub media: Option<MediaStats>,
-                          pub protection: Vec<ProtectState> }        // 03 AB-34: side, armed, split mix
-pub struct ProtectSwitch { pub group: GroupId, pub side: Side }      // 03 AB-32
-pub enum DeviceError { Net(NetError), Store(StoreError), Runtime(RuntimeError), Discovery(DiscoveryError), Client(ClientError), NotAdopted }
-impl Device {
-    pub fn start(config: DeviceConfig, state_dir: &Path, app: Box<dyn AudioApp>) -> Result<Self, DeviceError>;
-    pub fn id(&self) -> DeviceId; pub fn status(&self) -> DeviceStatus;
-    pub fn take_product_port(&mut self) -> Option<ProductPort>;
-    pub fn take_protect_switches(&mut self) -> Option<std::sync::mpsc::Receiver<ProtectSwitch>>; // 03 AB-32, once
-    pub fn ptp_clock(&self) -> PtpClock; pub fn host_clock(&self) -> Arc<dyn Clock>;   // for an app with its own audio clock ([PROF-42], [PROF-47])
-    pub fn client(&mut self) -> Result<Client, DeviceError>;     // acts as the device ([CTL-12])
-    pub fn shutdown(self);
-}
-
-pub enum ClientIdentity { Random, Device(DeviceId) }
-pub struct Credentials { pub system: SystemId, pub key: SystemKey }   // Credentials::load(state_dir)
-pub struct ClientConfig { pub identity: ClientIdentity, pub credentials: Option<Credentials>, pub master: Option<SocketAddrV4> }
-pub enum ClientError { NoResponse, Rejected(ErrorBody), NoMaster, NoCredentials, Timeout, Stopped, BadReply(&'static str), Net(..), Runtime(..), Discovery(..) }
-pub struct Pending<T>;   // try_take(&mut self); wait(self, Duration) (production)
-impl Client {
-    pub fn start<R: Runtime>(runtime: &mut R, config: ClientConfig, discovery: Option<Box<dyn Discovery>>) -> Result<Self, ClientError>;
-    pub fn create_system(&self, device: SocketAddrV4, rate: SampleRate, ptp_domain: Option<u8>) -> Pending<SystemId>;
-    pub fn identify(&self, address: SocketAddrV4) -> Pending<IdentifyReply>;
-    pub fn adopt(&self, device: DeviceId, address: SocketAddrV4) -> Pending<()>;
-    pub fn release(&self, device: DeviceId) -> Pending<()>;
-    pub fn route(&self, ops: Vec<RouteOp>) -> Pending<TxnReply>;
-    pub fn set_active(&self, endpoint: EndpointId, device: DeviceId) -> Pending<TxnReply>;
-    pub fn set_roles(&self, roles: RoleChanges) -> Pending<TxnReply>;
-    pub fn set_system_config(&self, config: SystemConfig) -> Pending<TxnReply>;
-    pub fn query(&self, kind: QueryKind, device: Option<DeviceId>) -> Pending<QueryValue>;
-    pub fn resolve(&self, endpoint: EndpointId) -> Pending<ResolveReply>;
-    pub fn run_preflight(&self, devices: Option<Vec<DeviceId>>) -> Pending<()>;
-    pub fn set_protection(&self, groups: ProtectGroups) -> Pending<TxnReply>;  // [ROUTE-86]
-    pub fn protect_select(&self, group: GroupId, side: Side) -> Pending<()>;   // [ROUTE-92], not a transaction
-}
-
-impl SimSystem {
-    pub fn new(seed: u64) -> Self; pub fn net(&self) -> &SimNet; pub fn now(&self) -> Instant;
-    pub fn add_device(&mut self, spec: SimDeviceSpec) -> Result<DeviceIndex, DeviceError>;
-    pub fn status(&self, d) -> DeviceStatus; pub fn host(&self, d) -> HostId; pub fn store(&self, d) -> &MemoryStore;
-    pub fn take_product_port(&mut self, d) -> Option<ProductPort>;
-    pub fn power_off(&mut self, d); pub fn power_on(&mut self, d, app: Box<dyn AudioApp>) -> Result<(), DeviceError>;
-    pub fn client(&mut self, on: DeviceIndex, config: ClientConfig) -> Result<Client, ClientError>;
-    pub fn device_client(&mut self, d) -> Result<Client, DeviceError>;
-    pub fn run_for(&mut self, Duration); pub fn run_until(&mut self, limit: Duration, done: impl FnMut(&Self) -> bool) -> bool;
-    pub fn wait<T>(&mut self, pending: Pending<T>, limit: Duration) -> Result<T, ClientError>;
-    pub fn create_system(&mut self, d, rate: SampleRate) -> Result<SystemId, ClientError>;
-    pub fn adopt(&mut self, master: DeviceIndex, device: DeviceIndex) -> Result<(), ClientError>;  // asks again while BUSY
-}
-```
+- `DeviceConfig`: what a device declares; `host`, `protected_sender` and
+  `hardware` give the profiles.
+- `Device`: starts and stops one device, and gives its status, clocks,
+  product port, protected-group switches and a client that acts as it.
+- `Client`: one method per client request; each returns a `Pending`.
+- `SimSystem`: many devices in virtual time, with power cycles, clients and
+  helpers that run until a reply comes.
 
 Every request that changes state (`adopt`, `release`, `route`,
 `set_active`, `set_roles`, `set_system_config`, `run_preflight`) takes its
@@ -669,24 +428,8 @@ sockets and stays idle.
 ## 7. The routing master (`tunnel_routing::master::Master`)
 
 The master is sans-IO. The control driver calls its methods with
-`Now { mono, media }` and carries out its `MasterAction`s in order:
-
-```rust
-pub enum ClientRequest {
-    Route(Vec<RouteOp>), SetActive { endpoint, device }, SetRoles(RoleChanges), SetSystemConfig(SystemConfig),
-    SetRoutePolicy(RoutePolicy), SetProtection(ProtectGroups),
-    Adopt { device: DeviceId, address: SocketAddrV4 }, Release(DeviceId), RunPreflight(Option<Vec<DeviceId>>),
-}
-pub enum MasterAction {
-    ReadEndpoints(DeviceId), ReadTable(DeviceId),
-    Stage { device, txn, changes }, Commit { device, txn, at }, Cancel { device, txn },
-    Adopt { ticket, device, address },      // run DISC-18 steps 1 to 4, then on_adopted
-    Release { ticket, device },             // send Release (DISC-34 step 3), then on_released
-    Reply { ticket, result: Result<TxnReply, ErrorBody> },
-    StoreEpoch(Epoch),
-    ProtectSwitch { device, group, side },  // at once: no Stage, no commit time ([ROUTE-90])
-}
-```
+`Now { mono, media }`, submits `ClientRequest`s and carries out its
+`MasterAction`s in order.
 
 The own device takes part like any other device, with no datagrams
 ([CTL-37]): its Stage, Commit, Cancel and reads go to its own
@@ -705,6 +448,9 @@ the next queued request.
 - `Route`, `SetActive`, `SetRoles`, `SetSystemConfig`: one transaction;
   `Reply` with `TxnReply` at commit. `Route` and `SetActive` are checked
   against the route policy first (`DENIED`, [ROUTE-75] to [ROUTE-78]).
+- A Register with changed capabilities does not by itself replan flows. A
+  `Route` request that repeats the existing Adds does: each `Route` plans
+  the whole route set with the current registrations.
 - `SetRoutePolicy` ([ROUTE-82]): one transaction writes the policy to
   every device (`device-table` key 6) and removes the routes that the new
   policy refuses, at one commit time.
@@ -893,9 +639,8 @@ Per device, `ThreadRuntime` runs:
   `SCHED_FIFO` 80, or the highest below it that the system permits; on
   macOS `THREAD_TIME_CONSTRAINT_POLICY`, promoted again with the driver's
   `period()` when B or the rate changes; on Windows MMCSS "Pro Audio" at
-  `AVRT_PRIORITY_CRITICAL` (`tunnel_os`). The result, or the refusal, goes
-  to `ThreadRuntime::diagnostics`; after a refusal the thread runs on. It
-  sleeps until 50 µs before the cycle start, then spins. On Windows it
+  `AVRT_PRIORITY_CRITICAL` (`tunnel_os`). The host prints a refusal on
+  stderr, and the thread runs on. It sleeps until 50 µs before the cycle start, then spins. On Windows it
   sleeps on a high-resolution waitable timer in slices of at most 5 ms
   (`park_timeout` there rounds up to the 15.6 ms system tick) and spins
   the last 500 µs; without that timer (before Windows 10 1803) it spins.
@@ -1103,32 +848,17 @@ manual links; `TUNNEL_TEST_WIREPLUMBER` enables policy auto-linking. The
 fixture waits for endpoint publication separately from device registration,
 and lets clients activate nodes that WirePlumber has suspended while idle.
 
-`tools/test_linux_sandbox.py` runs the release matrix in private Docker
-containers with real-time permission, a private session bus, and read-only
-source/tool mounts. It covers 2/64/128 channels and both supported rates.
-`--case soak` invokes the bounded streaming checker in
-`tools/pipewire_soak.py`, with its stdio feeder at FIFO priority 40 below
-PipeWire and Tunnel threads. A normal-priority feeder failed after 32
-seconds despite zero network late/lost counters. A subsequent real-time
-run exposed three missing capture frames despite zero packet late/lost
-counters. This is consistent with a graph/network publication race, but
-the cause has not been isolated. A candidate publication wait failed the matrix and was removed. The
-unchanged driver then also failed while unrelated host builds were running;
-the experiment is not an isolated explanation for those failures. Complete-block handoff remains an open driver issue;
-real-time priorities alone do not establish cross-CPU publication order. The private-daemon/policy checks do not include
-hardware monitors or a full desktop/DAW session. Direct namespace runs
-still need real-time permission: a capture block must be complete B samples
-before its card cycle. High-load debug builds missed capture frames on the
-development host; release builds passed.
+The [README](../README.md#isolated-linux-qualification) has the isolated
+release checks. Section 17 has the open capture fault.
 
 ---
 
 ## 15. Vector generator
 
 `tunnel-vectors` writes every set of `spec/vectors/README.md` section 3
-into `spec/vectors/<set>.json` ([VEC-01]); `--check` exits non-zero on a
-difference. Key order comes from struct field order (`format.rs`);
-rendering is `serde_json::to_string_pretty` + final `\n`. `generator` is
+into `spec/vectors/<set>.json` ([VEC-01]);
+`cargo test -p tunnel-conformance --test committed` fails on a difference.
+Key order comes from struct field order (`format.rs`); rendering is `serde_json::to_string_pretty` + final `\n`. `generator` is
 `"tunnel-core 0.1.0"`, `spec_version` `"0.1"`.
 
 | Set | Core API |
@@ -1147,15 +877,7 @@ rendering is `serde_json::to_string_pretty` + final `\n`. `generator` is
 
 ## 16. Build and checks
 
-Build in the Nix dev shell:
-
-```
-nix develop -c cargo test --workspace
-nix develop -c cargo clippy --workspace --all-targets -- -D warnings
-nix develop -c cargo build -p tunnel-core --target thumbv7em-none-eabihf
-nix develop -c cargo run -p tunnel-conformance --bin tunnel-vectors -- --check
-nix develop -c cargo test --release -p tunnel-cli --test sound_card -- --include-ignored
-```
+The [README](../README.md#build) has the build, test and lint commands.
 
 On Linux the dev shell has libpipewire, pkg-config and libclang for the
 bindings of tunnel-pipewire. The CLI's default `pipewire` feature
@@ -1201,8 +923,8 @@ use Simplified Technical English.
   memory reaches `RLIMIT_MEMLOCK`, which is small for unprivileged users.
   A safe form needs a check of the limit first.
 - `audio_thread_priority` is built without D-Bus: no rtkit. Promotion works
-  with `CAP_SYS_NICE` or `RLIMIT_RTPRIO`; otherwise it is reported in
-  `ThreadRuntime::diagnostics` and the thread runs at normal priority
+  with `CAP_SYS_NICE` or `RLIMIT_RTPRIO`; otherwise the host prints the
+  refusal on stderr and the thread runs at normal priority
   (allowed by [PROF-35]). At normal priority, threads stall 0.25 to 3 ms
   a few times per minute: a sender stall longer than L sends packets late
   (they count late). So `every_sample_arrives_within_the_declared_latency`
@@ -1217,8 +939,9 @@ use Simplified Technical English.
   the master (`host_follower_holds_bound_a_under_heavy_jitter`). The
   example filter of 02 section 7.2 does not say how to filter the delay.
 - Hardware class: the board path (`Device::start_hardware`,
-  `tunnel_host::board`) has not run on hardware; the media control block
-  is a register contract with a model, not RTL. The first PL engine has
+  `tunnel_host::board`) has not run on hardware; the RTL of the media
+  control block is in the Qubit 2 shell (`qubit2_media_ctrl.sv` in the
+  qubit repository) and has run in simulation only. The first PL engine has
   one flow ID for receive and send and compile-time packet time, channels
   and latency, so a hardware-class device runs one RX or one TX flow (or
   both of one flow ID) of exactly that shape, and refuses other tables at
@@ -1249,11 +972,16 @@ use Simplified Technical English.
   scope for the v0 host.
 - Windows DPAPI and macOS Keychain storage of the system key ([PROF-25])
   are not implemented; `FileStore` uses mode 0600 files (the Linux rule).
-- The Linux sound card passes private-daemon release checks with real-time
-  scheduling, WirePlumber policy, up to 128 channels at both rates, and a
-  five-minute continuous stream. A full desktop/DAW session, hardware
-  monitors, eight-hour recording and physical-network timing remain open.
-  Host `RLIMIT_RTPRIO` is still 0; the sandbox supplies its own limit of 95.
+- Open fault: the Linux sound card has capture gaps and graph
+  discontinuities in some long soak and short matrix runs. One real-time
+  run missed three capture frames with no late or lost packet. This is
+  consistent with a race between the PipeWire graph and the network
+  thread's publication of a block: real-time priorities alone do not order
+  publication across CPUs. A wait for the publication was tried and
+  removed: the matrix still failed. The cause is not isolated; some of
+  these runs shared the host with other builds. Not verified: repeatable
+  qualification under load, a full desktop or DAW session, hardware
+  monitors, an eight-hour recording and physical-network timing.
 - The sound card reports its playback offset O in `tunnel run`, but does
   not give PipeWire a latency parameter, so apps cannot compensate for it
   on their own.

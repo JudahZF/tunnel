@@ -4,7 +4,7 @@
 
 use core::time::Duration;
 
-use tunnel_types::constants::{ANNOUNCE_INTERVAL, SYNC_INTERVAL};
+use tunnel_types::constants::SYNC_INTERVAL;
 
 /// announceReceiptTimeout: the Announce intervals after a master's last
 /// Announce at which its record ends (clause 9.2.6.12).
@@ -13,23 +13,8 @@ pub(crate) const ANNOUNCE_RECEIPT_TIMEOUT: u32 = 3;
 /// The foreign master time window in Announce intervals (02 section 4).
 pub(crate) const FOREIGN_MASTER_WINDOW_INTERVALS: u32 = 4;
 
-/// `T_announce_rx`: the Announce receipt timeout, announceReceiptTimeout ×
-/// announce interval = 3 × 250 ms (02 section 7.3, clause 9.2.6.12).
-pub const T_ANNOUNCE_RX: Duration = ANNOUNCE_INTERVAL.saturating_mul(ANNOUNCE_RECEIPT_TIMEOUT);
-
 /// `T_sync_rx` in Sync intervals (02 section 7.3).
 pub(crate) const SYNC_RECEIPT_TIMEOUT: u32 = 3;
-
-/// `T_sync_rx`: the Sync receipt timeout, 3 Sync intervals (02 section 7.3).
-pub const T_SYNC_RX: Duration = SYNC_INTERVAL.saturating_mul(SYNC_RECEIPT_TIMEOUT);
-
-/// `FOREIGN_MASTER_TIME_WINDOW`: 4 announce intervals (02 section 4).
-pub const FOREIGN_MASTER_TIME_WINDOW: Duration =
-    ANNOUNCE_INTERVAL.saturating_mul(FOREIGN_MASTER_WINDOW_INTERVALS);
-
-/// `FOREIGN_MASTER_THRESHOLD`: Announce messages in the window that
-/// qualify a foreign master (02 section 4).
-pub const FOREIGN_MASTER_THRESHOLD: usize = 2;
 
 /// Syncs in the offset filter window. The window is "full" when it holds
 /// this many (02 section 7.2, `offset_f`).
@@ -42,10 +27,6 @@ pub const LOCK_COUNT: u8 = 8;
 /// Shortest interval between two `Delay_Req` messages on one port:
 /// 2^logMinDelayReqInterval = 125 ms.
 pub const DELAY_REQ_INTERVAL_MIN: Duration = Duration::from_millis(125);
-
-/// Longest interval between two `Delay_Req` messages on one port:
-/// 2^(logMinDelayReqInterval + 1) = 250 ms.
-pub const DELAY_REQ_INTERVAL_MAX: Duration = Duration::from_millis(250);
 
 /// The message intervals of the parent that the follower's timers scale
 /// with. The Tunnel profile fixes them (02 section 4). In the open profile

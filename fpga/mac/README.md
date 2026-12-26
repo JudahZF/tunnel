@@ -1,12 +1,18 @@
 # PL Ethernet MAC with PTP timestamps (RGMII, 1000 Mb/s)
 
-This directory holds the hardware-class network boundary for Qubit 2
-(Zynq-7000 XC7Z020, 1000BASE-T PHY on PL pins over RGMII). It is an Ethernet
+This directory holds the hardware-class network boundary for the Qubit boards
+(Zynq-7000, 1000BASE-T PHY on PL pins over RGMII). It is an Ethernet
 MAC that timestamps PTP event messages at the RGMII pins and connects the
 existing post-MAC adapters (`../net/`, `../net_tx/`) to a PHY.
 
 Reason: the Zynq-7000 GEM can overwrite an IEEE 1588 event timestamp before
-software reads it (AMD UG585).
+software reads it. AMD UG585 removed IEEE 1588 timestamping as a supported
+feature in v1.13 (2 April 2021,
+[revision history](https://docs.amd.com/r/en-US/ug585-zynq-7000-SoC-TRM/Revision-History)),
+and the [AMD MACB driver page](https://xilinx-wiki.atlassian.net/wiki/spaces/A/pages/18841740/Macb+Driver)
+excludes PTP on Zynq-7000. AMD AXI Ethernet (PG138 v8.0,
+[design parameters](https://docs.amd.com/r/en-US/pg138-axi-ethernet/Design-Parameters))
+has its 1588 option for 1000BASE-X/SGMII only, not for RGMII.
 Tunnel's hardware class needs hardware timestamps for PTP event messages on
 send and receive (spec 02 TIME-31, section 8) and Qubit 2 must meet PROF-41
 (spec 09 section 5.1). This MAC uses bounded queues that never overwrite a
@@ -49,8 +55,8 @@ record; a lost record is counted.
 | `tests/` | Verilator bench, RGMII PHY model, primitive models, strict runner |
 | `tests/cosim/` | Co-simulation of the Rust PS driver with this RTL, the frame port and `../mdio` |
 | `tools/latency_calibration.py`, `CALIBRATION.md` | RX/TX latency calibration procedure and its computation |
-| `vivado/` | Qubit 2 timing harness, RGMII constraints (`tunnel_rgmii.tcl`), board pin map, implementation script and runner |
-| `evidence/` | Results and cited reports from the runs below |
+| `vivado/` | Timing harness on the Qubit 1 CLG400 pins, RGMII constraints (`tunnel_rgmii.tcl`, also used by the Qubit 2 shell), implementation script and runner |
+| `evidence/` | `result.json` of each routed run below |
 
 The timestamp queues are `../clock/rtl/tunnel_timestamp_queue.sv`, used
 unchanged. Records have the 374-bit layout of `tunnel_disciplined_clock`, so
@@ -101,7 +107,7 @@ free-running time between servo updates and in holdover.
 | Item | Requirement |
 | --- | --- |
 | Frequency | 125.000 MHz ±100 ppm over temperature and life (IEEE 802.3 1000 Mb/s transmit clock). Use ±25 ppm or better; a TCXO is preferred because it is also the PTP time base. |
-| Jitter | At most 100 ps peak-to-peak period jitter at the FPGA pin (25 MHz reference or 125 MHz). The Qubit 2 harness timing includes this value on the 25 MHz pin (`set_input_jitter 0.100`). RGMII TX slack is 0.13 to 0.25 ns, so a noisier clock needs a new timing run. |
+| Jitter | At most 100 ps peak-to-peak period jitter at the FPGA pin (25 MHz reference or 125 MHz). The harness timing includes this value on the 25 MHz pin (`set_input_jitter 0.100`). RGMII TX slack is 0.13 to 0.25 ns, so a noisier clock needs a new timing run. |
 | Continuity | It must run whenever the PL is configured. If it stops, the MMCM loses lock, and the MAC and the PTP time reset; PS must seed the time again. It must not depend on a PHY being out of reset. |
 | Pin | One MRCC pin, LVCMOS at the bank VCCO. One MMCM makes 125 MHz at 0 and 90 degrees and the 200 MHz IDELAYCTRL reference. |
 
@@ -131,25 +137,23 @@ Source options, in order:
 
 ## Qubit 2 board constraints
 
-One statement for the board designer. Sources: the board plan in the
-`board` worktree (`hardware/qubit2/reports/io/pl_pins.csv`), TI DP83867IR data
-sheet SNLS484J (June 2026) section 6.9 and sections 8.32/8.44, and the timing
-runs below (`evidence/`).
+One statement for the board designer. The part, banks and pins are in the board
+plans: `qubit/hardware/qubit2/README.md` (XC7Z030-2FBG484I) and
+`qubit/hardware/qubit1/README.md` (XC7Z020-1CLG400C, data A only). Other sources:
+TI DP83867IR data sheet SNLS484J (June 2026) section 6.9 and sections 8.32/8.44,
+and the timing runs below (`evidence/`), which are XC7Z020-CLG400 evidence only.
 
 | Item | Requirement |
 | --- | --- |
-| FPGA | XC7Z020-CLG400, speed grade **-2** (the full design misses 125 MHz on -1 by 0.159 ns) |
-| Data A RGMII | Bank 35, VCCO **1.8 V**, LVCMOS18. RXC K17 (L12P MRCC); RXD0..3 M19, M20, M17, M18; RX_CTL L19; TXC C20; TXD0..3 B20, B19, A20, D19; TX_CTL D20 |
-| Data B RGMII | Bank 34, VCCO **1.8 V**, LVCMOS18. RXC U18 (L12P MRCC); RXD0..3 Y16, Y17, W14, Y14; RX_CTL T16; TXC T11; TXD0..3 T10, T12, U12, V12; TX_CTL W13 |
-| Outputs | TXC/TXD/TX_CTL: DRIVE 8, SLEW FAST |
-| Clock | 25 MHz (±50 ppm or better, ≤100 ps p-p period jitter) to N18 (L13P MRCC, bank 34) and to both data PHYs from one 1:4 buffer. One MMCM: ×40, /8 → 125 MHz `clk`, /5 → 200 MHz IDELAYCTRL. One IDELAYCTRL per bank (IODELAY groups `tunnel_rgmii_a`, `tunnel_rgmii_b`). |
+| I/O | VCCO **1.8 V**, LVCMOS18, RXC on an MRCC pin. TXC/TXD/TX_CTL: DRIVE 8, SLEW FAST |
+| Clock | 25 MHz (±50 ppm or better, ≤100 ps p-p period jitter) to an MRCC pin and to each data PHY from one buffer. One MMCM: ×40, /8 → 125 MHz `clk`, /5 → 200 MHz IDELAYCTRL. One IDELAYCTRL per bank (IODELAY groups `tunnel_rgmii_a`, `tunnel_rgmii_b`). |
 | PHY RX delay | **Off.** RGMIICTL (0x0032, extended register) bit 0 RGMII_RX_CLK_DELAY = 0. The data sheet default is 1, so the PS writes it over MDIO after each PHY reset. RX data then arrive edge-aligned (TskewT ±0.5 ns). |
 | PHY TX delay | **On, 2.00 ns.** RGMIICTL bit 1 RGMII_TX_CLK_DELAY = 1 (default); RGMIIDCTL (0x0086) bits 7:4 RGMII_TX_DELAY_CTRL = 0111 (2.00 ns). Write it rather than trusting the strap value. |
-| FPGA settings | `tunnel_rgmii_mac` with `TXC_SHIFT_NS=0`, `txc_clk` = `clk`, `RXC_DELAY_TAPS=6`, `RXD_DELAY_TAPS=0`. Tap 6 is inside the RX window of both ports on -2 (2..14) and on -1 (2..8). |
+| FPGA settings | `tunnel_rgmii_mac` with `TXC_SHIFT_NS=0`, `txc_clk` = `clk`, `RXC_DELAY_TAPS=6`, `RXD_DELAY_TAPS=0`. Tap 6 is inside the RX window of both ports on the XC7Z020 -2 (2..14) and -1 (2..8). |
 | PHY link | Advertise 1000BASE-T full duplex only. The VQFN-48 strap (ANEG_SEL) can only restrict to 100/1000, so the PS clears the 10/100 advertisement over MDIO. PAUSE not advertised. EEE: the DP83867IR has none (SNLS484J has no EEE registers; its MMD access takes DEVAD 31 only), so nothing is written. |
 | SFD variation | Write SYNC_FIFO_CTRL (0x00E9, extended) = 0xDF22 before the link; after each 1000 Mb/s link-up read SKEW_FIFO (0x0055): count × 8 ns, bits 7:4 as 1000BASE-T leader, 3:0 as follower (STS1 0x000A bit 14), section 7.3.2.1. The PS adds it to the RX latency register. |
 | Calibration start values | RX latency register 288 ns, TX latency register 88 ns (DP83867 typical TRXLAT/TTXLAT, section 6.9). Not measured. Procedure and tool: `CALIBRATION.md`. |
-| MDIO | One bus for both PHYs (MDC T20, MDIO U20, different PHY addresses), `../mdio/rtl/tunnel_mdio.sv` with PHY A/B reset E18/T14 and interrupt E19/T15. MDC 2.5 MHz after reset. |
+| MDIO | One bus for both PHYs (different PHY addresses), `../mdio/rtl/tunnel_mdio.sv` with a reset and an interrupt pin per PHY. MDC 2.5 MHz after reset. |
 | PCB | RGMII windows above exclude trace skew. Match each port's RXD/RX_CTL to RXC and TXD/TX_CTL to TXC; the remaining budget is the slack below (0.13 ns TX setup is the tightest). |
 
 Why this mode: with the PHY TX delay off, the DP83867 needs TXC 1.0 to 2.6 ns
@@ -288,7 +292,7 @@ a zero-delay race; RXC edge times are the pin reference.
 | Media abort | `tunnel_net_tx` clock step inside a frame: TX_ER on the wire, abort counted |
 | Crossing overflow | RXC 2 % fast: a 1500-byte frame overflows the crossing FIFO and is dropped and counted; the next frame passes |
 
-Result on 13 October 2026 (`evidence/sim-results.json`), for each TXC setting: 17 scenarios,
+Result on 13 October 2026 (commit `0f262b3`), for each TXC setting: 17 scenarios,
 535 received frames, 449 PS frames (177,758 bytes), 144 transmitted frames
 (74,433 bytes), 112 RX and 18 TX timestamp records all equal to the model,
 68 media payloads through both adapters, 5 lost records counted, 41 full
@@ -305,11 +309,12 @@ nix develop --command python3 fpga/mac/vivado/run.py --output /tmp/tunnel-mac-ti
 ```
 
 Each Vivado call runs under `flock /tmp/quanta-vivado.lock` with
-`general.maxThreads 4`. `vivado/tunnel_mac_timing_top.sv` is the Qubit 2
-harness: two `tunnel_rgmii_mac` ports on the board plan's pins
-(`vivado/qubit2_pins.xdc`, from its `pl_pins.csv`; LVCMOS18, banks 34 and 35
-at 1.8 V), the 25 MHz reference on N18 with 100 ps peak-to-peak input jitter,
-one MMCM (×40, /8, /5), one IDELAYCTRL per bank, and one
+`general.maxThreads 4`. `vivado/tunnel_mac_timing_top.sv` is the harness: two
+`tunnel_rgmii_mac` ports on the XC7Z020-CLG400 pin plan, which Qubit 1 uses
+(`vivado/qubit1_pins.xdc`; LVCMOS18, banks 34 and 35 at 1.8 V; Qubit 1 has only
+data A). It does not cover Qubit 2: that board is an XC7Z030-FBG484, and its
+shell routes both MACs itself (`qubit/shell/qubit2/README.md`). The harness has
+the 25 MHz reference on N18 with 100 ps peak-to-peak input jitter, one MMCM (×40, /8, /5), one IDELAYCTRL per bank, and one
 `tunnel_disciplined_clock` (`REF_HZ=125000000`) driving both ports' PTP time.
 Registers filled by a 64-bit LFSR drive every other input and stand for the
 PS bridge and the adapters. `vivado/tunnel_rgmii.tcl` constrains each port
@@ -324,7 +329,7 @@ from the DP83867 data sheet (header of that file).
 After routing, `implement.tcl` sweeps, per port, the PHY RX delay (0, 0.5,
 1.0, 1.5, 2.0, 2.5 ns) against RXC taps and RXD taps (0..31), picks the most
 balanced taps for the configuration, and reports. Final run on 13 October
-2026 (`evidence/timing-summary.json`), slack in ns:
+2026 (`evidence/*/*/result.json`, commit `0f262b3`), slack in ns:
 
 | Part, configuration | RX taps | WNS | WHS | RX A setup / hold | RX B | TX A setup / hold | TX B | 125 MHz internal |
 | --- | --- | ---: | ---: | --- | --- | --- | --- | ---: |
@@ -357,18 +362,11 @@ clock IDELAY was not run.
 
 The -1 failure is three endpoints in `tunnel_disciplined_clock`: the second
 carry compare (17 CARRY4) to the clock enable of `now_ns`. The one-port
-harness met -1 with +0.284 ns, so placement with two ports causes it. The
-board plan requires -2.
+harness met -1 with +0.284 ns (commit `3bb95fd`), so placement with two ports causes it. Qubit 1
+is a -1 part with one port. The two-port gate below stays on -2, which passes; a
+-1 gate needs a one-port harness.
 
-Comparison with the board stream's stub (`hardware/qubit2/reports/io`): its
-TX results with the PHY TX delay on (setup +0.130/+0.146, hold +0.240/+0.251
-ns, B/A) agree with this run within 0.001 ns. Its RX pass window was 9..12
-data taps (it chose 11). That stub used the PHY RX delay with a ±1.0 ns
-planning window and no clock IDELAY. With the data-sheet window here, the PHY
-RX delay mode passes only 2 to 3 data taps on -2 and none on -1, so this
-README recommends the RX delay off with RXC taps instead.
-
-On -2 (`utilization-hierarchy.rpt`): each `tunnel_rgmii_mac` port is about
+On -2, each `tunnel_rgmii_mac` port is about
 2,850 to 2,930 LUTs (558 LUTRAM), 3,643 registers and 2 RAMB36;
 `tunnel_disciplined_clock` 2,254 LUTs and 2,567 registers; the whole harness
 8,081 LUTs, 11,075 registers, 4 RAMB36. Per port: 5 IDDR, 6 ODDR, 6 IDELAYE2,
@@ -381,19 +379,17 @@ TIMING-47 (false paths between the virtual RX launch clock, TXC and the
 system clock), XDCH-1 (same-edge RX capture; hold uses the opposite-edge
 pairs) and SYNTH-6 (BRAM output not registered).
 
-These are harness results on the board plan's pins. The PS, the adapters,
+These are harness results on the CLG400 plan's pins. The PS, the adapters,
 the PCB traces and real PHYs are absent.
 
 ## Integration
 
 **Qualification.** `fpga/tools/test_target.py` runs `tests/run.py`
-(step `ethernet-mac-and-ptp-timestamps`) and requires `pass`, `passed` and
-`inputs_frozen`. `evidence/frozen-inputs.json` pins `tunnel_net_rx`,
-`tunnel_net_tx`, `tunnel_timestamp_queue` and `strict_cpp.py`; a changed pinned
-input or a source changed during the run fails. With `--vivado` it also runs
-`vivado/run.py` on `--mac-part` (default xc7z020clg400-2, the Qubit 2
-grade) and requires non-negative WNS and WHS in the recommended
-configuration.
+(step `ethernet-mac-and-ptp-timestamps`) and requires `pass` and `passed`. A
+source that changes during the qualification fails it. With `--vivado` it also
+runs `vivado/run.py` on `--mac-part` (default xc7z020clg400-2; the Qubit 1
+grade, -1, misses in this two-port harness, see Timing) and requires
+non-negative WNS and WHS in the recommended configuration.
 It also runs `tests/cosim/run.py` (step `mac-ps-driver-cosim`), the MDIO
 bench `../mdio/tests/run.py` (step `mdio-master-and-phy-model`) and the
 calibration tool self-test (step `mac-latency-calibration-tool`).
@@ -401,9 +397,8 @@ calibration tool self-test (step `mac-latency-calibration-tool`).
 **PTP time source.** One clock domain: `tunnel_disciplined_clock` runs on
 the MAC `clk` with `REF_HZ=125000000` and feeds the MAC time inputs
 directly, as in the harness. A follower in a second domain would add a
-crossing and a phase error to every timestamp, so it is not used. The clock
-module was restructured for 125 MHz with unchanged behaviour
-(`../clock/README.md`). On the two-port Qubit 2 harness it meets 125 MHz on
+crossing and a phase error to every timestamp, so it is not used. On the
+two-port harness it meets 125 MHz on
 −2 and misses by 0.159 ns on −1 (see Timing). Routed alone with abstract
 2 ns input delays, −2 meets and −1 misses by 0.039 ns on command-input paths.
 

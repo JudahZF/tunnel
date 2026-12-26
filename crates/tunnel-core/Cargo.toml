@@ -16,8 +16,5 @@ tunnel-control.workspace = true
 tunnel-routing.workspace = true
 tunnel-product.workspace = true
 
-[dev-dependencies]
-hex.workspace = true
-
 [lints]
 workspace = true

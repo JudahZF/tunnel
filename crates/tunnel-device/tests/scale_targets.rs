@@ -723,8 +723,8 @@ impl Phase {
 }
 
 /// Two A/B devices with an 8-channel A/B flow, before the phases.
-fn ab_pair(seed: u64) -> (SimSystem, Station, Station, MediaTime) {
-    let mut sim = SimSystem::new(seed);
+fn ab_pair() -> (SimSystem, Station, Station, MediaTime) {
+    let mut sim = SimSystem::new(102);
     sim.net().set_default(Impairment {
         latency: Duration::from_micros(30),
         jitter: Duration::from_micros(20),
@@ -774,10 +774,11 @@ fn ab_pair(seed: u64) -> (SimSystem, Station, Station, MediaTime) {
 /// [AB-14]). The counters follow 03 section 4: with both paths up,
 /// duplicate is about equal to received; with one path, every slot comes
 /// from it, with no duplicates; nothing is late or lost; the path counts
-/// add up ([AB-09], [AB-11]).
+/// add up ([AB-09], [AB-11]). The follower changes its parent port to the
+/// other path and stays locked ([AB-19], [AB-20]).
 #[test]
 fn ab_flow_rides_through_the_loss_of_each_path() {
-    let (mut sim, sender, receiver, first) = ab_pair(102);
+    let (mut sim, sender, receiver, first) = ab_pair();
     let hosts = [sim.host(sender.device), sim.host(receiver.device)];
     let rx = receiver.device;
     let phases = [
@@ -798,6 +799,10 @@ fn ab_flow_rides_through_the_loss_of_each_path() {
             Some(path) => phase.assert_single_path(*path),
             None => phase.assert_both_paths(),
         }
+        assert!(
+            phase.locked,
+            "the follower left Locked, only path: {only:?}"
+        );
     }
     receiver.assert_hears(&sender, HOST_LATENCY, first);
 
@@ -822,23 +827,6 @@ fn ab_flow_rides_through_the_loss_of_each_path() {
         "scale A/B: received {}, duplicate {}, copies A {:?}, B {:?}, single-copy slots {single}",
         flow.received, flow.duplicate, more.copies_a, more.copies_b
     );
-}
-
-/// [AB-19], [AB-20]: through the failure of either path, the A/B follower
-/// changes its parent port to the other path and stays locked: holdover
-/// only when neither port receives Sync.
-#[test]
-fn ab_follower_stays_locked_through_the_loss_of_each_path() {
-    let (mut sim, sender, receiver, _) = ab_pair(103);
-    let hosts = [sim.host(sender.device), sim.host(receiver.device)];
-    for cut in [Path::A, Path::B] {
-        let phase = Phase::run(&mut sim, &hosts, Some(cut), receiver.device);
-        assert!(
-            phase.locked,
-            "the follower left the locked state without path {cut:?}"
-        );
-        Phase::run(&mut sim, &hosts, None, receiver.device);
-    }
 }
 
 /// The plan's "mixed classes" decision and [ROUTE-36], [ROUTE-37],
