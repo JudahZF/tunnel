@@ -2,6 +2,8 @@
 
 mod links;
 mod reader;
+#[cfg(target_os = "linux")]
+mod run;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -101,7 +103,9 @@ const MSG_DONTWAIT: i32 = 0;
 ///   kernel timestamps ([`Net::drained_until`]); elsewhere it reads as
 ///   without the spec.
 /// - Sends use `MSG_DONTWAIT`, so they never block, and the OS computes
-///   the UDP checksum ([WIRE-06]). Unicast TTL is 64.
+///   the UDP checksum ([WIRE-06]). Unicast TTL is 64. On Linux a media
+///   socket sends consecutive datagrams of [`Net::send_in_run`] to one
+///   address with one system call, when the interface can segment them.
 /// - A socket bound to an interface address gets no multicast on Linux, so
 ///   a join opens a group socket bound to the group and port, joined on the
 ///   path's interface, with its own reader ([TIME-12], [WIRE-21]). On Linux
@@ -156,6 +160,9 @@ struct Bound {
     /// The counters of the main and group readers.
     counters: Arc<Counters>,
     main: Reader,
+    /// The held datagrams of a media socket.
+    #[cfg(target_os = "linux")]
+    run: Option<run::Run>,
     /// The group sockets. A [`Net::memberships`] handle reserves room for
     /// its groups, so taking one over does not allocate.
     groups: Vec<(Ipv4Addr, Reader)>,
@@ -294,6 +301,10 @@ impl UdpNet {
             },
         )
         .map_err(bind_error)?;
+        #[cfg(target_os = "linux")]
+        let run = is_media(spec.wake, spec.batch)
+            .then(|| run::Run::new(&main.socket))
+            .flatten();
         self.next += 1;
         self.sockets.insert(
             self.next,
@@ -306,6 +317,8 @@ impl UdpNet {
                 batch: spec.batch,
                 counters,
                 main,
+                #[cfg(target_os = "linux")]
+                run,
                 groups: Vec::new(),
                 handed: None,
             },
@@ -455,6 +468,38 @@ impl Net for UdpNet {
             MSG_DONTWAIT,
         )?;
         Ok(at)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn send_in_run(
+        &mut self,
+        socket: SocketId,
+        to: SocketAddrV4,
+        datagram: &[u8],
+    ) -> Result<(), NetError> {
+        if datagram.len() > MAX_DATAGRAM {
+            return Err(NetError::TooLong(datagram.len()));
+        }
+        let Bound { main, run, .. } = self.socket_mut(socket)?;
+        let Some(run) = run else {
+            return self.send(socket, to, datagram).map(drop);
+        };
+        run.push(&main.socket, to, datagram);
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn flush(&mut self, socket: SocketId) -> u64 {
+        let Ok(Bound {
+            main,
+            run: Some(run),
+            ..
+        }) = self.socket_mut(socket)
+        else {
+            return 0;
+        };
+        run.send(&main.socket);
+        run.take_refused()
     }
 
     fn recv_until(

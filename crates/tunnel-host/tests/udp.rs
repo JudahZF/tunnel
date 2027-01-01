@@ -99,3 +99,60 @@ fn datagrams_wake_drivers_and_carry_timestamps() {
     assert!(received.at <= clock.now());
     drop(runtime);
 }
+
+/// [WIRE-01], [WIRE-03]: a media socket may send a run of datagrams with one
+/// system call, but each one arrives as a datagram of its own, unchanged and
+/// in order: across a change of length or address, more datagrams than one
+/// call can carry, and an address that the OS refuses (counted per
+/// datagram).
+#[test]
+fn runs_arrive_as_the_same_datagrams() {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+    let mut net = UdpNet::new(clock, loopback(), Waker::noop().clone());
+    let sender = net.bind(&spec(false)).unwrap();
+    let receivers = [(); 2].map(|()| {
+        let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        socket
+    });
+    let to = receivers.each_ref().map(|receiver| {
+        let port = receiver.local_addr().unwrap().port();
+        SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)
+    });
+    // (receiver, length): full, shorter (ends its run), longer, empty.
+    let mut plan = vec![(0, 700), (0, 700), (0, 100), (0, 100), (0, 700)];
+    plan.extend([(1, 700), (1, 700), (0, 0), (0, 9), (0, MAX_DATAGRAM)]);
+    plan.extend([(1, 40); 100]);
+    plan.extend([(0, MAX_DATAGRAM); 50]);
+    let datagram = |index: usize, len: usize| -> Vec<u8> {
+        (0..len)
+            .map(|at| u8::try_from((index * 7 + at) % 251).unwrap())
+            .collect()
+    };
+    for (index, &(receiver, len)) in plan.iter().enumerate() {
+        net.send_in_run(sender, to[receiver], &datagram(index, len))
+            .unwrap();
+    }
+    assert_eq!(net.flush(sender), 0);
+    assert_eq!(net.flush(sender), 0, "nothing is held after a flush");
+    for (index, &(receiver, len)) in plan.iter().enumerate() {
+        let mut buf = [0; 2 * MAX_DATAGRAM];
+        let received = receivers[receiver].recv(&mut buf).unwrap();
+        assert_eq!(buf[..received], datagram(index, len), "datagram {index}");
+    }
+
+    assert!(matches!(
+        net.send_in_run(sender, to[0], &[0; MAX_DATAGRAM + 1]),
+        Err(NetError::TooLong(_))
+    ));
+    // The socket may not broadcast.
+    let refused = SocketAddrV4::new(Ipv4Addr::BROADCAST, 9);
+    for _ in 0..3 {
+        net.send_in_run(sender, refused, &[1; 40]).unwrap();
+    }
+    net.send_in_run(sender, to[0], &[2; 40]).unwrap();
+    assert_eq!(net.flush(sender), 3);
+    assert_eq!(receivers[0].recv(&mut [0; 64]).unwrap(), 40);
+}

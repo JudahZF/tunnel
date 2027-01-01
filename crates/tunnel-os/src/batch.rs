@@ -1,6 +1,6 @@
-//! Linux batched UDP receive: `recvmmsg` with `MSG_DONTWAIT`, kernel
-//! receive timestamps, the receive buffer size, and absolute sleeps on
-//! `CLOCK_MONOTONIC`.
+//! Linux batched UDP: receive with `recvmmsg` and `MSG_DONTWAIT`, kernel
+//! receive timestamps and the receive buffer size, one send for a run of
+//! datagrams (`UDP_SEGMENT`), and absolute sleeps on `CLOCK_MONOTONIC`.
 //!
 //! Kernel timestamps use `SO_TIMESTAMPNS_NEW` and its `struct
 //! __kernel_timespec` (two `i64`) on every architecture. The `_OLD` option
@@ -237,6 +237,102 @@ pub fn recv_batch<'a>(
         };
     }
     Ok(taken)
+}
+
+/// Datagrams that one [`send_segments`] call can carry: the kernel's lowest
+/// `UDP_MAX_SEGMENTS`.
+pub const MAX_SEGMENTS: usize = 64;
+
+/// Whether this kernel has UDP segmentation (`UDP_SEGMENT`, Linux 4.18).
+pub fn has_segments(socket: &impl AsRawFd) -> bool {
+    let mut value: c_int = 0;
+    let Ok(mut len) = libc::socklen_t::try_from(size_of_val(&value)) else {
+        return false;
+    };
+    // SAFETY: an open socket that the caller keeps open for the call, and
+    // an out value on the stack with its exact size.
+    let result = unsafe {
+        libc::getsockopt(
+            socket.as_raw_fd(),
+            libc::SOL_UDP,
+            libc::UDP_SEGMENT,
+            (&raw mut value).cast(),
+            &raw mut len,
+        )
+    };
+    result == 0
+}
+
+/// Sends `bytes` to `to` as consecutive UDP datagrams of `segment` bytes,
+/// the last one shorter when `segment` does not divide the length
+/// (`UDP_SEGMENT`). The kernel routes and queues them as one packet and
+/// splits it at the network interface, so each one is a datagram of its own
+/// on the wire, with the same UDP payload as from its own send. Never waits
+/// (`MSG_DONTWAIT`).
+///
+/// # Errors
+///
+/// The OS error; then no datagram was sent. Also for more than
+/// [`MAX_SEGMENTS`] datagrams on some kernels, a segment above the path MTU,
+/// and a network interface that cannot segment.
+pub fn send_segments(
+    socket: &impl AsRawFd,
+    to: SocketAddrV4,
+    bytes: &[u8],
+    segment: u16,
+) -> io::Result<()> {
+    // SAFETY: a plain C struct for which all zero bytes are valid.
+    let mut name: libc::sockaddr_in = unsafe { MaybeUninit::zeroed().assume_init() };
+    name.sin_family = libc::sa_family_t::try_from(libc::AF_INET).map_err(io::Error::other)?;
+    name.sin_port = to.port().to_be();
+    name.sin_addr.s_addr = u32::from(*to.ip()).to_be();
+    let mut vector = libc::iovec {
+        iov_base: bytes.as_ptr().cast_mut().cast(),
+        iov_len: bytes.len(),
+    };
+    let mut control = Control([0; 64]);
+    // SAFETY: as for `name`; null pointers and zero lengths.
+    let mut header: libc::msghdr = unsafe { MaybeUninit::zeroed().assume_init() };
+    header.msg_name = (&raw mut name).cast();
+    header.msg_namelen = libc::socklen_t::try_from(size_of_val(&name)).map_err(io::Error::other)?;
+    header.msg_iov = &raw mut vector;
+    header.msg_iovlen = 1;
+    header.msg_control = (&raw mut control.0).cast();
+    // SAFETY: `CMSG_SPACE` and `CMSG_LEN` are arithmetic only.
+    let (space, len) = unsafe { (libc::CMSG_SPACE(2), libc::CMSG_LEN(2)) };
+    header.msg_controllen = space as _;
+    // SAFETY: the control space holds one aligned header with a two-byte
+    // payload (`CMSG_SPACE(2)` is at most 24 bytes), so `CMSG_FIRSTHDR` is
+    // not null and the header and the payload lie inside it.
+    unsafe {
+        let message = libc::CMSG_FIRSTHDR(&raw const header);
+        (*message).cmsg_level = libc::SOL_UDP;
+        (*message).cmsg_type = libc::UDP_SEGMENT;
+        (*message).cmsg_len = len as _;
+        libc::CMSG_DATA(message)
+            .cast::<u16>()
+            .write_unaligned(segment);
+    }
+    loop {
+        // SAFETY: `header` points at the address, the vector, the borrowed
+        // bytes (which the call only reads) and the control space, which
+        // all live until this function returns, with their sizes. The
+        // descriptor is an open socket that the caller keeps open.
+        let sent = unsafe {
+            libc::sendmsg(
+                socket.as_raw_fd(),
+                &raw const header,
+                libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL,
+            )
+        };
+        if sent >= 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
 }
 
 /// The `SCM_TIMESTAMPNS_NEW` stamp in the control messages of `header`.
